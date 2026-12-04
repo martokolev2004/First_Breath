@@ -1,0 +1,416 @@
+extends Node3D
+## Ship Valley exterior: terrain, the wrecked ship and its ramp, the antenna ledge with
+## its climb grip and scree return route, clue trail, landmarks and the blocked ravine.
+
+signal transition_requested(scene: String, spawn: String)
+
+var antenna: AntennaRig
+var sun: DirectionalLight3D
+var env: Environment
+var ship: Dictionary
+var camera: IsoCamera
+var player: Explorer
+var _dust: CPUParticles3D
+var _grace := 1.0
+var _nav_t := 0.0
+
+
+func _ready() -> void:
+	name = "Exterior"
+	_build_environment()
+	Terrain.build_main(self)
+	Terrain.build_far(self)
+	_build_ship()
+	_build_rocks()
+	_build_landmarks()
+	_build_clues()
+	_build_mesa()
+	_build_ravine()
+	_build_bounds()
+	_dust = Build.dust_particles(70 if Settings.reduced_motion else 170, Vector3(32, 6, 32),
+		Color(0.85, 0.7, 0.55, 0.35), 0.8 if Settings.reduced_motion else 2.6, 0.18)
+	add_child(_dust)
+	GameState.flag_changed.connect(_on_flag)
+	Mission.effect.connect(_on_effect)
+	update_time()
+
+
+func setup(p: Explorer, cam: IsoCamera) -> void:
+	player = p
+	camera = cam
+
+
+# ------------------------------------------------------------------ spawning
+
+func get_spawn(spawn: String) -> Dictionary:
+	# Only one exterior entrance exists in Chapter 1: the foot of the ship's ramp.
+	var p := Terrain.SPAWN_OUTSIDE
+	return {"pos": Vector3(p.x, Terrain.height(p.x, p.y) + 0.15, p.y), "yaw": PI, "name": spawn}
+
+
+## Returns a safe version of a saved position, or the ramp spawn if it is unusable.
+func validate_position(pos: Vector3) -> Vector3:
+	if is_nan(pos.x) or absf(pos.x) > Terrain.BOUND - 2.0 or absf(pos.z) > Terrain.BOUND - 2.0:
+		return get_spawn("ramp_outside")["pos"]
+	var g := Terrain.height(pos.x, pos.z)
+	if pos.y < g - 0.3 or pos.y > g + 3.0:
+		pos.y = g + 0.15
+	# Never restore inside the ship hull.
+	if absf(pos.x) < 12.5 and absf(pos.z) < 4.2:
+		return get_spawn("ramp_outside")["pos"]
+	return pos
+
+
+func climb_path(id: String) -> Dictionary:
+	var base := Terrain.climb_base()
+	var top := Terrain.climb_top()
+	var to_mesa := Vector3(Terrain.MESA.x, 0, Terrain.MESA.y) - base
+	to_mesa.y = 0
+	to_mesa = to_mesa.normalized()
+	var face_point := base + to_mesa * 1.0
+	var grip_low := Vector3(face_point.x, base.y + 0.4, face_point.z)
+	var grip_high := Vector3(face_point.x, top.y + 0.5, face_point.z)
+	var edge := Vector3(top.x - to_mesa.x * 0.6, top.y + 0.35, top.z - to_mesa.z * 0.6)
+	var land := top + Vector3(0, 0.1, 0)
+	var yaw_up := atan2(-to_mesa.x, -to_mesa.z)
+	if id == "climb_up":
+		return {"points": [grip_low, grip_high, edge, land], "yaw": yaw_up}
+	var foot := base + Vector3(0, 0.1, 0) - to_mesa * 0.6
+	return {"points": [edge, grip_high, grip_low, foot], "yaw": yaw_up}
+
+
+# ------------------------------------------------------------- environment
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	var sky := Sky.new()
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.52, 0.42, 0.40)
+	sm.sky_horizon_color = Color(0.86, 0.64, 0.48)
+	sm.ground_bottom_color = Color(0.3, 0.22, 0.18)
+	sm.ground_horizon_color = Color(0.78, 0.58, 0.44)
+	sm.sun_angle_max = 20.0
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.72, 0.6, 0.55)
+	env.ambient_light_energy = 0.45
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.7, 0.55, 0.45)
+	env.fog_density = 0.0009
+	env.fog_sky_affect = 0.4
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.86, 0.72)
+	sun.light_energy = 1.1
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 140.0
+	add_child(sun)
+
+
+## Sun and sky follow the shared game clock.
+func update_time() -> void:
+	var h := GameState.hour_of_day() if GameState.active else 7.5
+	var day := sin((h - 6.0) / 12.0 * PI)  # 0 at 6:00 and 18:00, 1 at noon
+	var elev := clampf(day, -0.3, 1.0) * 62.0 + 8.0
+	var az := lerpf(100.0, 260.0, clampf((h - 6.0) / 12.0, 0.0, 1.0))
+	var e := deg_to_rad(elev)
+	var a := deg_to_rad(az)
+	var to_sun := Vector3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))
+	sun.global_transform = Transform3D(Basis.looking_at(-to_sun, Vector3.UP), Vector3.ZERO)
+	var light := clampf(day * 1.4 + 0.15, 0.05, 1.0)
+	sun.light_energy = 0.95 * light
+	env.ambient_light_energy = lerpf(0.22, 0.5, light)
+	env.ambient_light_color = Color(0.45, 0.48, 0.65).lerp(Color(0.74, 0.62, 0.56), light)
+	if player != null:
+		player.model.headlamp.light_energy = lerpf(2.6, 0.7, light)
+
+
+# --------------------------------------------------------------------- ship
+
+func _build_ship() -> void:
+	ship = ShipModel.build(self, true, true)
+	var root: Fadeable = ship["root"]
+	var hull := Build.static_box(self, Vector3(24.0, 7.6, 7.6), Vector3(0, 3.8, 0))
+	root.register_body(hull)
+	var nose := Build.static_box(self, Vector3(5.0, 6.0, 6.0), Vector3(13.0, 3.8, 0))
+	root.register_body(nose)
+	for z in [-5.0, 5.0]:
+		Build.static_box(self, Vector3(4.5, 1.2, 3.0), Vector3(-8.0, 3.2, z))
+	var a := Terrain.RAMP_TOP
+	var b := Terrain.RAMP_FOOT
+	var angle := rad_to_deg(atan2(a.y - b.y, b.z - a.z))
+	Build.static_box(self, Vector3(3.0, 0.2, a.distance_to(b)), (a + b) * 0.5 + Vector3(0, -0.02, 0), Vector3(angle, 0, 0))
+	(ship["door_glow"] as MeshInstance3D).material_override.set("emission_energy_multiplier", 0.8)
+	# Ramp trigger: driving up the ramp enters the ship.
+	var area := Area3D.new()
+	area.collision_layer = 0
+	area.collision_mask = 2
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(2.8, 2.5, 1.8)
+	cs.shape = sh
+	area.add_child(cs)
+	area.position = Vector3(Terrain.RAMP_X, 1.6, 4.9)
+	area.body_entered.connect(_on_ramp_entered)
+	add_child(area)
+	Interactable.make(self, "", "Ship hull", Vector3(4.0, 0, -5.0), 2.0,
+		"The Halcyon-3. Belly-down, one leg buckled. The antenna mount on top is sheared clean; the torn cable end points north-east.", false).scan_range = 28.0
+	Interactable.make(self, "hull_cable", "Torn cable", Vector3(4.6, 0.0, -5.2), 2.2,
+		"", true)
+
+
+func _on_ramp_entered(body: Node3D) -> void:
+	if body is Explorer and _grace <= 0.0 and not (body as Explorer).controls_locked:
+		transition_requested.emit("interior", "ramp_inside")
+
+
+# -------------------------------------------------------------------- rocks
+
+func _clear_of_features(p: Vector2) -> bool:
+	if Vector2(p.x / 1.6, p.y).length() < 17.0:
+		return false
+	if p.distance_to(Terrain.BASIN) < 13.0:
+		return false
+	if p.distance_to(Terrain.MESA) < 14.0:
+		return false
+	if Terrain.seg(p, Terrain.ramp_a(), Terrain.ramp_b()).x < 6.0:
+		return false
+	for q in Terrain.DRAG_PATH:
+		if p.distance_to(q) < 5.0:
+			return false
+	if Terrain.seg(p, Terrain.RAVINE_A, Terrain.RAVINE_B).x < 9.0:
+		return false
+	if p.distance_to(Vector2(Terrain.climb_base().x, Terrain.climb_base().z)) < 6.0:
+		return false
+	return true
+
+
+func _build_rocks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var placed := 0
+	var tries := 0
+	while placed < 150 and tries < 2000:
+		tries += 1
+		var p := Vector2(rng.randf_range(-98, 98), rng.randf_range(-98, 98))
+		if not _clear_of_features(p):
+			continue
+		var r := p.distance_to(Vector2(0, -5))
+		var big := rng.randf() < (0.15 + 0.5 * smoothstep(60.0, 95.0, r))
+		var s := rng.randf_range(1.4, 3.2) if big else rng.randf_range(0.3, 0.9)
+		var scl := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.3))
+		var y := Terrain.height(p.x, p.y) - scl.y * 0.25
+		RockFactory.place(self, Vector3(p.x, y, p.y), scl, rng.randf_range(0, 360), rng.randi() % 8, s > 0.6)
+		placed += 1
+
+
+func _build_landmarks() -> void:
+	# Three Fingers: wind-cut spires on the north-west rim.
+	var heights := [13.0, 10.0, 8.0]
+	for i in Terrain.SPIRES.size():
+		var p: Vector2 = Terrain.SPIRES[i]
+		var y := Terrain.height(p.x, p.y)
+		RockFactory.place(self, Vector3(p.x, y - 1.0, p.y), Vector3(2.4, heights[i], 2.2), i * 40.0, i + 3, true, Color(0.95, 0.9, 0.9))
+	Interactable.make(self, "", "Three Fingers", Vector3(-40, Terrain.height(-40, -76), -76), 3.0,
+		"Three wind-cut rock spires on the rim. A good landmark: visible from most of the valley.", false).scan_range = 45.0
+	var basin_y := Terrain.height(Terrain.BASIN.x, Terrain.BASIN.y)
+	Interactable.make(self, "", "Dry basin", Vector3(Terrain.BASIN.x, basin_y, Terrain.BASIN.y), 3.0,
+		"The lowest point of the valley. Fine silt with mud cracks: water collected here once, long ago. Bone dry now.", false).scan_range = 32.0
+	var sk := (Terrain.SKID_A + Terrain.SKID_B) * 0.5
+	Interactable.make(self, "", "Skid trench", Vector3(sk.x, Terrain.height(sk.x, sk.y), sk.y), 3.0,
+		"The trench the ship cut while sliding in from the north-west. Fresh. I am glad I was asleep for this.", false)
+
+
+func _build_clues() -> void:
+	# Drag marks: two parallel grooves (the mast's base struts) leading to the rock step.
+	var groove := Mats.solid(Color(0.33, 0.24, 0.2), 1.0)
+	var path: Array = Terrain.DRAG_PATH
+	for i in path.size() - 1:
+		var a: Vector2 = path[i]
+		var b: Vector2 = path[i + 1]
+		var d := (b - a).normalized()
+		var side := Vector2(-d.y, d.x) * 0.45
+		for s in [-1.0, 1.0]:
+			var steps := int(a.distance_to(b) / 1.2)
+			for k in steps:
+				var t0 := float(k) / steps
+				var t1 := float(k + 1) / steps
+				var p0: Vector2 = a.lerp(b, t0) + side * s
+				var p1: Vector2 = a.lerp(b, t1) + side * s
+				var v0 := Vector3(p0.x, Terrain.height(p0.x, p0.y) + 0.02, p0.y)
+				var v1 := Vector3(p1.x, Terrain.height(p1.x, p1.y) + 0.02, p1.y)
+				var mi := Build.segment(self, v0, v1, 0.13, groove)
+				mi.scale = Vector3(1, 1, 0.35)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mid: Vector2 = path[2]
+	Interactable.make(self, "", "Drag marks", Vector3(mid.x, Terrain.height(mid.x, mid.y), mid.y), 2.0,
+		"Fresh grooves, two struts wide — the antenna mast's base feet. Something heavy was dragged north-east from the ship.", false).scan_range = 22.0
+
+	var copper := Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6)
+	var ivory := Mats.solid(Color(0.88, 0.86, 0.8), 0.45)
+	var dark := Mats.solid(Color(0.15, 0.15, 0.15), 0.7)
+	# Sheared bracket.
+	var bp := _ground(Terrain.CLUE_BRACKET)
+	var bracket := Node3D.new()
+	bracket.position = bp
+	bracket.rotation_degrees = Vector3(0, 35, 0)
+	add_child(bracket)
+	Build.box(bracket, Vector3(0.7, 0.08, 0.25), copper, Vector3(0, 0.06, 0), Vector3(0, 0, 18))
+	Build.box(bracket, Vector3(0.08, 0.45, 0.25), copper, Vector3(0.33, 0.2, 0), Vector3(0, 0, -25))
+	for x in [-0.2, 0.05]:
+		Build.cyl(bracket, 0.03, 0.03, 0.12, dark, Vector3(x, 0.13, 0))
+	Interactable.make(self, "clue_bracket", "Sheared bracket", bp, 1.8,
+		"Antenna mounting bracket. The bolts sheared under load. It came off the ship's mast mount.")
+	# Cable spool, with cable running to the rock step and up its face.
+	var sp := _ground(Terrain.CLUE_SPOOL)
+	Build.cyl(self, 0.35, 0.35, 0.3, copper, sp + Vector3(0, 0.35, 0), Vector3(80, 20, 0), 16)
+	Build.cyl(self, 0.45, 0.45, 0.04, dark, sp + Vector3(0.1, 0.35, 0.02), Vector3(80, 20, 0), 16)
+	var base := Terrain.climb_base()
+	var top := Terrain.antenna_pos()
+	var cable_pts := [sp + Vector3(0, 0.15, 0)]
+	for i in range(1, 6):
+		var t := float(i) / 6.0
+		var q := Vector2(sp.x, sp.z).lerp(Vector2(base.x + 0.8, base.z - 0.3), t)
+		cable_pts.append(Vector3(q.x, Terrain.height(q.x, q.y) + 0.06, q.y))
+	cable_pts.append(Vector3(base.x + 1.5, base.y + 0.3, base.z - 0.8))
+	cable_pts.append(Vector3(base.x + 2.2, top.y - 1.5, base.z - 1.6))
+	cable_pts.append(Vector3(top.x - 2.0, top.y + 0.05, top.z + 2.5))
+	cable_pts.append(top + Vector3(0, 0.25, 0))
+	for i in cable_pts.size() - 1:
+		Build.segment(self, cable_pts[i], cable_pts[i + 1], 0.045, dark).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Interactable.make(self, "clue_spool", "Cable spool", sp, 1.8,
+		"The antenna's cable spool, half unwound. The cable runs north-east, then climbs the rock step.")
+	# Feed-horn cover at the foot of the rock step.
+	var cp := _ground(Terrain.CLUE_COVER)
+	Build.sphere(self, 0.35, ivory, cp + Vector3(0, 0.08, 0), Vector3(1, 0.5, 1), 14)
+	Interactable.make(self, "clue_cover", "White shell", cp, 1.8,
+		"A white shell: the dish feed-horn cover. It fell from above. The antenna is likely on the ledge.")
+
+
+func _ground(p: Vector2) -> Vector3:
+	return Vector3(p.x, Terrain.height(p.x, p.y), p.y)
+
+
+func _build_mesa() -> void:
+	# Antenna.
+	antenna = AntennaRig.new()
+	antenna.name = "Antenna"
+	var ap := Terrain.antenna_pos()
+	antenna.position = ap
+	antenna.rotation_degrees = Vector3(0, 20, 0)
+	add_child(antenna)
+	Interactable.make(self, "antenna", "Antenna", ap + Vector3(0.0, 0, 1.6), 2.4,
+		"The ship's high-gain antenna. Mast intact, dish undamaged. Beacon: " + ("on." if GameState.has_flag(Mission.ALIGNED) else "silent."))
+	# Climb grip: a vertical crack with pale knobs and scuffs, readable from a distance.
+	var base := Terrain.climb_base()
+	var top := Terrain.climb_top()
+	var to_mesa := (Vector3(Terrain.MESA.x, 0, Terrain.MESA.y) - base)
+	to_mesa.y = 0
+	to_mesa = to_mesa.normalized()
+	var face := base + to_mesa * 1.35
+	var knob := Mats.solid(Color(0.86, 0.78, 0.66), 0.8)
+	var steps := 6
+	for i in steps:
+		var y := lerpf(base.y + 0.5, top.y - 0.2, float(i) / (steps - 1))
+		var side := to_mesa.cross(Vector3.UP) * (0.35 if i % 2 == 0 else -0.35)
+		Build.box(self, Vector3(0.45, 0.16, 0.3), knob, Vector3(face.x, y, face.z) + side, Vector3(0, rad_to_deg(atan2(to_mesa.x, to_mesa.z)), 0))
+	Build.box(self, Vector3(0.12, top.y - base.y, 0.1), Mats.solid(Color(0.22, 0.16, 0.13), 1.0),
+		Vector3(face.x, (base.y + top.y) * 0.5, face.z), Vector3(0, rad_to_deg(atan2(to_mesa.x, to_mesa.z)), 0))
+	Interactable.make(self, "climb_up", "Rock step handholds", base, 1.8,
+		"A crack with solid knobs of pale rock. Good grip points for my arms: the only climbable spot on this face.")
+	Interactable.make(self, "climb_down", "Top of the handholds", top, 1.6, "", true)
+	Interactable.make(self, "", "Scree slope", _ground(Terrain.ramp_a().lerp(Terrain.ramp_b(), 0.55)), 3.0,
+		"A long scree slope off the east side of the ledge. Gentle enough to drive.", false).scan_range = 26.0
+	# A few rocks on the ledge for silhouette.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 7:
+		var ang := rng.randf_range(0, TAU)
+		var p := Terrain.MESA + Vector2(cos(ang), sin(ang)) * rng.randf_range(4.0, 7.5)
+		if Terrain.seg(p, Terrain.ramp_a(), Terrain.ramp_b()).x < 3.5 or p.distance_to(Vector2(top.x, top.z)) < 2.5:
+			continue
+		var s := rng.randf_range(0.5, 1.2)
+		RockFactory.place(self, _ground(p) - Vector3(0, s * 0.2, 0), Vector3(s, s * 0.7, s), rng.randf_range(0, 360), i, true)
+
+
+func _build_ravine() -> void:
+	var a := Terrain.RAVINE_A
+	var d := (Terrain.RAVINE_B - a).normalized()
+	var side := Vector2(-d.y, d.x)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var center := a + d * 4.0
+	for i in 16:
+		var p := center + side * rng.randf_range(-7.5, 7.5) + d * rng.randf_range(-2.0, 2.5)
+		var s := rng.randf_range(1.0, 2.6)
+		RockFactory.place(self, _ground(p) - Vector3(0, s * 0.3, 0), Vector3(s, s * 0.8, s), rng.randf_range(0, 360), i % 8, true, Color(1.05, 1.0, 0.95))
+	var wall_pos := center + d * 0.5
+	var wall := Build.static_box(self, Vector3(18, 12, 2.0), Vector3(wall_pos.x, Terrain.height(wall_pos.x, wall_pos.y) + 4.0, wall_pos.y),
+		Vector3(0, -rad_to_deg(atan2(d.y, d.x)) + 90.0, 0))
+	wall.name = "RavineBlock"
+	var front := a - d * 1.5
+	Interactable.make(self, "rockfall", "Ravine rockfall", _ground(front), 3.0,
+		"Dry ravine, blocked by loose rockfall. Shaded deeper in. Unsafe for me; heavy equipment could clear it.")
+
+
+func _build_bounds() -> void:
+	var b := Terrain.BOUND
+	for s in [-1.0, 1.0]:
+		Build.static_box(self, Vector3(2, 80, b * 2.2), Vector3(s * (b + 1.0), 20, 0))
+		Build.static_box(self, Vector3(b * 2.2, 80, 2), Vector3(0, 20, s * (b + 1.0)))
+
+
+# ------------------------------------------------------------------- update
+
+func _process(delta: float) -> void:
+	_grace = maxf(_grace - delta, 0.0)
+	if camera != null:
+		_dust.global_position = camera.focus + Vector3(0, 3, 0)
+	_nav_t += delta
+	var nav: OmniLight3D = ship["nav"]
+	nav.light_energy = 1.2 if (Settings.reduced_flashes or fmod(_nav_t, 2.0) < 0.3) else 0.1
+
+
+## Called once per real second by Main.
+func tick_second() -> void:
+	update_time()
+	if player == null:
+		return
+	var p := player.global_position
+	GameState.add_trail_point(p)
+	var ant := Terrain.antenna_pos()
+	var d := Vector2(p.x - ant.x, p.z - ant.z).length()
+	if d < 24.0:
+		Mission.notice("seen")
+	if d < 7.0 and p.y > ant.y - 1.0:
+		Mission.notice("reached")
+
+
+func scan_fx(origin: Vector3) -> void:
+	var mat := Mats.beam(Color(0.45, 0.95, 1.0), 0.4)
+	var ring := Build.torus(self, 0.95, 1.0, mat, origin + Vector3(0, 0.3, 0), Vector3.ZERO, Vector3(1, 0.1, 1))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(30, 0.1, 30), 1.4).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float) -> void: mat.albedo_color.a = v, 0.4, 0.0, 1.4)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _on_flag(flag: String) -> void:
+	if flag == Mission.STABILIZED:
+		antenna.apply_state(true)
+		Audio.play("servo", 0.0, 0.8)
+
+
+func _on_effect(e: String) -> void:
+	if e == "radio_burst":
+		antenna.burst()
+		if camera != null:
+			camera.shake = 0.6

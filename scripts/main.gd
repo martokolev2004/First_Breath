@@ -1,0 +1,619 @@
+extends Node
+## Entry point. Runs the title menu, the intro, scene switching between the ship
+## exterior and interior, input routing, the shared clock and save triggers.
+## Run with `-- --dev` for development shortcuts (saves go to a separate folder).
+
+enum Mode { TITLE, INTRO, PLAY, CINEMATIC, DIALOGUE, ALIGN, OVERLAY, MENU, BUSY }
+
+const EXTERIOR := preload("res://scenes/exterior.tscn")
+const INTERIOR := preload("res://scenes/interior.tscn")
+const INTRO := preload("res://scenes/intro.tscn")
+const AUTOSAVE_INTERVAL := 180.0
+
+var mode := Mode.TITLE
+var world_root: Node3D
+var world: Node3D
+var world_name := ""
+var player: Explorer
+var camera: IsoCamera
+var ui: GameUI
+var dev_mode := false
+
+var _intro: Node
+var _overlay := ""
+var _autosave_t := 0.0
+var _second_t := 0.0
+var _scan_cd := 0.0
+var _align_az := 0.0
+var _align_el := 0.0
+var _align_sound_t := 0.0
+var _reveal_tween: Tween
+var _pending_autosave := ""
+var _low_warned := false
+var _mode_before_menu := Mode.PLAY
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	dev_mode = "--dev" in OS.get_cmdline_user_args()
+	if SaveSystem.profile == "normal":
+		SaveSystem.set_profile("dev" if dev_mode else "normal")
+	world_root = Node3D.new()
+	world_root.name = "WorldRoot"
+	world_root.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world_root)
+	ui = GameUI.new()
+	ui.main = self
+	add_child(ui)
+	Mission.toast.connect(func(t: String, k: String) -> void: ui.hud.toast(t, k))
+	Mission.radio_line.connect(func(s: String, t: String, k: String) -> void: ui.hud.push_subtitle(s, t, k))
+	Mission.dialogue_requested.connect(_on_dialogue_requested)
+	Mission.chapter_completed.connect(_on_chapter_completed)
+	Mission.autosave_requested.connect(func(reason: String) -> void: _pending_autosave = reason)
+	ui.dialogue.finished.connect(_on_dialogue_finished)
+	show_title()
+
+
+func is_playing() -> bool:
+	return mode == Mode.PLAY and player != null
+
+
+func is_charging() -> bool:
+	return world != null and world.has_method("is_charging") and world.is_charging()
+
+
+# ------------------------------------------------------------------- title
+
+func show_title() -> void:
+	mode = Mode.TITLE
+	get_tree().paused = false
+	_clear_world()
+	GameState.close_campaign()
+	ui.clear_menus()
+	ui.hud.visible = false
+	ui.show_title(true)
+	Audio.stop_all_loops()
+	Audio.play_music("music_pad")
+
+
+func new_game(difficulty: String) -> void:
+	ui.show_title(false)
+	ui.clear_menus()
+	GameState.new_campaign(difficulty)
+	Audio.stop_music(1.0)
+	_play_intro()
+
+
+func continue_game() -> void:
+	var slot := SaveSystem.most_recent_valid()
+	if slot == "":
+		ui.message("Nothing to continue", "There is no readable save yet. Start a new game.")
+		return
+	load_game(slot)
+
+
+func load_game(slot: String) -> void:
+	var r := SaveSystem.load_slot(slot)
+	if not bool(r["ok"]):
+		ui.message("Cannot load", "%s\n\nThe slot was left untouched and other saves are still usable." % r["error"])
+		return
+	get_tree().paused = false
+	ui.clear_menus()
+	ui.show_title(false)
+	ui.hud.clear_subtitles()
+	Audio.stop_music(1.0)
+	_overlay = ""
+	ui.map_view.visible = false
+	ui.journal.visible = false
+	if not GameState.has_flag(Mission.INTRO):
+		_play_intro()
+		return
+	var p: Dictionary = GameState.data["player"]
+	var saved_pos: Variant = null
+	var arr: Array = p.get("pos", [])
+	if arr.size() == 3:
+		saved_pos = Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+	enter_world(str(p["scene"]), str(p.get("spawn", "start")), saved_pos, float(p.get("yaw", 0.0)))
+
+
+func quit_to_title() -> void:
+	if save_block_reason() == "":
+		SaveSystem.save("autosave")
+	show_title()
+
+
+# ------------------------------------------------------------------- intro
+
+func _play_intro() -> void:
+	mode = Mode.INTRO
+	_clear_world()
+	ui.hud.visible = false
+	_intro = INTRO.instantiate()
+	world_root.add_child(_intro)
+	_intro.finished.connect(_on_intro_finished)
+
+
+func _on_intro_finished() -> void:
+	Mission.notice("intro")
+	if _intro != null:
+		_intro.queue_free()
+		_intro = null
+	await enter_world("interior", "start", null, 0.0, true)
+	player.model.boot_flicker()
+	Mission.say("E-1", "Reboot complete. Floor: crooked. Lights: red. Me: present.", "explorer")
+	Mission.say("E-1", "Little amber arrows on the floor. I will follow them.", "explorer")
+	SaveSystem.save("autosave")
+
+
+# ------------------------------------------------------------------- world
+
+func _clear_world() -> void:
+	for c in world_root.get_children():
+		world_root.remove_child(c)
+		c.queue_free()
+	world = null
+	player = null
+	camera = null
+	world_name = ""
+	Audio.set_loop("wind_loop", false)
+	Audio.set_loop("tread_loop", false)
+	Audio.set_loop("hum_loop", false)
+
+
+func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_yaw := 0.0, from_black := false) -> void:
+	mode = Mode.BUSY
+	if not from_black:
+		await ui.fade_to(1.0, 0.3)
+	else:
+		ui.fader.color.a = 1.0
+	_clear_world()
+	world = (EXTERIOR if scene == "exterior" else INTERIOR).instantiate()
+	world_root.add_child(world)
+	world_name = scene
+	world.transition_requested.connect(_on_transition_requested)
+	player = Explorer.new()
+	player.name = "Explorer"
+	world.add_child(player)
+	player.set_indoor(scene == "interior")
+	camera = IsoCamera.new()
+	camera.name = "Camera"
+	world.add_child(camera)
+	camera.target = player
+	camera.make_current()
+	if scene == "interior":
+		camera.configure(6.0, 14.0, 8.5)
+	else:
+		camera.configure(12.0, 46.0, 22.0)
+	player.camera = camera
+	player.interact_pressed.connect(_on_interact)
+	player.interact_blocked.connect(_on_interact_blocked)
+	var spawn_data: Dictionary = world.get_spawn(spawn)
+	var pos: Vector3 = spawn_data["pos"]
+	var yaw: float = spawn_data["yaw"]
+	if saved_pos != null:
+		pos = world.validate_position(saved_pos as Vector3)
+		yaw = saved_yaw
+	player.global_position = pos
+	player.set_yaw(yaw)
+	world.setup(player, camera)
+	camera.snap()
+	GameState.data["player"] = {"scene": scene, "spawn": spawn, "pos": [pos.x, pos.y, pos.z], "yaw": yaw}
+	Audio.set_loop("wind_loop", scene == "exterior", -12.0)
+	ui.hud.visible = true
+	mode = Mode.PLAY
+	await ui.fade_to(0.0, 0.45)
+	if scene == "exterior":
+		Mission.notice("exited")
+		if not GameState.has_flag(Mission.REVEAL):
+			_start_reveal()
+
+
+func _on_transition_requested(scene: String, spawn: String) -> void:
+	if mode != Mode.PLAY:
+		return
+	await enter_world(scene, spawn)
+	if mode == Mode.PLAY or mode == Mode.CINEMATIC:
+		SaveSystem.save("autosave")
+
+
+func _capture_player() -> void:
+	if player == null or not is_instance_valid(player) or world_name == "":
+		return
+	var p := player.global_position
+	GameState.data["player"] = {"scene": world_name, "spawn": "", "pos": [p.x, p.y, p.z], "yaw": player.rotation.y}
+	if camera != null:
+		GameState.data["camera_zoom"] = camera.zoom
+
+
+# ------------------------------------------------------------------ reveal
+
+func _start_reveal() -> void:
+	mode = Mode.CINEMATIC
+	player.controls_locked = true
+	camera.cinematic = true
+	ui.hud.show_info("", "")
+	ui.hud.hide_info()
+	var start := camera.focus
+	Mission.say("VESTA", "External optics online. The storm has passed. Dust is settling.")
+	Mission.say("VESTA", "Survey designations: Ship Valley around us. The dry ravine to the west. The Wind Plateau on the northern horizon.")
+	Mission.say("VESTA", "The antenna is not on its mount. Last telemetry: north-east of the ship.")
+	_reveal_tween = create_tween()
+	_reveal_tween.set_parallel(false)
+	_reveal_tween.tween_property(camera, "size", 70.0, 2.5).set_trans(Tween.TRANS_SINE)
+	_reveal_tween.parallel().tween_property(camera, "focus", Vector3(-30, 0, -40), 2.5).set_trans(Tween.TRANS_SINE)
+	_reveal_tween.tween_property(camera, "focus", Vector3(-25, 6, -150), 3.0).set_trans(Tween.TRANS_SINE)
+	_reveal_tween.parallel().tween_property(camera, "size", 120.0, 3.0)
+	_reveal_tween.tween_interval(1.6)
+	_reveal_tween.tween_property(camera, "focus", Vector3(40, 2, -40), 2.5).set_trans(Tween.TRANS_SINE)
+	_reveal_tween.parallel().tween_property(camera, "size", 55.0, 2.5)
+	_reveal_tween.tween_interval(1.0)
+	_reveal_tween.tween_property(camera, "focus", start, 2.0).set_trans(Tween.TRANS_SINE)
+	_reveal_tween.parallel().tween_property(camera, "size", camera.zoom, 2.0)
+	_reveal_tween.tween_callback(_end_reveal)
+
+
+func _end_reveal() -> void:
+	if mode != Mode.CINEMATIC:
+		return
+	if _reveal_tween != null and _reveal_tween.is_valid():
+		_reveal_tween.kill()
+	camera.cinematic = false
+	camera.snap()
+	player.controls_locked = false
+	mode = Mode.PLAY
+	Mission.notice("revealed")
+	ui.hud.toast("New objective: find the displaced antenna. [Q] scans for a bearing; [M] opens the map.", "info")
+	SaveSystem.save("autosave")
+
+
+# ------------------------------------------------------------- interaction
+
+func _on_interact(target: Interactable) -> void:
+	if mode != Mode.PLAY:
+		return
+	var id := target.action_id
+	var reason := Mission.availability(id)
+	if reason != "":
+		_deny(target.display_name, reason)
+		return
+	var r := Mission.act(id)
+	if not bool(r.get("ok", false)):
+		_deny(target.display_name, str(r.get("reason", "")))
+		return
+	player.face(target.global_position)
+	Audio.play("confirm", -8.0)
+	if r.has("info"):
+		ui.hud.show_info(target.display_name, str(r["info"]))
+	match str(r.get("anim", "")):
+		"tool":
+			player.model.deploy_tool(1.0)
+			player.model.react("happy")
+		"curious":
+			player.model.react("curious")
+		"happy":
+			player.model.react("happy")
+		"climb_up", "climb_down":
+			_do_climb(str(r["anim"]))
+	match str(r.get("ui", "")):
+		"terminal":
+			open_overlay("terminal")
+		"align":
+			_start_align()
+
+
+func _deny(name_text: String, reason: String) -> void:
+	ui.hud.toast("%s: %s" % [name_text, reason], "warn")
+	Audio.play("deny", -6.0)
+	if player != null:
+		player.model.react("fail")
+
+
+func _on_interact_blocked(msg: String) -> void:
+	if mode == Mode.PLAY:
+		ui.hud.toast(msg, "info")
+		Audio.play("deny", -10.0)
+
+
+func _do_climb(id: String) -> void:
+	if not world.has_method("climb_path"):
+		return
+	var path: Dictionary = world.climb_path(id)
+	mode = Mode.BUSY
+	player.controls_locked = true
+	await player.climb(path["points"], float(path["yaw"]))
+	player.controls_locked = false
+	mode = Mode.PLAY
+	SaveSystem.save("autosave")
+
+
+# ------------------------------------------------------------------- scan
+
+func do_scan() -> void:
+	if _scan_cd > 0.0:
+		return
+	if GameState.in_reserve():
+		ui.hud.toast("Scanner offline in reserve mode. Recharge at the ship cradle.", "warn")
+		Audio.play("deny", -6.0)
+		return
+	_scan_cd = 1.5
+	GameState.drain(0.3)
+	Audio.play("scan_ping")
+	player.model.scan_pulse()
+	world.scan_fx(player.global_position)
+	var res := Mission.scan(player.global_position, world_name, get_tree().get_nodes_in_group("scannables"))
+	ui.hud.show_scan(res)
+
+
+# ------------------------------------------------------------- alignment
+
+func _start_align() -> void:
+	mode = Mode.ALIGN
+	player.controls_locked = true
+	var a: Dictionary = GameState.data["antenna"]
+	_align_az = float(a.get("azimuth", 205.0))
+	_align_el = float(a.get("elevation", 4.0))
+	camera.zoom = maxf(camera.zoom_min, 13.0)
+	ui.hud.show_align(true)
+	Audio.set_loop("static_loop", true, -14.0)
+	_update_align(0.0)
+
+
+func _update_align(delta: float) -> void:
+	var dx := Input.get_axis("move_left", "move_right")
+	var dy := Input.get_axis("move_back", "move_forward")
+	_align_az = fposmod(_align_az + dx * 40.0 * delta, 360.0)
+	_align_el = clampf(_align_el + dy * 22.0 * delta, 0.0, 80.0)
+	var ant: AntennaRig = world.antenna if world != null and "antenna" in world else null
+	if ant != null:
+		ant.set_dish(_align_az, _align_el)
+	var s := Mission.signal_strength(_align_az, _align_el)
+	ui.hud.update_align(_align_az, _align_el, s)
+	Audio.set_loop("static_loop", true, lerpf(-10.0, -30.0, s / 100.0))
+	_align_sound_t -= delta
+	if (absf(dx) > 0.1 or absf(dy) > 0.1) and _align_sound_t <= 0.0:
+		Audio.play("servo", -18.0, 1.4)
+		_align_sound_t = 0.5
+
+
+func _try_lock() -> void:
+	var r := Mission.act("antenna_lock", {"az": _align_az, "el": _align_el})
+	if not bool(r.get("ok", false)):
+		_deny("Antenna", str(r.get("reason", "")))
+		return
+	_end_align()
+	player.model.react("happy")
+
+
+func _end_align() -> void:
+	Mission.save_dish(_align_az, _align_el)
+	ui.hud.show_align(false)
+	Audio.set_loop("static_loop", false)
+	player.controls_locked = false
+	camera.zoom = 22.0
+	mode = Mode.PLAY
+
+
+# --------------------------------------------------------------- dialogue
+
+func _on_dialogue_requested(id: String, lines: Array) -> void:
+	mode = Mode.DIALOGUE
+	if player != null:
+		player.controls_locked = true
+	ui.hud.clear_subtitles()
+	ui.hud.hide_info()
+	Audio.play_music("music_pad", 3.0)
+	ui.dialogue.start(id, lines)
+
+
+func _on_dialogue_finished(id: String, _skipped: bool) -> void:
+	Mission.complete_dialogue(id)
+	Audio.stop_music(3.0)
+	if player != null:
+		player.controls_locked = false
+		player.model.react("happy")
+	mode = Mode.PLAY
+
+
+func _on_chapter_completed(chapter: int) -> void:
+	_pending_autosave = ""
+	SaveSystem.save("autosave")
+	var r := SaveSystem.save("checkpoint_ch1", "End of Chapter 1")
+	var note := "Chapter checkpoint saved." if bool(r["ok"]) else "WARNING: checkpoint could not be saved: %s" % r.get("error", "")
+	await get_tree().create_timer(1.8).timeout
+	if mode != Mode.PLAY:
+		return
+	mode = Mode.MENU
+	player.controls_locked = true
+	get_tree().paused = true
+	ui.message("CHAPTER %d COMPLETE — THE LAST SIGNAL" % chapter,
+		"Power restored. Antenna recovered and aligned. Earth is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", is not built yet. You can keep exploring Ship Valley." % [Mission.HEAVY_SERIAL, note],
+		"Keep exploring", func() -> void: close_pause())
+
+
+# ---------------------------------------------------------------- overlays
+
+func open_overlay(which: String) -> void:
+	if world == null:
+		return
+	_overlay = which
+	mode = Mode.OVERLAY
+	get_tree().paused = true
+	ui.hud.visible = which == "terminal"
+	match which:
+		"map":
+			ui.map_view.open()
+		"journal":
+			ui.journal.open()
+		"terminal":
+			ui.open_terminal()
+	Audio.play("ui_click")
+
+
+func close_overlay() -> void:
+	ui.map_view.visible = false
+	ui.journal.visible = false
+	if _overlay == "terminal":
+		ui.clear_menus()
+	_overlay = ""
+	ui.hud.visible = true
+	get_tree().paused = false
+	mode = Mode.PLAY
+
+
+func open_pause() -> void:
+	_mode_before_menu = mode
+	mode = Mode.MENU
+	get_tree().paused = true
+	ui.open_pause()
+
+
+func close_pause() -> void:
+	ui.clear_menus()
+	get_tree().paused = false
+	mode = Mode.PLAY if world != null else Mode.TITLE
+	if player != null:
+		player.controls_locked = false
+
+
+func save_block_reason() -> String:
+	if world == null or not GameState.active:
+		return "Nothing to save."
+	if _mode_before_menu in [Mode.DIALOGUE, Mode.CINEMATIC, Mode.BUSY, Mode.ALIGN]:
+		return "Cannot save during a transmission, climb or cutscene."
+	if player != null and player.is_climbing():
+		return "Cannot save while climbing."
+	return ""
+
+
+func manual_save(slot: String, label: String) -> void:
+	_capture_player()
+	var r := SaveSystem.save(slot, label.strip_edges())
+	ui.pop()
+	if bool(r["ok"]):
+		ui.hud.toast("Saved to %s." % SaveSystem.SLOT_NAMES[slot], "good")
+		ui.message("Saved", "Campaign saved to %s." % SaveSystem.SLOT_NAMES[slot])
+	else:
+		ui.message("Save failed", str(r["error"]))
+
+
+func dev_jump(stage: int) -> void:
+	if not dev_mode:
+		return
+	Mission.dev_jump(stage)
+	get_tree().paused = false
+	var scene := "interior" if stage < 4 else "exterior"
+	await enter_world(scene, "ramp_outside" if scene == "exterior" else "start")
+	if stage >= 6 and scene == "exterior":
+		var top := Terrain.climb_top()
+		if stage >= 8:
+			player.global_position = top + Vector3(0, 0.2, 0)
+		else:
+			player.global_position = Terrain.climb_base() + Vector3(-1.5, 0.2, 1.5)
+		camera.snap()
+
+
+# ------------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	match mode:
+		Mode.PLAY:
+			if event.is_action_pressed("pause"):
+				open_pause()
+			elif event.is_action_pressed("map"):
+				open_overlay("map")
+			elif event.is_action_pressed("journal"):
+				open_overlay("journal")
+			elif event.is_action_pressed("scan"):
+				do_scan()
+			elif event.is_action_pressed("construction"):
+				ui.hud.toast("Construction view is locked. It opens once the heavy unit takes work orders (Chapter 2).", "info")
+			elif event.is_action_pressed("dev_menu") and dev_mode:
+				mode = Mode.MENU
+				get_tree().paused = true
+				ui.open_dev()
+			else:
+				return
+		Mode.OVERLAY:
+			if event.is_action_pressed("pause") or (event.is_action_pressed("map") and _overlay == "map") \
+					or (event.is_action_pressed("journal") and _overlay == "journal"):
+				close_overlay()
+			else:
+				return
+		Mode.MENU:
+			if event.is_action_pressed("pause"):
+				if ui.menu_depth() > 1:
+					ui.pop()
+				else:
+					close_pause()
+			else:
+				return
+		Mode.TITLE:
+			if event.is_action_pressed("pause") and ui.menu_depth() > 0:
+				ui.pop()
+			else:
+				return
+		Mode.ALIGN:
+			if event.is_action_pressed("pause"):
+				_end_align()
+			elif event.is_action_pressed("interact"):
+				_try_lock()
+			else:
+				return
+		Mode.CINEMATIC:
+			if event.is_action_pressed("cutscene_skip"):
+				ui.hud.clear_subtitles()
+				_end_reveal()
+			else:
+				return
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ update
+
+func _process(delta: float) -> void:
+	if not GameState.active or world == null:
+		return
+	var running := mode in [Mode.PLAY, Mode.DIALOGUE, Mode.ALIGN, Mode.CINEMATIC, Mode.BUSY] and not get_tree().paused
+	if not running:
+		return
+	GameState.advance_clock(delta * GameState.TIME_SCALE)
+	GameState.data["playtime"] = float(GameState.data.get("playtime", 0.0)) + delta
+	_scan_cd = maxf(_scan_cd - delta, 0.0)
+	if mode == Mode.ALIGN:
+		_update_align(delta)
+	if player != null:
+		var moving := player.moving_speed > 0.3
+		Audio.set_loop("tread_loop", moving, -16.0, 0.8 + player.moving_speed * 0.08)
+		_check_battery()
+	_second_t += delta
+	if _second_t >= 1.0:
+		_second_t = 0.0
+		world.tick_second()
+	_autosave_t += delta
+	if mode == Mode.PLAY and _pending_autosave != "":
+		_pending_autosave = ""
+		_capture_player()
+		SaveSystem.save("autosave")
+		_autosave_t = 0.0
+	elif mode == Mode.PLAY and _autosave_t > AUTOSAVE_INTERVAL:
+		_autosave_t = 0.0
+		_capture_player()
+		SaveSystem.save("autosave")
+
+
+func _check_battery() -> void:
+	var b := GameState.battery()
+	if b <= GameState.LOW_CHARGE and not _low_warned and GameState.has_flag(Mission.AUX):
+		_low_warned = true
+		ui.hud.toast("Charge low (%d%%). The ship cradle recharges me." % int(b), "warn")
+		Audio.play("alarm", -10.0)
+	elif b > GameState.LOW_CHARGE + 5.0:
+		_low_warned = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and GameState.active and world != null and save_block_reason() == "":
+		_capture_player()
+		SaveSystem.save("autosave")

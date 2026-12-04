@@ -1,0 +1,72 @@
+# Implementation log: Chapter 1
+
+## Decisions
+
+- **Godot 4.3, Compatibility renderer.** It runs on modest hardware and inside the headless/Xvfb test
+  environment. All visuals are procedural (primitives, an icosphere rock factory, a height-field
+  terrain). All audio is synthesised at start-up into `AudioStreamWAV`. There are no external assets.
+- **One gameplay service.** The `Mission` autoload answers `availability(id)` (empty means allowed,
+  otherwise a readable reason) and runs `act(id)`. Every effect is guarded by a flag set through
+  `GameState.set_flag`, which returns true only the first time. That is how dialogue, journal
+  entries and repairs happen exactly once, whether the player plays or skips them.
+- **The objective comes from flags, not stored text**, so an old save always shows the correct goal.
+- **Worlds react to `flag_changed`.**
+  - Live changes animate: lights coming on, the ramp opening, the mast bracing.
+  - A loaded save applies the same state instantly.
+- **Camera.** Fixed-angle orthographic isometric follow camera with zoom.
+  - Tall objects between the camera and the robot fade out.
+  - When terrain hides the robot, the HUD draws a marker over it.
+  - Movement is camera-relative.
+- **Scanner bearing.** The antenna scan is a deliberately imprecise wedge (±48°) that narrows to ±14°
+  as the three clues are found. It turns into an exact marker only once the antenna has been seen.
+  It is never a waypoint.
+- **Climb.** There is one handhold climb up the steep rock face, with an alternative way back down
+  the scree slope on the east. Climbing is disabled in reserve mode, and the slope stays drivable.
+- **Battery.**
+  - Gentle by default: it starts at 64% and drains slowly while moving and scanning.
+  - Difficulty only scales the drain.
+  - At 0% the robot enters reserve mode, which still lets it drive home.
+  - The cradle inside recharges once auxiliary power is on.
+- **Saves.**
+  - JSON with a version number. Writes are safe (temp → verify → `.bak` → rename).
+  - A missing main file is recovered from its backup.
+  - Continue chooses the most recent valid slot.
+  - The RNG state is saved so randomness continues the same way after a reload.
+  - Dev and test runs use separate save folders.
+- **Accessibility settings.**
+  - Reduced motion lowers shake and wobble and the number of particles.
+  - Reduced flashes replaces the white impact flash with a fade.
+  - Instant text.
+  - Warnings carry a "WARNING" prefix, not only a colour.
+
+## Verification done
+
+- `tests/test_runner.tscn`: 50/50 headless logic checks pass.
+- `tests/playthrough.tscn`: 45/45 checks pass over the full route with rendered output under
+  Xvfb (llvmpipe). Screenshots were inspected for:
+  - intro;
+  - dark interior;
+  - power on;
+  - reveal;
+  - clues;
+  - map;
+  - climb;
+  - alignment;
+  - contact;
+  - heavy robot;
+  - chapter card.
+
+## Unresolved / to check in a real playtest
+
+- **Visuals and performance have only been checked with software rendering** (llvmpipe, 1280×720).
+  Real-GPU frame rate, shadows and colour balance still need a look on real hardware.
+- **Audio was not heard.**
+  - The container has no sound device. The `ERROR: Condition "status < 0"` line printed at start-up
+    comes from the audio driver falling back to the dummy driver under Xvfb.
+  - Volume balance of the synthesised sounds needs a listen.
+- **Feel and pacing need a human:** turning speed, camera zoom limits, climb timing, and the
+  alignment controls.
+- The map is a simple top-down render. Greenery, water and wildlife layers are placeholders for later
+  chapters.
+- Gamepad input is not mapped yet. Keyboard and mouse only.
+- Chapter 2 ("The Dry Bore") is intentionally not started.

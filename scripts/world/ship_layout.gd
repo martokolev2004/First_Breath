@@ -1,0 +1,25 @@
+class_name ShipLayout
+extends RefCounted
+## Fixed positions inside the ship interior (room is x -8..8, z -5..5, floor y=0).
+## The ramp is in the south (+z) wall, matching the exterior ramp position.
+
+const ROOM_MIN := Vector2(-8.0, -5.0)
+const ROOM_MAX := Vector2(8.0, 5.0)
+const CRADLE := Vector3(-6.2, 0.0, 3.0)
+const AUX_PANEL := Vector3(-3.0, 0.0, -3.9)
+const TERMINAL := Vector3(2.0, 0.0, -3.9)
+const LAB := Vector3(6.0, 0.0, -3.0)
+const AQUARIUM := Vector3(5.9, 0.0, 1.2)
+const WORKBENCH := Vector3(-1.6, 0.0, 3.6)
+const RAMP_X := 3.5
+const RAMP_HALF_WIDTH := 1.3
+const RAMP_CONTROL := Vector3(5.5, 0.0, 3.9)
+const BAY_Z_MIN := -3.0
+const BAY_Z_MAX := 1.0
+const BAY_DOOR := Vector3(-7.2, 0.0, -1.0)
+const HEAVY_ROBOT := Vector3(-11.6, 0.0, -1.0)
+const SPAWN_START := Vector3(-6.2, 0.0, 3.0)
+const SPAWN_RAMP := Vector3(3.5, 0.0, 3.0)
+const MARKERS := [Vector3(-5.5, 0.0, 1.8), Vector3(-4.9, 0.0, 0.5), Vector3(-4.3, 0.0, -0.8),
+	Vector3(-3.7, 0.0, -2.0), Vector3(-3.2, 0.0, -3.0)]
+const CEILING_LIGHTS := [Vector3(-5.0, 3.6, -1.5), Vector3(-1.0, 3.6, -1.5), Vector3(3.0, 3.6, -1.5), Vector3(6.0, 3.6, 0.5)]
