@@ -17,9 +17,19 @@ var _static_on := false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	# Bottom-centre, 820 px wide. Offsets are set explicitly so the box stays on screen
+	# whatever size the parent has when this runs.
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 1.0
+	anchor_bottom = 1.0
+	offset_left = -410.0
+	offset_right = 410.0
+	offset_top = -240.0
+	offset_bottom = -40.0
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	custom_minimum_size = Vector2(820, 190)
-	position = Vector2(-410, -230)
 	add_theme_stylebox_override("panel", UITheme.panel_style(0.93, UITheme.CYAN))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)

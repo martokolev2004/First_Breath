@@ -87,34 +87,34 @@ func objective() -> Dictionary:
 	if not GameState.active:
 		return {"title": "", "hint": ""}
 	if not f(AUX):
-		return {"title": "Restore auxiliary power", "scene": "interior", "target": ShipLayout.AUX_PANEL,
+		return {"title": "Restore auxiliary power", "scene": "interior", "target": ShipLayout.AUX_PANEL, "marker": true,
 			"hint": "Follow the amber floor markers to the power panel. [WASD] to drive, [E] to use."}
 	if not f(COMPUTER):
-		return {"title": "Wake the ship computer", "scene": "interior", "target": ShipLayout.TERMINAL,
+		return {"title": "Wake the ship computer", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "The main terminal is on the north wall."}
 	if not f(RAMP):
-		return {"title": "Open the cargo ramp", "scene": "interior", "target": ShipLayout.RAMP_CONTROL,
+		return {"title": "Open the cargo ramp", "scene": "interior", "target": ShipLayout.RAMP_CONTROL, "marker": true,
 			"hint": "The ramp control post stands beside the hatch."}
 	if not f(EXITED):
-		return {"title": "Go outside", "scene": "interior", "target": Vector3(ShipLayout.RAMP_X, 0, 5.5),
+		return {"title": "Go outside", "scene": "interior", "target": Vector3(ShipLayout.RAMP_X, 0, 5.5), "marker": true,
 			"hint": "Drive down the open ramp."}
 	if not f(REACHED):
 		if f(SEEN):
-			return {"title": "Reach the antenna on the rock ledge", "scene": "exterior", "target": Terrain.antenna_pos(),
+			return {"title": "Reach the antenna on the rock ledge", "scene": "exterior", "target": Terrain.antenna_pos(), "marker": true,
 				"hint": "The rock face is too steep to drive. Look for handholds, or find another way up."}
 		return {"title": "Find the displaced antenna", "scene": "exterior", "target": Terrain.antenna_pos(),
 			"hint": "VESTA's estimate: north-east of the ship. Follow drag marks and debris. [Q] scans for a bearing."}
 	if not f(STABILIZED):
-		return {"title": "Brace the antenna mast", "scene": "exterior", "target": Terrain.antenna_pos(),
+		return {"title": "Brace the antenna mast", "scene": "exterior", "target": Terrain.antenna_pos(), "marker": true,
 			"hint": "Use your tool arm on the mast. [E]"}
 	if not f(ALIGNED):
-		return {"title": "Reorient the dish", "scene": "exterior", "target": Terrain.antenna_pos(),
+		return {"title": "Reorient the dish", "scene": "exterior", "target": Terrain.antenna_pos(), "marker": true,
 			"hint": "Aim the dish at the orbital relay, high in the north-east sky."}
 	if not f(CONTACT):
-		return {"title": "Answer the transmission", "scene": "interior", "target": ShipLayout.TERMINAL,
+		return {"title": "Answer the transmission", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Return to the ship. The main terminal is holding the channel open."}
 	if not f(HEAVY):
-		return {"title": "Check the cargo bay", "scene": "interior", "target": ShipLayout.BAY_DOOR,
+		return {"title": "Check the cargo bay", "scene": "interior", "target": ShipLayout.BAY_DOOR, "marker": true,
 			"hint": "The bay shutter on the west wall is unlocked."}
 	return {"title": "Chapter 1 complete", "scene": "", "hint": "Explore Ship Valley freely. Chapter 2 \"The Dry Bore\" is not built yet."}
 

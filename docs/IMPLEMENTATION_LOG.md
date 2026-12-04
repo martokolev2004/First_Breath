@@ -87,3 +87,21 @@
   - Dust particles are soft round puffs instead of squares.
   - `tests/preview.tscn` renders the intro at fixed times plus a few exterior views, for visual
     checks.
+- Playtest feedback round 2:
+  - **Fixed: the game looked frozen at the Earth transmission.**
+    - The dialogue box was placed off screen, so the game waited for input the player could not see.
+    - It now uses explicit bottom-centre offsets.
+    - The playthrough checks that the box is inside the viewport and that E advances it.
+  - **Objective markers.**
+    - A bobbing amber arrow with the distance hovers over the next exact target.
+    - When the target is off screen, an arrow sits on the screen edge.
+    - When the target is in the other scene, the arrow points to the ramp.
+    - There is no marker during the antenna search: the scanner wedge stays the guide, as the
+      design requires.
+    - Markers can be turned off in Settings ("Objective markers").
+  - **More relief on the formerly flat ground:**
+    - light ripples and bumps on the drive routes and around the ship;
+    - mud-crack tint in the dry basin;
+    - crash debris and a scorch mark around the hull;
+    - denser stones.
+    - Only the hull footprint, the ramp foot and the rock step / scree route stay smooth.

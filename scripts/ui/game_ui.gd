@@ -263,6 +263,7 @@ func open_settings() -> void:
 	for s in [["reduced_motion", "Reduced motion (less shake, sway and particle drift)"],
 			["reduced_flashes", "Reduced flashes (no strobing warnings or flickers)"],
 			["text_instant", "Show dialogue text instantly"],
+			["objective_markers", "Objective markers (arrow to the next exact target)"],
 			["fullscreen", "Fullscreen"]]:
 		var cb := CheckBox.new()
 		cb.text = s[1]

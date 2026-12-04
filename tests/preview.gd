@@ -27,6 +27,9 @@ func _ready() -> void:
 			last = t
 			await _shot("intro_%04.1f" % t)
 	if part in ["all", "outside"]:
+		if not GameState.active:
+			GameState.new_campaign("standard")
+		main.ui.show_title(false)
 		main.dev_mode = true
 		await main.dev_jump(5)
 		await get_tree().create_timer(1.5).timeout

@@ -23,6 +23,7 @@ func _ready() -> void:
 	_build_ship()
 	_build_rocks()
 	_build_pebbles()
+	_build_debris()
 	_build_landmarks()
 	_build_clues()
 	_build_mesa()
@@ -217,7 +218,7 @@ func _build_pebbles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var mat := Mats.vertex_color(0.95)
-	var per := 260 if Settings.reduced_motion else 520
+	var per := 320 if Settings.reduced_motion else 650
 	for v in 4:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -232,7 +233,7 @@ func _build_pebbles() -> void:
 			if Terrain.seg(p, Vector2(Terrain.RAMP_X, 3.0), Vector2(Terrain.RAMP_X, 13.0)).x < 2.5:
 				continue  # keep the ramp foot clean
 			# Cluster stones: more in rough ground, fewer on sand.
-			if rng.randf() > 0.35 + 0.65 * (0.5 + 0.5 * sin(p.x * 0.13) * cos(p.y * 0.11)):
+			if rng.randf() > 0.5 + 0.5 * (0.5 + 0.5 * sin(p.x * 0.13) * cos(p.y * 0.11)):
 				continue
 			var sc := rng.randf_range(0.07, 0.3)
 			if rng.randf() < 0.12:
@@ -248,6 +249,49 @@ func _build_pebbles() -> void:
 		mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+## Crash debris around the hull: bent plates, struts and scorched bits, no collision.
+func _build_debris() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 515
+	var hull := Mats.solid(ShipModel.HULL.darkened(0.15), 0.75, 0.2)
+	var scorched := Mats.solid(Color(0.22, 0.19, 0.17), 0.9)
+	var copper := Mats.solid(ShipModel.COPPER, 0.4, 0.5)
+	var placed := 0
+	var tries := 0
+	while placed < 26 and tries < 400:
+		tries += 1
+		var a := rng.randf_range(0, TAU)
+		var r := rng.randf_range(9.0, 24.0)
+		var p := Vector2(cos(a) * r * 1.5, sin(a) * r)
+		if Terrain.seg(p, Vector2(Terrain.RAMP_X, 3.0), Vector2(Terrain.RAMP_X, 14.0)).x < 3.0:
+			continue
+		if absf(p.x) < 14.0 and absf(p.y) < 6.0:
+			continue
+		var y := Terrain.height(p.x, p.y)
+		var kind := rng.randi() % 4
+		var rot := Vector3(rng.randf_range(-25, 25), rng.randf_range(0, 360), rng.randf_range(-25, 25))
+		var pos := Vector3(p.x, y + 0.05, p.y)
+		match kind:
+			0:
+				Build.box(self, Vector3(rng.randf_range(0.8, 2.2), 0.06, rng.randf_range(0.5, 1.4)), hull, pos, rot)
+			1:
+				Build.box(self, Vector3(rng.randf_range(0.6, 1.4), 0.08, rng.randf_range(0.4, 0.9)), scorched, pos, rot)
+			2:
+				Build.cyl(self, 0.06, 0.06, rng.randf_range(0.8, 2.0), copper, pos + Vector3(0, 0.05, 0), Vector3(88, rot.y, 0), 6)
+			3:
+				Build.box(self, Vector3(0.4, 0.25, 0.3), scorched, pos + Vector3(0, 0.08, 0), rot)
+		placed += 1
+	# Scorch shadow on the sand under and behind the engines.
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.12, 0.09, 0.08, 0.45)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_texture = Mats.soft_dot()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var q := PlaneMesh.new()
+	q.size = Vector2(16, 11)
+	Build.mesh_instance(self, q, sm, Vector3(-15.0, 0.04, 0.0))
 
 
 func _build_landmarks() -> void:

@@ -32,6 +32,7 @@ var reduced_motion := false
 var reduced_flashes := false
 var fullscreen := false
 var text_instant := false
+var objective_markers := true
 
 
 func _ready() -> void:
@@ -69,6 +70,7 @@ func load_settings() -> void:
 	reduced_motion = bool(cfg.get_value("access", "reduced_motion", reduced_motion))
 	reduced_flashes = bool(cfg.get_value("access", "reduced_flashes", reduced_flashes))
 	text_instant = bool(cfg.get_value("access", "text_instant", text_instant))
+	objective_markers = bool(cfg.get_value("access", "objective_markers", objective_markers))
 	fullscreen = bool(cfg.get_value("display", "fullscreen", fullscreen))
 
 
@@ -80,6 +82,7 @@ func save_settings() -> void:
 	cfg.set_value("access", "reduced_motion", reduced_motion)
 	cfg.set_value("access", "reduced_flashes", reduced_flashes)
 	cfg.set_value("access", "text_instant", text_instant)
+	cfg.set_value("access", "objective_markers", objective_markers)
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.save(PATH)
 

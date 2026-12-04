@@ -84,6 +84,9 @@ Earth transmission. The game then:
 12. *Optional save check:* Esc → Save. Quit to the title, then Continue or Load.
     Contact, the antenna repair and the journal stay as they were, and nothing plays again.
 
+An amber arrow points to the next exact target, with the distance. It is off during the antenna
+search, where you follow the scanner and the clues instead. You can turn it off in Settings.
+
 Battery: you start at 64%. It drains slowly outside. The charging cradle inside the ship refills it
 once power is on. If the battery runs out, E-1 switches to reserve mode: slow driving and no scanning
 or climbing, but it can still drive home.
@@ -99,6 +102,7 @@ or climbing, but it can still drive home.
   - reduced motion;
   - reduced flashes;
   - instant text;
+  - objective markers;
   - fullscreen.
 
 ## Automated checks
@@ -119,7 +123,7 @@ godot --headless --path . res://tests/test_runner.tscn
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough.tscn -- --shots=/tmp/shots
 ```
 
-`playthrough` plays the whole chapter route with simulated input in a real window (47 checks) and
+`playthrough` plays the whole chapter route with simulated input in a real window (51 checks) and
 saves screenshots to `--shots`. It uses the isolated `test` save profile.
 
 ## Project layout

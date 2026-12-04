@@ -162,6 +162,7 @@ func _route() -> void:
 	await secs(2.0)
 	check(main.world_name == "interior" and flag(Mission.INTRO), "skip lands in the dark interior with intro flagged")
 	check(FileAccess.file_exists(SaveSystem.slot_path("autosave")), "autosave written after the intro")
+	check(main.ui.hud.marker_target() == ShipLayout.AUX_PANEL, "objective marker points at the power panel")
 	await secs(1.0)
 	await shot("03_interior_dark")
 	var p0: Vector3 = main.player.global_position
@@ -203,6 +204,7 @@ func _route() -> void:
 	await shot("08_scan")
 	var b := Mission.objective_bearing(main.player.global_position, "exterior")
 	check(not b.is_empty() and not bool(b["exact"]), "scanner gives an approximate bearing (±%d°)" % int(b.get("spread", 0)))
+	check(main.ui.hud.marker_target() == null, "no exact marker while searching for the antenna")
 
 	for c in [["clue_bracket", Terrain.CLUE_BRACKET], ["clue_spool", Terrain.CLUE_SPOOL], ["clue_cover", Terrain.CLUE_COVER]]:
 		var cp: Vector2 = c[1]
@@ -280,6 +282,13 @@ func _route() -> void:
 	await tap("interact")
 	await secs(0.5)
 	check(main.mode == main.Mode.DIALOGUE, "terminal opens the Earth transmission")
+	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	var box: Rect2 = main.ui.dialogue.get_global_rect()
+	check(main.ui.dialogue.visible and screen.encloses(box) and box.size.x > 400.0, "transmission box is on screen (%s)" % box)
+	var l0: String = main.ui.dialogue._text.text
+	await tap("advance")
+	await tap("advance")
+	check(main.ui.dialogue._text.text != l0, "E advances the transmission")
 	await tap("advance")
 	await tap("advance")
 	await tap("advance")

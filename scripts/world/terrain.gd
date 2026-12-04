@@ -73,6 +73,16 @@ static func detail_mask(p: Vector2) -> float:
 	return m
 
 
+## Gentle relief allowed almost everywhere, including the drive routes: only the
+## hull footprint, the ramp foot and the authored rock step / scree route stay smooth.
+static func light_mask(p: Vector2) -> float:
+	var m := smoothstep(8.5, 14.0, Vector2(p.x / 1.6, p.y).length())
+	m *= smoothstep(MESA_R + 0.5, MESA_R + 4.0, p.distance_to(MESA))
+	m *= smoothstep(3.6, 6.0, seg(p, ramp_a(), ramp_b()).x)
+	m *= smoothstep(2.5, 5.0, p.distance_to(MESA + to_ship_dir() * 11.2))
+	return m
+
+
 ## Wind-blown dune ripples, crest height 0..1 (also used to tint crests).
 static func dune(x: float, z: float) -> float:
 	_n()
@@ -165,7 +175,10 @@ static func height(x: float, z: float) -> float:
 
 	# Ship pad: flatten around the hull so the wreck sits on level ground.
 	var q := Vector2(x / 1.6, z).length()
-	h = lerpf(h, 0.0, 1.0 - smoothstep(12.0, 22.0, q))
+	h = lerpf(h, 0.0, 1.0 - smoothstep(8.0, 16.0, q))
+	var lm := light_mask(p)
+	if lm > 0.0:
+		h += lm * (dune(x, z) * 0.3 + _hills.get_noise_2d(x * 3.0, z * 3.0) * 0.55)
 
 	# Antenna ledge: a mesa with a steep face toward the ship and a scree ramp to the east.
 	var dm := p.distance_to(MESA)
@@ -203,7 +216,7 @@ static func ground_color(x: float, z: float, h: float, ny: float) -> Color:
 	c = c.lerp(Color(0.43, 0.32, 0.27), smoothstep(0.82, 0.55, ny))
 	c = c.lerp(Color(0.72, 0.58, 0.47), smoothstep(4.0, 16.0, h) * 0.45)
 	var p := Vector2(x, z)
-	var dmask := detail_mask(p)
+	var dmask := maxf(detail_mask(p), light_mask(p) * 0.7)
 	if dmask > 0.0:
 		# Pale sand on dune crests, darker coarse grit in the troughs.
 		var d := dune(x, z)
@@ -215,6 +228,11 @@ static func ground_color(x: float, z: float, h: float, ny: float) -> Color:
 		var co := crater_offset(p)
 		c = c.lerp(Color(0.38, 0.29, 0.25), clampf(-co * 0.6, 0.0, 0.6))
 		c = c.lerp(Color(0.78, 0.63, 0.5), clampf(co * 1.2, 0.0, 0.4))
+	# Dried mud cracks on the basin floor.
+	var bdist := p.distance_to(BASIN)
+	if bdist < 15.0:
+		var cell := absf(_detail.get_noise_2d(x * 1.4, z * 1.4))
+		c = c.lerp(Color(0.36, 0.3, 0.26), (1.0 - smoothstep(0.0, 0.06, cell)) * (1.0 - smoothstep(9.0, 15.0, bdist)) * 0.7)
 	# Fine speckle so flat ground never reads as a plain colour.
 	var sp := _detail.get_noise_2d(x * 6.0, z * 6.0)
 	c = c * (1.0 + sp * 0.12)

@@ -408,12 +408,74 @@ func _draw() -> void:
 		draw_line(sp + c * r_in, sp + c * (r_out + 16.0), Color(UITheme.CYAN, 0.9 * alpha), 2.0)
 		var label := "%s %s" % [Mission.compass_word(bdeg), "" if bool(_bearing["exact"]) else "(approx.)"]
 		draw_string(ThemeDB.fallback_font, sp + c * (r_out + 26.0) - Vector2(30, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UITheme.CYAN, alpha))
+	_draw_objective_marker(cam, p)
 	# North indicator.
 	var n := _screen_dir(cam, origin, 0.0)
 	var corner := Vector2(size.x - 60, size.y - 70)
 	draw_circle(corner, 26, Color(0, 0, 0, 0.5))
 	draw_line(corner, corner + n * 22.0, UITheme.AMBER, 3.0)
 	draw_string(ThemeDB.fallback_font, corner + n * 22.0 + Vector2(-5, 5) + n * 8.0, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.AMBER)
+
+
+## World position of the objective marker in the current scene, or null for none.
+## A target in the other scene points at the ship's ramp instead. The antenna search
+## has no marker on purpose: the scanner wedge is the only guide there.
+func marker_target() -> Variant:
+	if main == null or not Settings.objective_markers:
+		return null
+	var obj := Mission.objective()
+	var scene := str(obj.get("scene", ""))
+	if scene == "" or not obj.has("target"):
+		return null
+	var here: String = main.world_name
+	if scene != here:
+		if here == "exterior":
+			return Terrain.RAMP_FOOT + Vector3(0, 0.3, 1.5)
+		if here == "interior":
+			return Vector3(ShipLayout.RAMP_X, 0, 5.5)
+		return null
+	if not bool(obj.get("marker", false)):
+		return null
+	return obj["target"]
+
+
+func _draw_objective_marker(cam: Camera3D, p: Explorer) -> void:
+	var tv: Variant = marker_target()
+	if tv == null:
+		return
+	var target: Vector3 = tv
+	var dist := Vector2(target.x, target.z).distance_to(Vector2(p.global_position.x, p.global_position.z))
+	var head := target + Vector3(0, 2.4 if main.world_name == "interior" else 3.5, 0)
+	if cam.is_position_behind(head):
+		return
+	var sp := cam.unproject_position(head)
+	var margin := 48.0
+	var screen := Rect2(Vector2(margin, margin + 120), size - Vector2(margin * 2, margin * 2 + 190))
+	var col := UITheme.AMBER
+	var bob := 0.0 if Settings.reduced_motion else sin(_t * 4.0) * 5.0
+	if screen.has_point(sp):
+		if dist < 1.8:
+			return  # close enough: the [E] prompt takes over
+		# Downward chevron hovering over the target, with the distance.
+		var tip := sp + Vector2(0, bob)
+		var pts := PackedVector2Array([tip + Vector2(-14, -20), tip + Vector2(14, -20), tip])
+		draw_colored_polygon(pts, Color(col, 0.95))
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color(0, 0, 0, 0.7), 2.0)
+		draw_string(ThemeDB.fallback_font, tip + Vector2(-20, -28), "%d m" % int(round(dist)), HORIZONTAL_ALIGNMENT_CENTER, 40, 15, col)
+	else:
+		# Off screen: an arrow on the screen edge pointing toward it.
+		var c := size * 0.5
+		var d := (sp - c).normalized()
+		# Where the ray from the screen centre leaves the safe rectangle.
+		var tx := INF if absf(d.x) < 0.001 else ((screen.end.x if d.x > 0 else screen.position.x) - c.x) / d.x
+		var ty := INF if absf(d.y) < 0.001 else ((screen.end.y if d.y > 0 else screen.position.y) - c.y) / d.y
+		var at := c + d * minf(tx, ty)
+		at += d * bob * 0.6
+		var side := Vector2(-d.y, d.x)
+		var pts := PackedVector2Array([at + d * 18.0, at - d * 10.0 + side * 13.0, at - d * 10.0 - side * 13.0])
+		draw_circle(at, 24.0, Color(0, 0, 0, 0.45))
+		draw_colored_polygon(pts, Color(col, 0.95))
+		draw_string(ThemeDB.fallback_font, at - d * 40.0 + Vector2(-20, 5), "%d m" % int(round(dist)), HORIZONTAL_ALIGNMENT_CENTER, 40, 14, col)
 
 
 func _screen_dir(cam: Camera3D, origin: Vector3, bearing: float) -> Vector2:
