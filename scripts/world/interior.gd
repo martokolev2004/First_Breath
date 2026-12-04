@@ -244,8 +244,14 @@ func _build_ramp() -> void:
 	_ramp_body = Build.static_box(self, Vector3(2.6, 0.15, 3.6), hinge + Vector3(0, -0.5, 1.73), Vector3(16, 0, 0))
 	for s in [-1.0, 1.0]:
 		Build.static_box(self, Vector3(0.3, 3.0, 4.0), Vector3(ShipLayout.RAMP_X + 1.45 * s, 1.0, 7.0))
+	# The valley floor around the hull (interior coordinates = valley + this offset),
+	# so the open hatch looks out onto real ground rather than into a void.
+	var ground := Terrain.build_lit_patch(-50.0, -40.0, 100, 1.0)
+	ground.position = Vector3(0.5, -1.3, 0.7)
+	add_child(ground)
 	# Daylight outside the hatch.
 	_outside_glow = Build.box(self, Vector3(6, 0.1, 4), Mats.emissive(Color(0.72, 0.5, 0.36), 0.0), Vector3(ShipLayout.RAMP_X, -1.3, 9.6))
+	_outside_glow.visible = false
 	_outside_light = Build.spot(self, Vector3(ShipLayout.RAMP_X, 3.5, 9.5), Vector3(-35, 0, 0), Color(1.0, 0.82, 0.64), 0.0, 14.0, 35.0)
 	_outside_dust = Build.dust_particles(40, Vector3(1.4, 1.2, 1.5), Color(1.0, 0.82, 0.6, 0.5), 0.3, 0.06)
 	_outside_dust.position = Vector3(ShipLayout.RAMP_X, 1.4, 5.8)

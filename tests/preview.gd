@@ -22,7 +22,7 @@ func _ready() -> void:
 	if part in ["all", "intro"]:
 		main.new_game("standard")
 		var last := 0.0
-		for t in [1.5, 4.5, 7.5, 10.0, 13.0, 16.5, 19.5, 20.5, 22.0]:
+		for t in [1.5, 4.5, 7.5, 10.0, 12.0, 13.5, 15.0, 16.5, 17.5, 18.3, 18.8, 19.3, 19.8, 20.5, 22.0]:
 			await get_tree().create_timer(t - last).timeout
 			last = t
 			await _shot("intro_%04.1f" % t)

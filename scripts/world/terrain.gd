@@ -70,6 +70,7 @@ static func detail_mask(p: Vector2) -> float:
 	m *= smoothstep(6.0, 15.0, p.distance_to(BASIN))
 	m *= smoothstep(9.0, 14.0, seg(p, RAVINE_A, RAVINE_B).x)
 	m *= smoothstep(3.0, 9.0, seg(p, DRAG_PATH[0], DRAG_PATH[DRAG_PATH.size() - 1]).x)
+	m *= smoothstep(6.0, 14.0, seg(p, SKID_A - (SKID_B - SKID_A) * 2.0, SKID_B).x)
 	return m
 
 
@@ -80,6 +81,7 @@ static func light_mask(p: Vector2) -> float:
 	m *= smoothstep(MESA_R + 0.5, MESA_R + 4.0, p.distance_to(MESA))
 	m *= smoothstep(3.6, 6.0, seg(p, ramp_a(), ramp_b()).x)
 	m *= smoothstep(2.5, 5.0, p.distance_to(MESA + to_ship_dir() * 11.2))
+	m *= smoothstep(3.0, 7.0, seg(p, SKID_A, SKID_B).x)
 	return m
 
 
@@ -268,10 +270,17 @@ static func build_main(parent: Node3D) -> void:
 	parent.add_child(body)
 
 
+const MID_HALF := 260.0
+
+## Ground beyond the playable square: a detailed 2 m ring out to 260 m (same relief and
+## colours as the valley, so its edge does not show), then a coarse ring to the horizon.
+## Each ring sits well below the ring inside it, so it never pokes through.
 static func build_far(parent: Node3D) -> void:
-	var step := 10.0
-	var count := 85
-	var origin := -420.0
+	_add_ring(parent, "MidTerrain", -MID_HALF, 2.0, int(MID_HALF * 2.0 / 2.0) + 1, HALF - 1.0)
+	_add_ring(parent, "FarTerrain", -420.0, 10.0, 85, MID_HALF - 2.0)
+
+
+static func _add_ring(parent: Node3D, node_name: String, origin: float, step: float, count: int, hole: float) -> void:
 	var heights := PackedFloat32Array()
 	heights.resize(count * count)
 	for zi in count:
@@ -279,11 +288,11 @@ static func build_far(parent: Node3D) -> void:
 			var x := origin + xi * step
 			var z := origin + zi * step
 			var h := height(x, z)
-			if absf(x) < HALF - 1 and absf(z) < HALF - 1:
-				h -= 3.0
+			if absf(x) < hole and absf(z) < hole:
+				h -= 14.0
 			heights[zi * count + xi] = h
 	var mi := MeshInstance3D.new()
-	mi.name = "FarTerrain"
+	mi.name = node_name
 	mi.mesh = _grid_mesh(heights, count, step, origin, origin)
 	mi.material_override = Mats.vertex_color(1.0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -332,6 +341,40 @@ static func _grid_mesh(heights: PackedFloat32Array, count: int, step: float, ox:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## A patch of real valley ground with sunlight baked into the vertex colours, for
+## scenes with no sun of their own (the ship interior shows it around the hull).
+## Covers [x0, x0 + size] x [z0, z0 + size] in valley coordinates, with its origin there.
+static func build_lit_patch(x0: float, z0: float, size: int, step: float) -> MeshInstance3D:
+	var count := int(size / step) + 1
+	var heights := PackedFloat32Array()
+	heights.resize(count * count)
+	for zi in count:
+		for xi in count:
+			heights[zi * count + xi] = height(x0 + xi * step, z0 + zi * step)
+	var mesh := _grid_mesh(heights, count, step, x0, z0)
+	var arrays := mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var light := Vector3(-0.6, 1.0, 0.5).normalized()
+	for i in colors.size():
+		var shade := clampf(0.45 + 0.75 * normals[i].dot(light), 0.35, 1.15)
+		var c := colors[i] * shade
+		c.a = 1.0
+		colors[i] = c
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var lit := ArrayMesh.new()
+	lit.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	var mi := MeshInstance3D.new()
+	mi.name = "ValleyGround"
+	mi.mesh = lit
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 ## Top-down shaded map of the playable valley (cached).

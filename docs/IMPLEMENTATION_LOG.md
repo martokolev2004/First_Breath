@@ -105,3 +105,13 @@
     - crash debris and a scorch mark around the hull;
     - denser stones.
     - Only the hull footprint, the ramp foot and the rock step / scree route stay smooth.
+- Playtest feedback round 3:
+  - **Intro: the lander no longer passes through hills.** The glide path keeps the whole hull above
+    the ground, and the landing trench is kept smooth. The storm camera stays above the terrain.
+    Boulders now ring the stepped edge of the rock step.
+  - **Ship interior: the open hatch looked onto a flat square in a black void.** The interior now
+    sits on a patch of real valley ground with baked sunlight.
+  - **Valley reveal: the ground beyond the playable square looked empty.**
+    - A detailed 2 m ring now reaches 260 m, with the same relief and colours as the valley,
+      plus about 2,800 stones and boulders.
+    - Only the horizon beyond that uses coarse 10 m terrain.

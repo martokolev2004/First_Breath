@@ -270,10 +270,17 @@ func _build_storm() -> void:
 	rng.seed = 3
 	for i in 70:
 		var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-100, 100))
-		if Vector2(p.x / 1.6, p.y).length() < 20.0 or Terrain.seg(p, Terrain.SKID_A, Terrain.SKID_B).x < 8.0:
+		var lane := Terrain.seg(p, Terrain.SKID_A - Vector2(SKID_DIR.x, SKID_DIR.z) * 260.0, Vector2.ZERO).x
+		if Vector2(p.x / 1.6, p.y).length() < 20.0 or lane < 22.0:
 			continue
 		var s := rng.randf_range(1.0, 3.5)
 		RockFactory.place(_storm_root, Vector3(p.x, Terrain.height(p.x, p.y) - s * 0.25, p.y), Vector3(s, s * 0.7, s), rng.randf_range(0, 360), i % 8, false)
+	# Boulders around the antenna rock step so its stepped cliff edge reads as rock.
+	for i in 16:
+		var ang := TAU * float(i) / 16.0 + rng.randf_range(-0.1, 0.1)
+		var q := Terrain.MESA + Vector2(cos(ang), sin(ang)) * (Terrain.MESA_R + 0.6)
+		var s2 := rng.randf_range(2.6, 3.8)
+		RockFactory.place(_storm_root, Vector3(q.x, Terrain.height(q.x, q.y) - 0.6, q.y), Vector3(s2, s2 * 1.1, s2), rng.randf_range(0, 360), i % 8, false)
 	_storm_dust = Build.dust_particles(120 if Settings.reduced_motion else 420, Vector3(60, 25, 60),
 		Color(0.85, 0.65, 0.48, 0.5), 10.0 if Settings.reduced_motion else 26.0, 0.9)
 	_storm_root.add_child(_storm_dust)
@@ -507,7 +514,19 @@ func _ship_on_approach(t: float) -> Vector3:
 	var start := touch - SKID_DIR * 260.0 + Vector3(0, 110, 0)
 	var p := start.lerp(touch, t)
 	p.y = lerpf(start.y, touch.y, 1.0 - pow(1.0 - t, 1.6))
+	# Never let the hull dip into a hill on the way in.
+	var clearance := lerpf(8.0, 0.0, smoothstep(0.85, 1.0, t))
+	p.y = maxf(p.y, _ground_under_hull(p) + clearance)
 	return p
+
+
+## Highest ground under the hull's length (nose, middle and tail) at this position.
+func _ground_under_hull(p: Vector3) -> float:
+	var g := -INF
+	for k in [-13.0, -6.0, 0.0, 6.0, 13.0]:
+		var q: Vector3 = p + SKID_DIR * float(k)
+		g = maxf(g, Terrain.height(q.x, q.z))
+	return g
 
 
 func _process(delta: float) -> void:
@@ -541,7 +560,9 @@ func _process(delta: float) -> void:
 			_ship.rotation_degrees = Vector3(0, yaw_in, -10 + sin(_t * 2.7) * (0.0 if calm else 3.0))
 			_thrust_mat.emission_energy_multiplier = 2.5 + sin(_t * 40.0) * 0.8
 			_storm_dust.global_position = _ship.position
-			_cam.global_position = _ship.position - SKID_DIR * 38.0 + Vector3(0, 12, 0) + SKID_DIR.cross(Vector3.UP) * -26.0
+			var cp := _ship.position - SKID_DIR * 38.0 + Vector3(0, 12, 0) + SKID_DIR.cross(Vector3.UP) * -26.0
+			cp.y = maxf(cp.y, Terrain.height(cp.x, cp.z) + 4.0)
+			_cam.global_position = cp
 			look = _ship.position + SKID_DIR * 10.0
 		"touchdown":
 			var t2 := lerpf(0.93, 1.0, clampf(_stage_t / 1.25, 0.0, 1.0))
@@ -554,7 +575,7 @@ func _process(delta: float) -> void:
 			var k := 1.0 - pow(1.0 - clampf(_stage_t / 1.6, 0.0, 1.0), 2.4)
 			var from := Vector3(Terrain.SKID_A.x, 0, Terrain.SKID_A.y)
 			var p := from.lerp(Vector3.ZERO, k)
-			p.y = Terrain.height(p.x, p.z) if k < 0.98 else 0.0
+			p.y = _ground_under_hull(p) if k < 0.98 else 0.0
 			_ship.position = p
 			_ship.rotation_degrees = Vector3(2.5 * k, lerpf(yaw_in, 0.0, k), -1.5 * k)
 			look = _ship.position + Vector3(0, 3, 0)

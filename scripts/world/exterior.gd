@@ -23,6 +23,7 @@ func _ready() -> void:
 	_build_ship()
 	_build_rocks()
 	_build_pebbles()
+	_build_outer_rocks()
 	_build_debris()
 	_build_landmarks()
 	_build_clues()
@@ -240,6 +241,37 @@ func _build_pebbles() -> void:
 				sc *= 2.0
 			var y := Terrain.height(p.x, p.y) - sc * 0.3
 			var b := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(sc * rng.randf_range(0.8, 1.4), sc * rng.randf_range(0.5, 0.9), sc))
+			xforms.append(Transform3D(b, Vector3(p.x, y, p.y)))
+		mm.instance_count = xforms.size()
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+
+## Boulders and stones on the ground outside the playable square (seen during the
+## valley reveal and from the edges). Drawn only, no collision.
+func _build_outer_rocks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9090
+	var mat := Mats.vertex_color(0.95)
+	for v in 4:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = RockFactory.mesh(v + 4)
+		var xforms: Array[Transform3D] = []
+		while xforms.size() < 700:
+			var p := Vector2(rng.randf_range(-255, 255), rng.randf_range(-255, 255))
+			if absf(p.x) < 106.0 and absf(p.y) < 106.0:
+				continue
+			if p.distance_to(Terrain.PLATEAU) < 64.0:
+				continue
+			var sc := rng.randf_range(0.25, 0.8) if rng.randf() < 0.85 else rng.randf_range(1.5, 4.0)
+			var y := Terrain.height(p.x, p.y) - sc * 0.3
+			var b := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(sc * rng.randf_range(0.8, 1.3), sc * rng.randf_range(0.5, 0.9), sc))
 			xforms.append(Transform3D(b, Vector3(p.x, y, p.y)))
 		mm.instance_count = xforms.size()
 		for i in xforms.size():
