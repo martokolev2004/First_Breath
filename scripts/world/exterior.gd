@@ -471,9 +471,10 @@ func _build_ravine() -> void:
 		Build.cyl(_ravine, 0.05, 0.05, 1.6, Mats.solid(Color(0.6, 0.6, 0.6), 0.4, 0.5), _ground(front + side * 2.0) + Vector3(0, 0.8, 0))
 		Build.box(_ravine, Vector3(0.5, 0.3, 0.03), Mats.solid(Color(1.0, 0.5, 0.12), 0.6), _ground(front + side * 2.0) + Vector3(0.27, 1.42, 0))
 		Build.label3d(_ravine, "CLEAR", _ground(front + side * 2.0) + Vector3(0, 2.0, 0), 34, Color(1.0, 0.85, 0.55), 0.006, true)
-	Interactable.make(_ravine, "rockfall", "Ravine rockfall" if not cleared else "Intake site", _ground(front), 3.0,
-		"Dry ravine, blocked by loose rockfall. Shaded deeper in. Unsafe for me; heavy equipment could clear it." if not cleared
-		else "The rockfall is cleared. The intake sits at the ravine mouth, above the ice cavity.")
+	# Once cleared, the intake's own parts (switch, strainer) take over this spot.
+	if not cleared:
+		Interactable.make(_ravine, "rockfall", "Ravine rockfall", _ground(front), 3.0,
+			"Dry ravine, blocked by loose rockfall. Shaded deeper in. Unsafe for me; heavy equipment could clear it.")
 
 
 func _build_bounds() -> void:
