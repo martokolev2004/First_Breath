@@ -42,7 +42,7 @@
 ## Verification done
 
 - `tests/test_runner.tscn`: 50/50 headless logic checks pass.
-- `tests/playthrough.tscn`: 45/45 checks pass over the full route with rendered output under
+- `tests/playthrough.tscn`: 47/47 checks pass over the full route with rendered output under
   Xvfb (llvmpipe). Screenshots were inspected for:
   - intro;
   - dark interior;
@@ -70,3 +70,4 @@
   chapters.
 - Gamepad input is not mapped yet. Keyboard and mouse only.
 - Chapter 2 ("The Dry Bore") is intentionally not started.
+- Fixed after first playtest: title-menu screens (difficulty, load, settings, controls) were drawn under the title screen, so New Game appeared to do nothing. The playthrough test now clicks the real buttons with mouse events.

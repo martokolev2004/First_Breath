@@ -115,13 +115,46 @@ func focus_id() -> String:
 	return p.focus.action_id if p != null and p.focus != null else ""
 
 
+func find_button(n: Node, text: String) -> Button:
+	if n is Button and (n as Button).text == text and (n as Button).is_visible_in_tree():
+		return n as Button
+	for c in n.get_children():
+		var b := find_button(c, text)
+		if b != null:
+			return b
+	return null
+
+
+## Clicks a button with a real mouse event at its centre, so a screen drawn on
+## top of it would swallow the click and the check would fail.
+func click(text: String) -> bool:
+	var b := find_button(main.ui, text)
+	if b == null:
+		return false
+	var at := b.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at
+		e.global_position = at
+		Input.parse_input_event(e)
+		await frames(2)
+	await frames(4)
+	return true
+
+
 func _route() -> void:
 	await frames(10)
 	await shot("01_title")
 	check(main.mode == main.Mode.TITLE, "title menu shown")
 
 	print("-- 1. Emergency landing")
-	main.new_game("standard")
+	check(await click("Controls") and find_button(main.ui, "Back") != null, "Controls screen opens from the title menu")
+	await click("Back")
+	check(await click("New Game") and find_button(main.ui, "Standard") != null, "New Game opens the difficulty choice")
+	await shot("01b_difficulty")
+	await click("Standard")
 	await secs(4.5)
 	await shot("02_intro")
 	check(main.mode == main.Mode.INTRO, "intro playing")

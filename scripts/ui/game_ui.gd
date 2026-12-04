@@ -43,6 +43,8 @@ func _ready() -> void:
 	_menu_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_menu_layer)
 	_build_title()
+	# Menus opened from the title screen (difficulty, load, settings...) must draw above it.
+	root.move_child(_title, _menu_layer.get_index())
 	fader = ColorRect.new()
 	fader.color = Color(0, 0, 0, 0)
 	fader.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

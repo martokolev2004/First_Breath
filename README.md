@@ -119,7 +119,7 @@ godot --headless --path . res://tests/test_runner.tscn
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough.tscn -- --shots=/tmp/shots
 ```
 
-`playthrough` plays the whole chapter route with simulated input in a real window (45 checks) and
+`playthrough` plays the whole chapter route with simulated input in a real window (47 checks) and
 saves screenshots to `--shots`. It uses the isolated `test` save profile.
 
 ## Project layout
