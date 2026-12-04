@@ -33,8 +33,15 @@ const RAMP_TOP := Vector3(3.0, 1.25, 3.9)
 const RAMP_FOOT := Vector3(3.0, 0.05, 8.9)
 const SPAWN_OUTSIDE := Vector2(3.0, 11.5)
 
+# Small impact craters scattered over the valley floor: (x, z, radius).
+const CRATERS := [Vector3(-22, 38, 6.5), Vector3(48, 46, 5.0), Vector3(-58, -20, 4.0),
+	Vector3(62, 8, 7.5), Vector3(-30, -52, 5.5), Vector3(14, 62, 4.0), Vector3(-68, 46, 6.0),
+	Vector3(78, -22, 4.5), Vector3(-8, -70, 5.0), Vector3(36, -76, 3.5), Vector3(-46, 70, 3.8),
+	Vector3(70, 60, 5.2)]
+
 static var _noise: FastNoiseLite
 static var _detail: FastNoiseLite
+static var _hills: FastNoiseLite
 static var _map_image: Image
 
 
@@ -47,7 +54,44 @@ static func _n() -> FastNoiseLite:
 		_detail = FastNoiseLite.new()
 		_detail.seed = 33
 		_detail.frequency = 0.09
+		_hills = FastNoiseLite.new()
+		_hills.seed = 909
+		_hills.frequency = 0.011
+		_hills.fractal_octaves = 2
 	return _noise
+
+
+## 0 where the ground must stay as authored (ship pad, ledge, scree route,
+## basin floor, ravine), 1 in open country where dunes and hills may roll.
+static func detail_mask(p: Vector2) -> float:
+	var m := smoothstep(14.0, 24.0, Vector2(p.x / 1.6, p.y).length())
+	m *= smoothstep(MESA_R + 2.0, MESA_R + 10.0, p.distance_to(MESA))
+	m *= smoothstep(5.0, 10.0, seg(p, ramp_a(), ramp_b()).x)
+	m *= smoothstep(6.0, 15.0, p.distance_to(BASIN))
+	m *= smoothstep(9.0, 14.0, seg(p, RAVINE_A, RAVINE_B).x)
+	m *= smoothstep(3.0, 9.0, seg(p, DRAG_PATH[0], DRAG_PATH[DRAG_PATH.size() - 1]).x)
+	return m
+
+
+## Wind-blown dune ripples, crest height 0..1 (also used to tint crests).
+static func dune(x: float, z: float) -> float:
+	_n()
+	var warp := _detail.get_noise_2d(x * 0.35, z * 0.35) * 0.9
+	var phase := (x * 0.82 + z * 0.57) / 9.0 + warp
+	var w := 0.5 + 0.5 * sin(phase * TAU)
+	return pow(w, 1.6)
+
+
+static func crater_offset(p: Vector2) -> float:
+	var h := 0.0
+	for cv in CRATERS:
+		var c: Vector3 = cv
+		var d: float = p.distance_to(Vector2(c.x, c.y)) / c.z
+		if d < 1.8:
+			var bowl: float = -0.9 * c.z * 0.18 * (1.0 - smoothstep(0.0, 1.0, d))
+			var rim: float = 0.5 * c.z * 0.12 * exp(-pow((d - 1.0) / 0.25, 2.0))
+			h += bowl + rim
+	return h
 
 
 static func seg(p: Vector2, a: Vector2, b: Vector2) -> Vector2:
@@ -92,6 +136,10 @@ static func height(x: float, z: float) -> float:
 	var n := _n()
 	var p := Vector2(x, z)
 	var h := n.get_noise_2d(x, z) * 1.3 + _detail.get_noise_2d(x, z) * 0.25
+	var dm0 := detail_mask(p)
+	if dm0 > 0.0:
+		var hills := _hills.get_noise_2d(x, z)
+		h += dm0 * (maxf(hills, -0.2) * 4.5 + dune(x, z) * 0.55 * (0.6 + 0.4 * _noise.get_noise_2d(z, x)) + crater_offset(p))
 
 	# Valley rim: higher to the north and west, lower toward the south-east.
 	var c := Vector2(x, z + 5.0)
@@ -154,6 +202,22 @@ static func ground_color(x: float, z: float, h: float, ny: float) -> Color:
 	c = c.lerp(Color(0.45, 0.34, 0.28), (1.0 - smoothstep(1.5, 4.5, sk.x)) * 0.5)
 	c = c.lerp(Color(0.43, 0.32, 0.27), smoothstep(0.82, 0.55, ny))
 	c = c.lerp(Color(0.72, 0.58, 0.47), smoothstep(4.0, 16.0, h) * 0.45)
+	var p := Vector2(x, z)
+	var dmask := detail_mask(p)
+	if dmask > 0.0:
+		# Pale sand on dune crests, darker coarse grit in the troughs.
+		var d := dune(x, z)
+		c = c.lerp(Color(0.74, 0.58, 0.45), d * 0.35 * dmask)
+		c = c.lerp(Color(0.42, 0.31, 0.25), (1.0 - d) * 0.22 * dmask)
+		# Dark basalt patches and crater floors.
+		var patch := smoothstep(0.25, 0.55, _detail.get_noise_2d(x * 0.35 + 200.0, z * 0.35))
+		c = c.lerp(Color(0.34, 0.26, 0.23), patch * 0.45 * dmask)
+		var co := crater_offset(p)
+		c = c.lerp(Color(0.38, 0.29, 0.25), clampf(-co * 0.6, 0.0, 0.6))
+		c = c.lerp(Color(0.78, 0.63, 0.5), clampf(co * 1.2, 0.0, 0.4))
+	# Fine speckle so flat ground never reads as a plain colour.
+	var sp := _detail.get_noise_2d(x * 6.0, z * 6.0)
+	c = c * (1.0 + sp * 0.12)
 	return c
 
 

@@ -65,4 +65,25 @@ static func particle(c: Color) -> StandardMaterial3D:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.vertex_color_use_as_albedo = true
 	m.albedo_color = c
+	m.albedo_texture = soft_dot()
 	return m
+
+
+static var _soft_dot: GradientTexture2D
+
+
+## Round, soft-edged sprite so dust reads as puffs rather than squares.
+static func soft_dot() -> GradientTexture2D:
+	if _soft_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.45, Color(1, 1, 1, 0.75))
+		_soft_dot = GradientTexture2D.new()
+		_soft_dot.gradient = g
+		_soft_dot.fill = GradientTexture2D.FILL_RADIAL
+		_soft_dot.fill_from = Vector2(0.5, 0.5)
+		_soft_dot.fill_to = Vector2(1.0, 0.5)
+		_soft_dot.width = 64
+		_soft_dot.height = 64
+	return _soft_dot

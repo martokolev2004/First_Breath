@@ -131,6 +131,6 @@ scripts/world/     terrain, ship model/layout, interior, exterior, antenna rig, 
 scripts/player/    explorer controller + model, isometric camera
 scripts/ui/        HUD, dialogue, map, journal, menus, theme
 scripts/cutscene/  landing intro
-tests/             headless logic tests, rendered playthrough
+tests/             headless logic tests, rendered playthrough, visual preview
 docs/              implementation log
 ```

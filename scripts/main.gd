@@ -183,7 +183,7 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	if scene == "interior":
 		camera.configure(6.0, 14.0, 8.5)
 	else:
-		camera.configure(12.0, 46.0, 22.0)
+		camera.configure(7.0, 30.0, 13.0)
 	player.camera = camera
 	player.interact_pressed.connect(_on_interact)
 	player.interact_blocked.connect(_on_interact_blocked)
@@ -352,7 +352,7 @@ func _start_align() -> void:
 	var a: Dictionary = GameState.data["antenna"]
 	_align_az = float(a.get("azimuth", 205.0))
 	_align_el = float(a.get("elevation", 4.0))
-	camera.zoom = maxf(camera.zoom_min, 13.0)
+	camera.zoom = maxf(camera.zoom_min, 11.0)
 	ui.hud.show_align(true)
 	Audio.set_loop("static_loop", true, -14.0)
 	_update_align(0.0)
@@ -389,7 +389,7 @@ func _end_align() -> void:
 	ui.hud.show_align(false)
 	Audio.set_loop("static_loop", false)
 	player.controls_locked = false
-	camera.zoom = 22.0
+	camera.zoom = 13.0
 	mode = Mode.PLAY
 
 

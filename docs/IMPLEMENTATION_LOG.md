@@ -71,3 +71,19 @@
 - Gamepad input is not mapped yet. Keyboard and mouse only.
 - Chapter 2 ("The Dry Bore") is intentionally not started.
 - Fixed after first playtest: title-menu screens (difficulty, load, settings, controls) were drawn under the title screen, so New Game appeared to do nothing. The playthrough test now clicks the real buttons with mouse events.
+- Playtest feedback round 1:
+  - **Landing intro rebuilt** in four shots:
+    - space: star field, a textured planet with a rim of atmosphere;
+    - atmospheric entry with a plasma glow;
+    - descent through the dust storm over the real valley terrain;
+    - ground-level touchdown with the ship skidding along the trench and a dust burst.
+  - **Exterior camera moved closer.** Default zoom 13 (was 22), range 7–30.
+  - **Terrain given relief:**
+    - rolling hills, wind-ripple dunes and twelve small craters with rims;
+    - darker basalt patches and colour speckle;
+    - about 2,000 small stones drawn with MultiMesh, plus more boulders.
+    - The ship pad, the rock step, the scree route, the drag-mark path, the basin and the ravine
+      are kept as authored, so the route and its tests are unchanged.
+  - Dust particles are soft round puffs instead of squares.
+  - `tests/preview.tscn` renders the intro at fixed times plus a few exterior views, for visual
+    checks.

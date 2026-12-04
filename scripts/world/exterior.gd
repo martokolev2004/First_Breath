@@ -22,6 +22,7 @@ func _ready() -> void:
 	Terrain.build_far(self)
 	_build_ship()
 	_build_rocks()
+	_build_pebbles()
 	_build_landmarks()
 	_build_clues()
 	_build_mesa()
@@ -196,7 +197,7 @@ func _build_rocks() -> void:
 	rng.seed = 77
 	var placed := 0
 	var tries := 0
-	while placed < 150 and tries < 2000:
+	while placed < 240 and tries < 3000:
 		tries += 1
 		var p := Vector2(rng.randf_range(-98, 98), rng.randf_range(-98, 98))
 		if not _clear_of_features(p):
@@ -208,6 +209,45 @@ func _build_rocks() -> void:
 		var y := Terrain.height(p.x, p.y) - scl.y * 0.25
 		RockFactory.place(self, Vector3(p.x, y, p.y), scl, rng.randf_range(0, 360), rng.randi() % 8, s > 0.6)
 		placed += 1
+
+
+## Thousands of small stones with no collision, so the ground never reads as flat paint.
+## Drawn with one MultiMesh per rock shape.
+func _build_pebbles() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var mat := Mats.vertex_color(0.95)
+	var per := 260 if Settings.reduced_motion else 520
+	for v in 4:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = RockFactory.mesh(v)
+		var xforms: Array[Transform3D] = []
+		var tries := 0
+		while xforms.size() < per and tries < per * 4:
+			tries += 1
+			var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-100, 100))
+			if absf(p.x) < 15.0 and absf(p.y) < 6.0:
+				continue  # under the hull
+			if Terrain.seg(p, Vector2(Terrain.RAMP_X, 3.0), Vector2(Terrain.RAMP_X, 13.0)).x < 2.5:
+				continue  # keep the ramp foot clean
+			# Cluster stones: more in rough ground, fewer on sand.
+			if rng.randf() > 0.35 + 0.65 * (0.5 + 0.5 * sin(p.x * 0.13) * cos(p.y * 0.11)):
+				continue
+			var sc := rng.randf_range(0.07, 0.3)
+			if rng.randf() < 0.12:
+				sc *= 2.0
+			var y := Terrain.height(p.x, p.y) - sc * 0.3
+			var b := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(sc * rng.randf_range(0.8, 1.4), sc * rng.randf_range(0.5, 0.9), sc))
+			xforms.append(Transform3D(b, Vector3(p.x, y, p.y)))
+		mm.instance_count = xforms.size()
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
 
 
 func _build_landmarks() -> void:
