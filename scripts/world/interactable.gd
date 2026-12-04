@@ -10,6 +10,9 @@ extends Node3D
 @export var interactive := true
 @export var scan_text := ""
 @export var scan_range := 30.0
+## Added to the focus score: a positive value lets nearby fixed controls win
+## (used for moving machines that may pass beside a switch).
+@export var focus_bias := 0.0
 
 var _ring: MeshInstance3D
 var _ring_mat: StandardMaterial3D

@@ -158,7 +158,7 @@ func _update_focus() -> void:
 		var dist := d.length()
 		if dist > it.radius + 3.0:
 			continue
-		var score := dist
+		var score := dist + it.focus_bias
 		if dist > 0.05:
 			score -= facing.dot(d / dist) * 0.6
 		if dy > VERTICAL_REACH:

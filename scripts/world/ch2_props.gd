@@ -60,6 +60,7 @@ func _ready() -> void:
 	add_child(robot)
 	_robot_it = Interactable.make(robot, "heavy_robot", "Heavy unit " + Mission.HEAVY_SERIAL, Vector3(0, 0, 0), 3.4,
 		"Heavy industrial unit %s. Treads, drill arm, dozer blade, stabilizers." % Mission.HEAVY_SERIAL)
+	_robot_it.focus_bias = 2.5
 	# Lake.
 	_lake_mat = StandardMaterial3D.new()
 	_lake_mat.albedo_color = Color(0.22, 0.42, 0.5, 0.82)
