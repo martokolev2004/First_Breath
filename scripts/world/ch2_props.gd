@@ -1,0 +1,497 @@
+class_name Ch2Props
+extends Node3D
+## Everything Chapter 2 adds to Ship Valley. Mirrors GameState / Works every frame:
+## cheap per-frame updates (robot, water level, towed crate) plus small groups that
+## are rebuilt only when their part of the state changes. A reload therefore shows
+## exactly what the save holds, including half-laid pipes and half-dug basins.
+
+var player: Explorer
+var robot: HeavyRobot
+var _robot_it: Interactable
+var _pad_lamp: StandardMaterial3D
+var _groups: Dictionary = {}  # name -> {"node": Node3D, "sig": String}
+var _lake: MeshInstance3D
+var _lake_mat: StandardMaterial3D
+var _outlet: CPUParticles3D
+var _tow_node: Node3D
+var _tow_line: MeshInstance3D
+var _tow_id := ""
+var _switch_label: Label3D
+var _switch_lamp: StandardMaterial3D
+var _gauge_label: Label3D
+var _carry: Node3D
+var _t := 0.0
+var _robot_pos := Vector3.ZERO
+var _robot_init := false
+
+var _orange: StandardMaterial3D
+var _steel: StandardMaterial3D
+var _dark: StandardMaterial3D
+var _pipe: StandardMaterial3D
+var _ghost: StandardMaterial3D
+var _ghost_bad: StandardMaterial3D
+var _crate_mat: StandardMaterial3D
+
+
+func _ready() -> void:
+	name = "Ch2Props"
+	_orange = Mats.solid(Color(1.0, 0.5, 0.12), 0.6)
+	_steel = Mats.solid(Color(0.58, 0.58, 0.6), 0.4, 0.6)
+	_dark = Mats.solid(Color(0.12, 0.11, 0.11), 0.9)
+	_pipe = Mats.solid(Color(0.78, 0.76, 0.7), 0.45, 0.3)
+	_ghost = Mats.beam(Color(0.45, 0.95, 1.0), 0.35)
+	_ghost_bad = Mats.beam(Color(1.0, 0.35, 0.25), 0.4)
+	_crate_mat = Mats.solid(Color(0.86, 0.84, 0.78), 0.6, 0.1)
+	# Heavy unit and its parking pad.
+	var home := Chapter2.ground(WorldLayout.HEAVY_HOME)
+	var pad := Node3D.new()
+	pad.position = home
+	add_child(pad)
+	Build.box(pad, Vector3(5.0, 0.08, 6.0), Mats.solid(Color(0.3, 0.29, 0.28), 0.8), Vector3(0, 0.04, 0))
+	for z in [-2.6, 2.6]:
+		Build.box(pad, Vector3(5.0, 0.09, 0.25), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(0, 0.05, z))
+	_pad_lamp = Mats.emissive(Color(0.3, 1.0, 0.6), 0.0)
+	Build.box(pad, Vector3(0.4, 0.9, 0.4), _steel, Vector3(2.8, 0.45, 2.6))
+	Build.box(pad, Vector3(0.3, 0.12, 0.3), _pad_lamp, Vector3(2.8, 0.95, 2.6))
+	var to_ship := Vector3(-13.0, 0.05, 1.5) - home
+	Build.segment(self, home + Vector3(2.8, 0.06, 2.6), home + to_ship + Vector3(0, 0.0, 0), 0.05, _dark).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	robot = HeavyRobot.new()
+	robot.name = "HeavyRobot"
+	add_child(robot)
+	_robot_it = Interactable.make(robot, "heavy_robot", "Heavy unit " + Mission.HEAVY_SERIAL, Vector3(0, 0, 0), 3.4,
+		"Heavy industrial unit %s. Treads, drill arm, dozer blade, stabilizers." % Mission.HEAVY_SERIAL)
+	# Lake.
+	_lake_mat = StandardMaterial3D.new()
+	_lake_mat.albedo_color = Color(0.22, 0.42, 0.5, 0.82)
+	_lake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_lake_mat.roughness = 0.08
+	_lake_mat.metallic = 0.3
+	_lake_mat.emission_enabled = true
+	_lake_mat.emission = Color(0.1, 0.2, 0.25)
+	_lake_mat.emission_energy_multiplier = 0.3
+	var disc := CylinderMesh.new()
+	disc.top_radius = 17.5
+	disc.bottom_radius = 17.5
+	disc.height = 0.04
+	disc.radial_segments = 48
+	_lake = Build.mesh_instance(self, disc, _lake_mat, Chapter2.ground(WorldLayout.basin_site()))
+	_lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lake.visible = false
+	_outlet = Build.dust_particles(50 if not Settings.reduced_motion else 20, Vector3(0.2, 0.1, 0.2), Color(0.6, 0.8, 0.95, 0.8), 1.5, 0.12)
+	_outlet.direction = Vector3(0, 0.6, 0)
+	_outlet.gravity = Vector3(0, -6, 0)
+	_outlet.emitting = false
+	add_child(_outlet)
+	_sync_all(true)
+
+
+func setup(p: Explorer) -> void:
+	player = p
+	_update_carry()
+
+
+# --------------------------------------------------------------- per frame
+
+func _process(delta: float) -> void:
+	_t += delta
+	if not GameState.active:
+		return
+	_update_robot(delta)
+	_update_water()
+	_update_tow()
+	_sync_all(false)
+
+
+func _activity() -> String:
+	var r := Works.robot()
+	if not bool(r["awake"]):
+		return "idle"
+	var j := Works.robot_job()
+	if j.is_empty():
+		return "recharge" if str(r["state"]) == "charging" else ("travel" if str(r["state"]) == "returning" else "idle")
+	var st := str(j["state"])
+	if st in ["traveling", "queued"]:
+		return "travel"
+	if st == "recharging":
+		return "recharge"
+	var ph := str(r["phase"])
+	match str(j["kind"]):
+		"drill_test":
+			if ph.begins_with("Stabil"):
+				return "stabilize"
+			if ph.begins_with("Drill"):
+				return "drill"
+			if ph.begins_with("Handling"):
+				return "sample"
+			return "cool"
+		"probe":
+			return "travel" if ph.begins_with("Repos") else "drill"
+		"excavate_basin":
+			return "dig"
+		"clear_rockfall":
+			return "drill" if ph.begins_with("Breaking") else "haul"
+		"install_pipe":
+			return "lay"
+	return "idle"
+
+
+func _update_robot(delta: float) -> void:
+	var r := Works.robot()
+	var awake := bool(r["awake"])
+	robot.visible = awake
+	_robot_it.visible = awake
+	if not awake:
+		return
+	var target := Chapter2.ground(Works.robot_pos())
+	if not _robot_init:
+		_robot_pos = target
+		_robot_init = true
+	_robot_pos = _robot_pos.lerp(target, 1.0 - exp(-delta * 6.0))
+	if _robot_pos.distance_to(target) > 8.0:
+		_robot_pos = target
+	robot.position = _robot_pos
+	robot.rotation.y = lerp_angle(robot.rotation.y, float(r["yaw"]), 1.0 - exp(-delta * 4.0))
+	robot.set_activity(_activity())
+	robot.set_drill_head(bool(r["drill"]))
+	robot.set_awake(true)
+	var charging := str(r["state"]) in ["charging", "recharging"] and Works.robot_pos().distance_to(WorldLayout.HEAVY_HOME) < 0.5
+	_pad_lamp.emission_energy_multiplier = (1.2 + 0.6 * sin(_t * 4.0)) if charging else 0.4
+
+
+func _update_water() -> void:
+	var lake := Works.lake()
+	_lake.visible = lake > 0.5
+	var base := Terrain.height(WorldLayout.basin_site().x, WorldLayout.basin_site().y)
+	_lake.position.y = base + 0.08 + 2.05 * clampf(lake / Works.LAKE_CAPACITY, 0.0, 1.0)
+	var wt: Dictionary = Works.w()["water"]
+	_outlet.emitting = float(wt["flow"]) > 0.1
+	if _switch_label != null:
+		var st := str(Works.water_status()["state"])
+		var txt := "PUMP OFF"
+		var col := Color(1.0, 0.8, 0.3)
+		match st:
+			"running":
+				txt = "PUMP RUNNING"
+				col = Color(0.4, 1.0, 0.6)
+			"low":
+				txt = "PUMP RUNNING\nLOW PRODUCTION"
+				col = Color(1.0, 0.85, 0.3)
+			"clog":
+				txt = "STOPPED\nSTRAINER CLOGGED"
+				col = Color(1.0, 0.35, 0.25)
+			"power":
+				txt = "STOPPED\nPOWER TRIPPED"
+				col = Color(1.0, 0.35, 0.25)
+			"disconnected":
+				txt = "PIPE DISCONNECTED"
+				col = Color(1.0, 0.35, 0.25)
+		_switch_label.text = txt
+		_switch_lamp.albedo_color = col
+		_switch_lamp.emission = col
+		var urgent := st in ["clog", "power"]
+		_switch_lamp.emission_energy_multiplier = (2.0 if (Settings.reduced_flashes or fmod(_t, 0.8) < 0.5) else 0.3) if urgent else 1.2
+	if _gauge_label != null:
+		_gauge_label.text = "LAKE %d m³\nTARGET %d" % [int(lake), int(Works.LAKE_TARGET)]
+
+
+func _update_tow() -> void:
+	var id := Works.towing()
+	if id != _tow_id:
+		_tow_id = id
+		if _tow_node != null:
+			_tow_node.queue_free()
+			_tow_node = null
+		if _tow_line != null:
+			_tow_line.queue_free()
+			_tow_line = null
+		if id != "" and player != null:
+			_tow_node = Node3D.new()
+			add_child(_tow_node)
+			_crate_model(_tow_node, id)
+			_tow_node.global_position = player.global_position - (-player.global_basis.z) * 2.2
+	if _tow_node == null or player == null:
+		return
+	var back := player.global_position + player.global_basis.z * 2.1
+	var p := _tow_node.global_position
+	var to := Vector3(back.x, 0, back.z)
+	var cur := Vector3(p.x, 0, p.z)
+	var d := cur.distance_to(Vector3(player.global_position.x, 0, player.global_position.z))
+	if d > 2.1:
+		cur = cur.lerp(to, 0.15)
+	var g := Terrain.height(cur.x, cur.z)
+	_tow_node.global_position = Vector3(cur.x, g, cur.z)
+	var look := player.global_position - _tow_node.global_position
+	look.y = 0
+	if look.length() > 0.1:
+		_tow_node.rotation.y = atan2(look.x, look.z)
+	if _tow_line != null:
+		_tow_line.queue_free()
+	_tow_line = Build.segment(self, _tow_node.global_position + Vector3(0, 0.45, 0), player.global_position + Vector3(0, 0.35, 0), 0.025, _dark)
+	_tow_line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _update_carry() -> void:
+	if player == null:
+		return
+	var show := Chapter2.carrying_head()
+	if show and _carry == null:
+		_carry = carried_head(player)
+	elif not show and _carry != null:
+		_carry.queue_free()
+		_carry = null
+
+
+## Small drill-head model held in front of the explorer (used outside and in the cavity).
+static func carried_head(p: Explorer) -> Node3D:
+	var n := Node3D.new()
+	n.name = "CarriedHead"
+	n.position = Vector3(0, 0.75, -0.55)
+	p.add_child(n)
+	Build.cyl(n, 0.02, 0.2, 0.45, Mats.solid(Color(0.62, 0.62, 0.66), 0.3, 0.8), Vector3.ZERO, Vector3(90, 0, 0), 10)
+	Build.sphere(n, 0.05, Mats.emissive(Color(1.0, 0.3, 0.2), 1.6), Vector3(0, 0.15, 0.1), Vector3.ONE, 6)
+	return n
+
+
+# ----------------------------------------------------------- state groups
+
+func _group(gname: String, sig: String, force: bool) -> Node3D:
+	var g: Dictionary = _groups.get(gname, {})
+	if not force and not g.is_empty() and str(g["sig"]) == sig:
+		return null
+	if not g.is_empty():
+		(g["node"] as Node3D).queue_free()
+	var n := Node3D.new()
+	n.name = gname
+	add_child(n)
+	_groups[gname] = {"node": n, "sig": sig}
+	return n
+
+
+func _fl(flag: String) -> String:
+	return "1" if GameState.has_flag(flag) else "0"
+
+
+func _sync_all(force: bool) -> void:
+	# Survey points and field markers.
+	var sig := _fl(Chapter2.AWAKE)
+	for s in Chapter2.SURVEYS:
+		sig += _fl(s)
+	var n := _group("survey", sig, force)
+	if n != null:
+		_build_survey(n)
+	# Bore site.
+	sig = _fl(Chapter2.BORE_DONE) + _fl(Chapter2.CORE) + _fl(Chapter2.DRILL_LOST) + str(Works.w()["bore"]) + str(not Works.find_job("drill_test", true).is_empty())
+	n = _group("bore", sig, force)
+	if n != null:
+		_build_bore(n)
+	# Crates in the field.
+	sig = _fl(Chapter2.SITE_TALK) + str(Works.w()["crates"])
+	n = _group("crates", sig, force)
+	if n != null:
+		_build_crates(n)
+	# Cavity gap.
+	sig = _fl(Chapter2.DRILL_LOST)
+	n = _group("gap", sig, force)
+	if n != null:
+		_build_gap(n)
+	# Basin marker and excavation.
+	sig = _fl(Chapter2.WATER_TALK) + _fl(Chapter2.BASIN_MARK) + str(snappedf(float(Works.w()["basin_progress"]), 0.1))
+	n = _group("basin", sig, force)
+	if n != null:
+		_build_basin(n)
+	# Route: draft ghost, laid pipe, pump.
+	var rt: Dictionary = Works.w()["route"]
+	sig = str(rt["draft"]) + str(rt["confirmed"]) + str(rt["laid"]) + str(Works.w()["water"]["pump"]) + _fl(Chapter2.WATER_TALK) + _fl(Chapter2.INSTALLED) + _fl(Chapter2.ROCK_CLEAR)
+	n = _group("route", sig, force)
+	if n != null:
+		_build_route(n)
+	_update_carry()
+
+
+func _stake(parent: Node3D, pos: Vector3, label: String, mat: Material) -> void:
+	Build.cyl(parent, 0.05, 0.05, 1.6, _steel, pos + Vector3(0, 0.8, 0), Vector3.ZERO, 6)
+	Build.box(parent, Vector3(0.5, 0.3, 0.03), mat, pos + Vector3(0.27, 1.42, 0))
+	if label != "":
+		Build.label3d(parent, label, pos + Vector3(0, 2.0, 0), 34, Color(1.0, 0.85, 0.55), 0.006, true)
+
+
+func _build_survey(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter2.AWAKE):
+		return
+	for s in Chapter2.SURVEYS:
+		var p := Chapter2.ground(WorldLayout.SURVEY[s])
+		var idx: int = Chapter2.SURVEYS.find(s) + 1
+		if GameState.has_flag(s):
+			_stake(n, p, "MARKER %d · %d" % [idx, int(WorldLayout.SURVEY_READING[s]["score"])], _orange)
+		else:
+			var ring := Build.torus(n, 0.9, 1.0, Mats.beam(Color(0.45, 0.95, 1.0), 0.5), p + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1, 0.1, 1))
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Build.label3d(n, "SURVEY %d" % idx, p + Vector3(0, 1.0, 0), 30, Color(0.55, 0.95, 1.0), 0.006, true)
+		Interactable.make(n, s, "Field marker %d" % idx if GameState.has_flag(s) else "Survey point %d" % idx, p, 1.9,
+			"Earth's test sector, point %d. %s" % [idx, ("Reading: " + str(WorldLayout.SURVEY_READING[s]["text"])) if GameState.has_flag(s) else "Not read yet."])
+
+
+func _build_bore(n: Node3D) -> void:
+	if Works.find_job("drill_test", true).is_empty():
+		return
+	var p := Chapter2.ground(Chapter2.bore_pos())
+	if GameState.has_flag(Chapter2.BORE_DONE):
+		Build.cyl(n, 0.32, 0.32, 0.04, _dark, p + Vector3(0, 0.03, 0), Vector3.ZERO, 14)
+		var spoil := Mats.solid(Color(0.5, 0.38, 0.3), 1.0)
+		Build.sphere(n, 1.0, spoil, p + Vector3(1.2, 0.0, 0.4), Vector3(1.0, 0.25, 0.8), 10)
+		if not GameState.has_flag(Chapter2.CORE):
+			Build.box(n, Vector3(0.9, 0.2, 0.35), _steel, p + Vector3(-1.0, 0.1, 0.6))
+			Build.cyl(n, 0.08, 0.08, 0.8, Mats.solid(Color(0.6, 0.5, 0.42), 0.9), p + Vector3(-1.0, 0.25, 0.6), Vector3(0, 0, 90), 8)
+	Interactable.make(n, "bore_rig", "Test bore", p + Vector3(-1.0, 0, 0.6), 2.2,
+		"Test bore site. " + ("Depth 9.2 m, dry. Cold air seeps from the hole." if GameState.has_flag(Chapter2.BORE_DONE) else "Drilling in progress."))
+
+
+func _crate_model(parent: Node3D, id: String) -> void:
+	Build.box(parent, Vector3(1.1, 0.8, 0.8), _crate_mat, Vector3(0, 0.4, 0), Vector3(0, 0, 0))
+	for x in [-0.56, 0.56]:
+		Build.box(parent, Vector3(0.05, 0.82, 0.82), Mats.solid(ShipModel.COPPER, 0.4, 0.5), Vector3(x, 0.4, 0))
+	var l := Build.label3d(parent, id.insert(1, "-"), Vector3(0, 0.45, 0.41), 48, Color(0.15, 0.12, 0.1), 0.006)
+	l.outline_size = 0
+	if id == "C4":
+		Build.box(parent, Vector3(0.3, 0.2, 0.02), Mats.emissive(Color(1.0, 0.3, 0.2), 1.0), Vector3(0.3, 0.65, 0.41))
+
+
+func _build_crates(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter2.SITE_TALK):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	for k in WorldLayout.CRATES:
+		var yaw := rng.randf_range(0, TAU)
+		if Works.crate_state(k) != "field":
+			continue
+		var p := Chapter2.ground(WorldLayout.CRATES[k]["pos"])
+		var holder := Node3D.new()
+		holder.position = p - Vector3(0, 0.12, 0)
+		holder.rotation = Vector3(deg_to_rad(6.0), yaw, deg_to_rad(-4.0))
+		n.add_child(holder)
+		_crate_model(holder, k)
+		var contents: Dictionary = WorldLayout.CRATES[k]["contents"]
+		var parts := []
+		for item in contents:
+			parts.append("%s ×%d" % [Works.item_name(item), int(contents[item])])
+		Interactable.make(n, "crate_" + k, str(WorldLayout.CRATES[k]["label"]), p, 2.0,
+			"Cargo crate thrown clear in the crash. Manifest: %s." % ", ".join(parts)).scan_range = 36.0
+
+
+func _build_gap(n: Node3D) -> void:
+	var g := WorldLayout.cave_gap()
+	var p := Chapter2.ground(g)
+	var d := WorldLayout.ravine_dir()
+	var yaw := atan2(d.x, d.y)
+	var holder := Node3D.new()
+	holder.position = p
+	holder.rotation.y = yaw
+	n.add_child(holder)
+	var opened := GameState.has_flag(Chapter2.DRILL_LOST)
+	var hole := Mats.solid(Color(0.02, 0.02, 0.025), 1.0)
+	Build.box(holder, Vector3(1.6 if opened else 0.25, 1.3, 0.1), hole, Vector3(0, 0.6, 1.0), Vector3(-15, 0, 0))
+	RockFactory.place(holder, Vector3(-1.5, -0.2, 1.4), Vector3(1.3, 1.6, 1.2), 30, 2, true)
+	RockFactory.place(holder, Vector3(1.5, -0.2, 1.4), Vector3(1.2, 1.4, 1.3), 80, 5, true)
+	RockFactory.place(holder, Vector3(0, 1.3, 1.7), Vector3(1.8, 0.6, 1.0), 10, 3, false)
+	if opened:
+		var frost := Build.dust_particles(14, Vector3(0.5, 0.4, 0.2), Color(0.85, 0.95, 1.0, 0.35), 0.4, 0.12)
+		frost.position = Vector3(0, 0.6, 0.8)
+		frost.direction = Vector3(0, 0.3, -1)
+		holder.add_child(frost)
+		Interactable.make(n, "cave_gap", "Cavity gap", p - Vector3(d.x, 0, d.y) * 0.6, 2.0,
+			"A gap beside the rockfall. Cold, still air breathes out of it. The drill beacon pings from somewhere below.")
+
+
+func _build_basin(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter2.WATER_TALK):
+		return
+	var mp := Chapter2.ground(WorldLayout.basin_site() + Vector2(-8, -3))
+	if GameState.has_flag(Chapter2.BASIN_MARK):
+		_stake(n, mp, "EXCAVATE", _orange)
+	Interactable.make(n, "basin_marker", "Dry basin edge", mp, 2.0, "")
+	var prog := float(Works.w()["basin_progress"])
+	if prog <= 0.0:
+		return
+	var b := WorldLayout.basin_site()
+	var base := Terrain.height(b.x, b.y)
+	var lining := Mats.solid(Color(0.32, 0.3, 0.3), 0.85)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 11.0 * prog
+	disc.bottom_radius = 11.0 * prog
+	disc.height = 0.03
+	disc.radial_segments = 40
+	Build.mesh_instance(n, disc, lining, Vector3(b.x, base + 0.05, b.y)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spoil := Mats.solid(Color(0.55, 0.42, 0.33), 1.0)
+	for i in 4:
+		var a := 0.7 + i * 1.5
+		var q := b + Vector2(cos(a), sin(a)) * 19.0
+		Build.sphere(n, 2.2 * prog, spoil, Chapter2.ground(q, -0.3), Vector3(1.4, 0.45, 1.0), 12)
+
+
+func _route_anchor(parent: Node3D, p: Vector3, mat: Material) -> void:
+	Build.box(parent, Vector3(0.3, 0.5, 0.3), mat, p + Vector3(0, 0.25, 0))
+	Build.box(parent, Vector3(0.5, 0.06, 0.5), mat, p + Vector3(0, 0.02, 0))
+
+
+func _build_route(n: Node3D) -> void:
+	_switch_label = null
+	_gauge_label = null
+	if not GameState.has_flag(Chapter2.WATER_TALK):
+		return
+	var rt: Dictionary = Works.w()["route"]
+	var draft: Array = rt["draft"]
+	var pts := Works.route_points(draft)
+	var confirmed := bool(rt["confirmed"])
+	var laid := int(rt["laid"]) if confirmed else 0
+	var check := Works.check_route(draft) if not confirmed and not draft.is_empty() else {}
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var solid := i <= laid
+		var bad := false
+		if not check.is_empty():
+			bad = str(check["segments"][i - 1]["reason"]) != "" or str(check["anchors"][i - 1]["reason"]) != ""
+		var mat: Material = _pipe if solid else (_ghost_bad if bad else _ghost)
+		var steps := maxi(int(a.distance_to(b) / 2.0), 1)
+		for k in steps:
+			var p0 := Chapter2.ground(a.lerp(b, float(k) / steps), 0.22)
+			var p1 := Chapter2.ground(a.lerp(b, float(k + 1) / steps), 0.22)
+			var s := Build.segment(n, p0, p1, 0.16 if solid else 0.12, mat)
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if solid else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_route_anchor(n, Chapter2.ground(b), _steel if solid else mat)
+	# Outlet at the basin end.
+	if pts.size() > 1:
+		var end := pts[pts.size() - 1]
+		_outlet.position = Chapter2.ground(end, 0.5)
+	# Intake and pump.
+	var ip := Chapter2.ground(WorldLayout.intake())
+	if bool(Works.w()["water"]["pump"]):
+		var pump := Node3D.new()
+		pump.position = ip
+		n.add_child(pump)
+		Build.box(pump, Vector3(1.6, 1.1, 1.2), Mats.solid(Color(0.3, 0.45, 0.55), 0.5, 0.3), Vector3(0, 0.55, 0))
+		Build.cyl(pump, 0.35, 0.35, 0.3, _steel, Vector3(0, 1.25, 0), Vector3.ZERO, 12)
+		Build.label3d(pump, "PUMP", Vector3(0, 1.5, 0.62), 36, Color(0.85, 0.95, 1.0), 0.006)
+		var sp := Chapter2.ground(Chapter2._pump_switch_pos())
+		Build.cyl(n, 0.1, 0.14, 1.2, _steel, sp + Vector3(0, 0.6, 0), Vector3.ZERO, 8)
+		Build.box(n, Vector3(0.5, 0.4, 0.25), _dark, sp + Vector3(0, 1.3, 0))
+		_switch_lamp = Mats.emissive(Color(1, 0.8, 0.3), 1.2)
+		Build.sphere(n, 0.1, _switch_lamp, sp + Vector3(0, 1.58, 0), Vector3.ONE, 8)
+		_switch_label = Build.label3d(n, "", sp + Vector3(0, 2.2, 0), 30, Color(1, 0.95, 0.85), 0.006, true)
+		Interactable.make(n, "pump_switch", "Pump switch", sp, 1.8, "Pump control: start, stop, reset after a trip.")
+		Interactable.make(n, "strainer", "Intake strainer", ip + Vector3(0, 0, 0) - Vector3(WorldLayout.ravine_dir().x, 0, WorldLayout.ravine_dir().y) * -1.6, 1.8,
+			"Mesh strainer at the intake. Keeps silt out of the pump.")
+		# Gauge on the basin edge.
+		var gp := Chapter2.ground(Chapter2._gauge_pos())
+		Build.cyl(n, 0.06, 0.06, 1.8, _steel, gp + Vector3(0, 0.9, 0), Vector3.ZERO, 6)
+		for k in 5:
+			Build.box(n, Vector3(0.25, 0.03, 0.05), _orange, gp + Vector3(0.12, 0.3 + k * 0.3, 0))
+		_gauge_label = Build.label3d(n, "", gp + Vector3(0, 2.3, 0), 30, Color(0.7, 0.95, 1.0), 0.006, true)
+		Interactable.make(n, "lake_gauge", "Lake gauge", gp, 1.8, "Level gauge: source, stored water, demand.")
+	elif GameState.has_flag(Chapter2.ROCK_CLEAR):
+		_stake(n, ip, "INTAKE", Mats.solid(Color(0.4, 0.8, 1.0), 0.6))
+	if not confirmed or laid < int(rt["segments"]):
+		# Intake end of the planned route, always marked.
+		var ring := Build.torus(n, 1.3, 1.45, _ghost, ip + Vector3(0, 0.1, 0), Vector3.ZERO, Vector3(1, 0.1, 1))
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

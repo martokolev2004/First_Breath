@@ -1,0 +1,930 @@
+extends Node
+## Chapter 2 machinery: ship storage with reservations, the work queue for the heavy
+## unit and the ship fabricator, pipeline route rules, power load and water.
+## Everything lives in GameState.data["works"], so a reload restores jobs mid-way.
+## A job reserves its inputs once (when they are all available) and they are taken
+## out of storage once, on completion. Cancelling releases the reservation.
+
+signal changed
+signal fault(text: String)
+signal job_finished(job: Dictionary)
+
+const ROBOT_SPEED := 12.0  # metres per game minute
+const ROBOT_LOW := 25.0
+const ROBOT_CHARGE_RATE := 9.0  # % per game minute at the parking spot
+const POWER_CAP := 12.0  # kW from the auxiliary supply
+const LOAD_BASE := 2.0
+const LOAD_FAB := 6.0
+const LOAD_PUMP := 5.0
+const LOAD_CHARGE := 4.0
+
+const LAKE_CAPACITY := 600.0
+const LAKE_TARGET := 420.0
+const PUMP_RATE := 30.0  # m³ per game minute
+const SOURCE_START := 2400.0
+const SOURCE_RECHARGE := 8.0  # melt into the cavity, m³ per game minute
+const EVAPORATION := 0.6
+const CLOG_AT := 150.0
+
+const SEG_MAX := 24.0
+const SEG_MIN := 2.0
+const GRADE_MAX := 25.0
+const ANCHOR_SLOPE_MAX := 20.0
+const MAX_ANCHORS := 12
+
+const PUMP_COST := {"alloy": 3, "circuit": 2, "pump_impeller": 1}
+const SALVAGE := {"alloy": 2, "polymer": 2}
+
+## Job kinds. unit: robot (heavy unit) or fab (ship fabricator). Phase lengths in game minutes.
+const KINDS := {
+	"drill_test": {"label": "Test bore", "unit": "robot", "drain": 1.5,
+		"phases": [["Stabilizing", 1.0], ["Drilling", 8.0], ["Handling sample", 2.0], ["Cooling the drill", 3.0]]},
+	"probe": {"label": "Probe for a new bore position", "unit": "robot", "drain": 1.0,
+		"phases": [["Repositioning", 1.0], ["Probing", 3.0]]},
+	"excavate_basin": {"label": "Excavate the basin", "unit": "robot", "drain": 1.5,
+		"phases": [["Excavating", 16.0], ["Grading the lining", 4.0]]},
+	"clear_rockfall": {"label": "Clear the ravine rockfall", "unit": "robot", "drain": 1.5,
+		"phases": [["Breaking rock", 11.0], ["Hauling debris", 4.0]]},
+	"install_pipe": {"label": "Install pipeline and pump", "unit": "robot", "drain": 1.2, "phases": []},
+	"fab_pipe": {"label": "Fabricate pipe segments", "unit": "fab", "phases": []},
+	"fab_pump": {"label": "Fabricate pump unit", "unit": "fab", "phases": [["Fabricating", 8.0]]},
+}
+
+var _obstacles: Array = []
+
+
+func w() -> Dictionary:
+	var d: Dictionary = GameState.data.get("works", {})
+	if not GameState.data.has("works") or typeof(GameState.data["works"]) != TYPE_DICTIONARY:
+		d = {}
+		GameState.data["works"] = d
+	var defaults := _defaults()
+	for k in defaults:
+		if not d.has(k):
+			d[k] = defaults[k]
+		elif typeof(d[k]) != typeof(defaults[k]) and not (_num(d[k]) and _num(defaults[k])):
+			d[k] = defaults[k]
+	return d
+
+
+static func _num(v: Variant) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+
+func _defaults() -> Dictionary:
+	var crates := {}
+	for k in WorldLayout.CRATES:
+		crates[k] = "field"
+	return {
+		"inv": {"alloy": 0, "polymer": 0, "circuit": 0, "pump_impeller": 0, "pipe_segment": 0, "pump_unit": 0},
+		"salvage_left": 3,
+		"jobs": [],
+		"next_id": 1,
+		"robot": {"awake": false, "x": WorldLayout.HEAVY_HOME.x, "z": WorldLayout.HEAVY_HOME.y, "yaw": 0.0,
+			"energy": 100.0, "drill": true, "state": "dormant", "job": 0, "phase": ""},
+		"fab": {"job": 0},
+		"route": {"draft": [], "confirmed": false, "laid": 0, "segments": 0},
+		"water": {"pump": false, "on": false, "fault": "", "lake": 0.0, "source": SOURCE_START,
+			"clogged_once": false, "flow": 0.0},
+		"crates": crates,
+		"towing": "",
+		"bore": [],
+		"basin_progress": 0.0,
+		"rockfall_progress": 0.0,
+	}
+
+
+# ------------------------------------------------------------- inventory
+
+func inv(item: String) -> int:
+	return int((w()["inv"] as Dictionary).get(item, 0))
+
+
+func reserved(item: String) -> int:
+	var n := 0
+	for j in w()["jobs"]:
+		if _open(j) and bool(j.get("reserved", false)):
+			n += int((j["reserve"] as Dictionary).get(item, 0))
+	return n
+
+
+func available(item: String) -> int:
+	return inv(item) - reserved(item)
+
+
+func add_items(items: Dictionary) -> void:
+	var i: Dictionary = w()["inv"]
+	for k in items:
+		i[k] = int(i.get(k, 0)) + int(items[k])
+	changed.emit()
+
+
+func _take_items(items: Dictionary) -> void:
+	var i: Dictionary = w()["inv"]
+	for k in items:
+		i[k] = maxi(int(i.get(k, 0)) - int(items[k]), 0)
+
+
+func missing_text(items: Dictionary) -> String:
+	var parts := []
+	for k in items:
+		var short := int(items[k]) - available(k)
+		if short > 0:
+			parts.append("%s ×%d" % [WorldLayout.ITEM_NAMES.get(k, k), short])
+	return ", ".join(parts)
+
+
+static func item_name(k: String) -> String:
+	return str(WorldLayout.ITEM_NAMES.get(k, k))
+
+
+# ----------------------------------------------------------------- crates
+
+func crate_state(id: String) -> String:
+	return str((w()["crates"] as Dictionary).get(id, "field"))
+
+
+func crates_home() -> int:
+	var n := 0
+	for k in w()["crates"]:
+		if crate_state(k) in ["delivered", "reclaimed"]:
+			n += 1
+	return n
+
+
+func start_tow(id: String) -> void:
+	w()["crates"][id] = "towing"
+	w()["towing"] = id
+	changed.emit()
+
+
+func towing() -> String:
+	return str(w()["towing"])
+
+
+## Called when the explorer drives into the ship. Returns the delivered crate id or "".
+func deliver_tow() -> String:
+	var id := towing()
+	if id == "":
+		return ""
+	w()["crates"][id] = "delivered"
+	w()["towing"] = ""
+	changed.emit()
+	return id
+
+
+## Moves the contents of every delivered crate into storage. Returns what was added.
+func reclaim() -> Dictionary:
+	var got := {}
+	for k in w()["crates"]:
+		if crate_state(k) == "delivered":
+			var c: Dictionary = WorldLayout.CRATES[k]["contents"]
+			for item in c:
+				got[item] = int(got.get(item, 0)) + int(c[item])
+			w()["crates"][k] = "reclaimed"
+	if not got.is_empty():
+		add_items(got)
+	return got
+
+
+func salvage() -> Dictionary:
+	var left := int(w()["salvage_left"])
+	if left <= 0:
+		return {}
+	w()["salvage_left"] = left - 1
+	add_items(SALVAGE)
+	return SALVAGE
+
+
+# ------------------------------------------------------------------- jobs
+
+func _open(j: Dictionary) -> bool:
+	return not (str(j["state"]) in ["done", "cancelled"])
+
+
+func jobs() -> Array:
+	return w()["jobs"]
+
+
+func open_jobs() -> Array:
+	var out := []
+	for j in jobs():
+		if _open(j):
+			out.append(j)
+	return out
+
+
+func find_job(kind: String, include_closed := false) -> Dictionary:
+	for j in jobs():
+		if str(j["kind"]) == kind and (include_closed or _open(j)):
+			return j
+	return {}
+
+
+func job_by_id(id: int) -> Dictionary:
+	for j in jobs():
+		if int(j["id"]) == id:
+			return j
+	return {}
+
+
+func has_open(kind: String) -> bool:
+	return not find_job(kind).is_empty()
+
+
+func was_done(kind: String) -> bool:
+	for j in jobs():
+		if str(j["kind"]) == kind and str(j["state"]) == "done":
+			return true
+	return false
+
+
+## Queues a job. Inputs in `reserve` are reserved now if all are available,
+## otherwise as soon as they are (never twice). Returns the new job.
+func queue(kind: String, target := Vector2.ZERO, reserve := {}, extra := {}) -> Dictionary:
+	var d := w()
+	var j := {
+		"id": int(d["next_id"]), "kind": kind, "state": "queued", "phase": 0, "t": 0.0,
+		"target": [target.x, target.y], "reserve": reserve.duplicate(), "reserved": false,
+		"wait": "", "queued_at": GameState.clock(),
+	}
+	for k in extra:
+		j[k] = extra[k]
+	d["next_id"] = int(d["next_id"]) + 1
+	(d["jobs"] as Array).append(j)
+	_try_reserve(j)
+	changed.emit()
+	return j
+
+
+func _try_reserve(j: Dictionary) -> bool:
+	if bool(j["reserved"]):
+		return true
+	var res: Dictionary = j["reserve"]
+	if res.is_empty():
+		j["reserved"] = true
+		return true
+	if missing_text(res) != "":
+		return false
+	j["reserved"] = true
+	return true
+
+
+func cancel(id: int) -> String:
+	var j := job_by_id(id)
+	if j.is_empty() or not _open(j):
+		return "That job has already ended."
+	if bool(j.get("fixed", false)):
+		return "This job was started by the mission and cannot be cancelled."
+	j["state"] = "cancelled"
+	j["reserved"] = false
+	var r: Dictionary = w()["robot"]
+	if int(r["job"]) == id:
+		r["job"] = 0
+		r["phase"] = ""
+	if int(w()["fab"]["job"]) == id:
+		w()["fab"]["job"] = 0
+	if str(j["kind"]) in ["fab_pipe", "install_pipe"]:
+		# The route is one order: cancelling either half reopens it for editing.
+		for o in jobs():
+			if _open(o) and str(o["kind"]) in ["fab_pipe", "install_pipe"]:
+				o["state"] = "cancelled"
+				o["reserved"] = false
+		w()["route"]["confirmed"] = false
+	changed.emit()
+	return ""
+
+
+func phases(j: Dictionary) -> Array:
+	var kind := str(j["kind"])
+	if kind == "install_pipe":
+		var segs := int(j.get("segments", 1))
+		var out := []
+		for i in segs:
+			out.append(["Laying segment %d of %d" % [i + 1, segs], 2.0])
+		out.append(["Installing the pump", 3.0])
+		return out
+	if kind == "fab_pipe":
+		return [["Fabricating %d segments" % int(j.get("segments", 1)), 4.0 + int(j.get("segments", 1))]]
+	return KINDS[kind]["phases"]
+
+
+func job_total(j: Dictionary) -> float:
+	var t := 0.0
+	for p in phases(j):
+		t += float(p[1])
+	return t
+
+
+func job_progress(j: Dictionary) -> float:
+	if str(j["state"]) == "done":
+		return 1.0
+	var ph := phases(j)
+	var done := 0.0
+	for i in mini(int(j["phase"]), ph.size()):
+		done += float(ph[i][1])
+	return clampf((done + float(j["t"])) / maxf(job_total(j), 0.01), 0.0, 1.0)
+
+
+func job_label(j: Dictionary) -> String:
+	return str(KINDS[str(j["kind"])]["label"])
+
+
+## Readable state for one job, e.g. "Working — Drilling (45%)".
+func job_status(j: Dictionary) -> String:
+	var st := str(j["state"])
+	match st:
+		"queued":
+			return "Queued"
+		"waiting":
+			return "Waiting — %s" % str(j["wait"])
+		"traveling":
+			return "Travelling to the site"
+		"working", "cooling":
+			var ph := phases(j)
+			var name_text := str(ph[mini(int(j["phase"]), ph.size() - 1)][0])
+			return "%s — %s (%d%%)" % ["Cooling" if st == "cooling" else "Working", name_text, int(job_progress(j) * 100.0)]
+		"recharging":
+			return "Recharging the heavy unit (%d%%)" % int(w()["robot"]["energy"])
+		"done":
+			return "Completed"
+		"cancelled":
+			return "Cancelled"
+	return st
+
+
+## Extra requirements beyond stored inputs. "" when the job may start.
+func _blocked(j: Dictionary) -> String:
+	var ch := get_node_or_null("/root/Chapter2")
+	var kind := str(j["kind"])
+	var unit := str(KINDS[kind]["unit"])
+	if unit == "robot" and not bool(w()["robot"]["awake"]):
+		return "the heavy unit is dormant"
+	if kind == "clear_rockfall" and not bool(w()["robot"]["drill"]):
+		return "the drill has no head (lost in the cavity)"
+	if kind == "install_pipe":
+		if not bool(w()["route"]["confirmed"]):
+			return "no confirmed route"
+		if not was_done("excavate_basin"):
+			return "the basin is not excavated yet"
+		if not was_done("clear_rockfall"):
+			return "the intake site is still under the rockfall"
+	if not bool(j["reserved"]) and not _try_reserve(j):
+		return "missing " + missing_text(j["reserve"])
+	if ch != null:
+		return ch.job_block_reason(j)
+	return ""
+
+
+# --------------------------------------------------------------- stepping
+
+## Advances every machine by `minutes` of game time (small fixed substeps).
+func step(minutes: float) -> void:
+	if not GameState.active or minutes <= 0.0:
+		return
+	var left := minutes
+	var any := false
+	while left > 0.0:
+		var dt := minf(left, 0.25)
+		left -= dt
+		if _step_robot(dt):
+			any = true
+		if _step_fab(dt):
+			any = true
+		if _step_water(dt):
+			any = true
+	if any:
+		changed.emit()
+
+
+func _robot_target(j: Dictionary) -> Vector2:
+	var t: Array = j["target"]
+	return Vector2(float(t[0]), float(t[1]))
+
+
+func robot_pos() -> Vector2:
+	var r: Dictionary = w()["robot"]
+	return Vector2(float(r["x"]), float(r["z"]))
+
+
+func _move_robot(to: Vector2, dt: float) -> bool:
+	var r: Dictionary = w()["robot"]
+	var p := robot_pos()
+	var d := to - p
+	var step_len := ROBOT_SPEED * dt
+	if d.length() <= step_len:
+		r["x"] = to.x
+		r["z"] = to.y
+		return true
+	var n := d.normalized()
+	r["x"] = p.x + n.x * step_len
+	r["z"] = p.y + n.y * step_len
+	r["yaw"] = atan2(-n.x, -n.y)
+	return false
+
+
+func _step_robot(dt: float) -> bool:
+	var r: Dictionary = w()["robot"]
+	if not bool(r["awake"]):
+		return false
+	var job := job_by_id(int(r["job"]))
+	if job.is_empty() or not _open(job):
+		r["job"] = 0
+		job = {}
+		# Pick the first job in the queue that is not blocked; others show why they wait.
+		for j in jobs():
+			if not _open(j) or str(KINDS[str(j["kind"])]["unit"]) != "robot":
+				continue
+			var why := _blocked(j)
+			if why != "":
+				if str(j["state"]) != "waiting" or str(j["wait"]) != why:
+					j["state"] = "waiting"
+					j["wait"] = why
+					changed.emit()
+				continue
+			if job.is_empty():
+				job = j
+				r["job"] = int(j["id"])
+				j["state"] = "queued"
+				j["wait"] = ""
+			elif str(j["state"]) == "waiting":
+				j["state"] = "queued"
+				j["wait"] = ""
+	var home := WorldLayout.HEAVY_HOME
+	if job.is_empty():
+		# Idle: drive home and top up.
+		var at_home := _move_robot(home, dt)
+		if at_home:
+			var e := float(r["energy"])
+			if e < 100.0:
+				r["energy"] = minf(e + ROBOT_CHARGE_RATE * dt, 100.0)
+				r["state"] = "charging"
+			else:
+				r["state"] = "idle"
+		else:
+			r["state"] = "returning"
+		r["phase"] = ""
+		return true
+	# Low energy before (or between) work: recharge first.
+	var energy := float(r["energy"])
+	if str(r["state"]) == "recharging" or (energy < ROBOT_LOW and str(job["state"]) in ["queued", "traveling"]):
+		r["state"] = "recharging"
+		job["state"] = "recharging"
+		if _move_robot(home, dt):
+			r["energy"] = minf(energy + ROBOT_CHARGE_RATE * dt, 100.0)
+			if float(r["energy"]) >= 95.0:
+				r["state"] = "busy"
+				job["state"] = "traveling"
+		return true
+	r["state"] = "busy"
+	if str(job["state"]) in ["queued", "traveling"]:
+		job["state"] = "traveling"
+		r["energy"] = maxf(energy - 0.4 * dt, 0.0)
+		if _move_robot(_robot_target(job), dt):
+			job["state"] = "working"
+			_on_job_started(job)
+		return true
+	# Working through the phases.
+	var ph := phases(job)
+	var pi := int(job["phase"])
+	var pname := str(ph[pi][0])
+	job["state"] = "cooling" if pname.begins_with("Cooling") else "working"
+	r["phase"] = pname
+	r["energy"] = maxf(energy - float(KINDS[str(job["kind"])].get("drain", 1.0)) * dt, 0.0)
+	job["t"] = float(job["t"]) + dt
+	_on_job_tick(job)
+	if float(job["t"]) >= float(ph[pi][1]):
+		job["t"] = 0.0
+		job["phase"] = pi + 1
+		if int(job["phase"]) >= ph.size():
+			_complete(job)
+			r["job"] = 0
+			r["phase"] = ""
+		else:
+			_on_job_tick(job)
+	return true
+
+
+func _step_fab(dt: float) -> bool:
+	var fab: Dictionary = w()["fab"]
+	var job := job_by_id(int(fab["job"]))
+	if job.is_empty() or not _open(job):
+		fab["job"] = 0
+		job = {}
+		for j in jobs():
+			if not _open(j) or str(KINDS[str(j["kind"])]["unit"]) != "fab":
+				continue
+			var why := _blocked(j)
+			if why != "":
+				if str(j["state"]) != "waiting" or str(j["wait"]) != why:
+					j["state"] = "waiting"
+					j["wait"] = why
+					changed.emit()
+				continue
+			if job.is_empty():
+				job = j
+				fab["job"] = int(j["id"])
+			j["state"] = "queued"
+			j["wait"] = ""
+	if job.is_empty():
+		return false
+	job["state"] = "working"
+	job["t"] = float(job["t"]) + dt
+	var ph := phases(job)
+	if float(job["t"]) >= float(ph[int(job["phase"])][1]):
+		job["t"] = 0.0
+		job["phase"] = int(job["phase"]) + 1
+		if int(job["phase"]) >= ph.size():
+			_complete(job)
+			fab["job"] = 0
+	return true
+
+
+func _on_job_started(j: Dictionary) -> void:
+	var ch := get_node_or_null("/root/Chapter2")
+	if ch != null:
+		ch.on_job_started(j)
+
+
+func _on_job_tick(j: Dictionary) -> void:
+	match str(j["kind"]):
+		"install_pipe":
+			var laid := mini(int(j["phase"]), int(j.get("segments", 1)))
+			if laid != int(w()["route"]["laid"]):
+				w()["route"]["laid"] = laid
+				changed.emit()
+		"excavate_basin":
+			w()["basin_progress"] = job_progress(j)
+		"clear_rockfall":
+			w()["rockfall_progress"] = job_progress(j)
+
+
+func _complete(j: Dictionary) -> void:
+	if bool(j["reserved"]):
+		_take_items(j["reserve"])
+	j["state"] = "done"
+	j["done_at"] = GameState.clock()
+	match str(j["kind"]):
+		"fab_pipe":
+			add_items({"pipe_segment": int(j.get("segments", 1))})
+		"fab_pump":
+			add_items({"pump_unit": 1})
+		"install_pipe":
+			w()["route"]["laid"] = int(j.get("segments", 1))
+			w()["water"]["pump"] = true
+		"excavate_basin":
+			w()["basin_progress"] = 1.0
+		"clear_rockfall":
+			w()["rockfall_progress"] = 1.0
+	job_finished.emit(j)
+	var ch := get_node_or_null("/root/Chapter2")
+	if ch != null:
+		ch.on_job_done(j)
+	changed.emit()
+
+
+## True while something is actually progressing (used by "rest until jobs end").
+func busy() -> bool:
+	for j in open_jobs():
+		if str(j["state"]) in ["queued", "traveling", "working", "cooling", "recharging"]:
+			return true
+	var wt: Dictionary = w()["water"]
+	if bool(wt["on"]) and float(wt["lake"]) < LAKE_TARGET:
+		return true
+	return false
+
+
+# ------------------------------------------------------------------ power
+
+func power_load() -> Dictionary:
+	var parts := [["Ship systems", LOAD_BASE]]
+	if int(w()["fab"]["job"]) != 0:
+		parts.append(["Fabricator", LOAD_FAB])
+	if bool(w()["water"]["on"]):
+		parts.append(["Pump", LOAD_PUMP])
+	var r: Dictionary = w()["robot"]
+	if str(r["state"]) in ["charging", "recharging"] and robot_pos().distance_to(WorldLayout.HEAVY_HOME) < 0.5:
+		parts.append(["Heavy unit charging", LOAD_CHARGE])
+	var total := 0.0
+	for p in parts:
+		total += float(p[1])
+	return {"total": total, "cap": POWER_CAP, "parts": parts}
+
+
+# ------------------------------------------------------------------ water
+
+func pipe_capacity() -> float:
+	var rlen := float(w()["route"].get("length", 0.0))
+	return clampf(40.0 - rlen * 0.08, 18.0, 40.0)
+
+
+func pipeline_complete() -> bool:
+	var rt: Dictionary = w()["route"]
+	return bool(rt["confirmed"]) and int(rt["segments"]) > 0 and int(rt["laid"]) >= int(rt["segments"]) and bool(w()["water"]["pump"])
+
+
+func _step_water(dt: float) -> bool:
+	var wt: Dictionary = w()["water"]
+	var lake := float(wt["lake"])
+	var changed_any := false
+	var src := float(wt["source"])
+	wt["source"] = minf(src + SOURCE_RECHARGE * dt, SOURCE_START)
+	wt["flow"] = 0.0
+	if bool(wt["on"]):
+		var pw := power_load()
+		if float(pw["total"]) > POWER_CAP:
+			wt["on"] = false
+			wt["fault"] = "power"
+			fault.emit("Pump tripped: power overload (%.0f kW of %.0f kW). The fabricator and the pump cannot run together. Reset the pump switch once the fabricator is idle." % [float(pw["total"]), POWER_CAP])
+			changed.emit()
+			return true
+		var src_now := float(wt["source"])
+		var flow := minf(PUMP_RATE, pipe_capacity())
+		if src_now < flow * dt:
+			flow = SOURCE_RECHARGE
+		wt["flow"] = flow
+		wt["source"] = maxf(src_now - flow * dt, 0.0)
+		lake = minf(lake + flow * dt, LAKE_CAPACITY)
+		changed_any = true
+		if lake >= CLOG_AT and not bool(wt["clogged_once"]):
+			wt["clogged_once"] = true
+			wt["on"] = false
+			wt["fault"] = "clog"
+			wt["flow"] = 0.0
+			fault.emit("Pump stopped: the intake strainer is clogged with silt. Clear it at the intake by the ravine.")
+	if lake > 0.0:
+		lake = maxf(lake - EVAPORATION * dt, 0.0)
+	wt["lake"] = lake
+	return changed_any
+
+
+## Distinct, readable water/supply state (never colour alone).
+func water_status() -> Dictionary:
+	var wt: Dictionary = w()["water"]
+	var rt: Dictionary = w()["route"]
+	var lines := []
+	var state := "none"
+	if not bool(rt["confirmed"]):
+		state = "no_route"
+		lines.append("Pipeline: not planned.")
+	elif not pipeline_complete():
+		state = "disconnected"
+		lines.append("Pipeline: DISCONNECTED — %d of %d segments laid%s." % [int(rt["laid"]), int(rt["segments"]),
+			"" if bool(wt["pump"]) else ", pump not installed"])
+	else:
+		lines.append("Pipeline: connected, %d segments, %.0f m, capacity %.0f m³/min." % [int(rt["segments"]), float(rt.get("length", 0.0)), pipe_capacity()])
+		match str(wt["fault"]):
+			"clog":
+				state = "clog"
+				lines.append("Pump: STOPPED — intake strainer clogged (no flow).")
+			"power":
+				state = "power"
+				lines.append("Pump: STOPPED — interrupted power (overload tripped the breaker).")
+			_:
+				if bool(wt["on"]):
+					state = "running"
+					var f := float(wt["flow"])
+					if f < PUMP_RATE - 0.5:
+						state = "low"
+						if float(wt["source"]) < 1.0:
+							lines.append("Pump: running, LOW PRODUCTION — source storage empty, limited to melt (%.0f m³/min)." % f)
+						else:
+							lines.append("Pump: running, LOW PRODUCTION — pipe capacity limits flow to %.0f m³/min." % f)
+					else:
+						lines.append("Pump: running, %.0f m³/min." % f)
+				else:
+					state = "off"
+					lines.append("Pump: off.")
+	lines.append("Source (sub-surface ice cavity): %.0f m³ stored, melt %.0f m³/min." % [float(wt["source"]), SOURCE_RECHARGE])
+	lines.append("Lake: %.0f m³ of %.0f m³ (target %.0f). Demand: evaporation %.1f m³/min." % [float(wt["lake"]), LAKE_CAPACITY, LAKE_TARGET, EVAPORATION])
+	var pw := power_load()
+	lines.append("Power: %.0f of %.0f kW%s." % [float(pw["total"]), POWER_CAP, " — OVERLOAD" if float(pw["total"]) > POWER_CAP else ""])
+	return {"state": state, "lines": lines}
+
+
+# ------------------------------------------------------------------ route
+
+func obstacles() -> Array:
+	if _obstacles.is_empty():
+		_obstacles = WorldLayout.obstacles()
+	return _obstacles
+
+
+func route_points(anchors: Array) -> Array[Vector2]:
+	var pts: Array[Vector2] = [WorldLayout.intake()]
+	for a in anchors:
+		pts.append(Vector2(float(a[0]), float(a[1])))
+	return pts
+
+
+func _in_ship(p: Vector2) -> bool:
+	return absf(p.x) < 14.0 and absf(p.y) < 5.5
+
+
+func _anchor_problem(p: Vector2) -> String:
+	if absf(p.x) > Terrain.BOUND - 4.0 or absf(p.y) > Terrain.BOUND - 4.0:
+		return "outside the valley"
+	if _in_ship(p):
+		return "on the ship's footprint"
+	for o in obstacles():
+		if p.distance_to(o["pos"]) < float(o["r"]):
+			return "on %s" % o["name"]
+	var slope := rad_to_deg(acos(clampf(Terrain.slope_at(p.x, p.y), -1.0, 1.0)))
+	if slope > ANCHOR_SLOPE_MAX:
+		return "ground too steep for an anchor (%d°, max %d°)" % [int(slope), int(ANCHOR_SLOPE_MAX)]
+	return ""
+
+
+func _segment_problem(a: Vector2, b: Vector2) -> Dictionary:
+	var length := a.distance_to(b)
+	var worst := 0.0
+	var n := maxi(int(length / 1.5), 1)
+	var prev_h := Terrain.height(a.x, a.y)
+	for i in range(1, n + 1):
+		var p := a.lerp(b, float(i) / n)
+		var h := Terrain.height(p.x, p.y)
+		worst = maxf(worst, rad_to_deg(atan2(absf(h - prev_h), length / n)))
+		prev_h = h
+	var out := {"len": length, "grade": worst, "reason": ""}
+	if length > SEG_MAX:
+		out["reason"] = "too long (%.0f m, max %.0f m between anchors)" % [length, SEG_MAX]
+	elif length < SEG_MIN:
+		out["reason"] = "anchors too close together"
+	elif worst > GRADE_MAX:
+		out["reason"] = "too steep (%.0f°, max %.0f°)" % [worst, GRADE_MAX]
+	else:
+		for o in obstacles():
+			if Terrain.seg(o["pos"], a, b).x < float(o["r"]) * 0.85:
+				out["reason"] = "blocked by %s" % o["name"]
+				break
+		if out["reason"] == "":
+			for i in n + 1:
+				if _in_ship(a.lerp(b, float(i) / n)):
+					out["reason"] = "crosses the ship"
+					break
+	return out
+
+
+## Full check of a route draft. anchors = [[x, z], ...] placed after the fixed intake.
+func check_route(anchors: Array) -> Dictionary:
+	var pts := route_points(anchors)
+	var segs := []
+	var anchor_info := []
+	var problems := []
+	var length := 0.0
+	for i in range(1, pts.size()):
+		var ap := _anchor_problem(pts[i])
+		anchor_info.append({"pos": pts[i], "reason": ap})
+		if ap != "":
+			problems.append("Anchor %d: %s." % [i, ap])
+		var s := _segment_problem(pts[i - 1], pts[i])
+		s["a"] = pts[i - 1]
+		s["b"] = pts[i]
+		segs.append(s)
+		length += float(s["len"])
+		if str(s["reason"]) != "":
+			problems.append("Segment %d: %s." % [i, s["reason"]])
+	var reaches := pts.size() > 1 and pts[pts.size() - 1].distance_to(WorldLayout.basin_site()) <= WorldLayout.BASIN_END_RADIUS
+	if anchors.size() > MAX_ANCHORS:
+		problems.append("Too many anchors (%d, max %d)." % [anchors.size(), MAX_ANCHORS])
+	if anchors.is_empty():
+		problems.append("Place anchors from the intake toward the basin.")
+	elif not reaches:
+		problems.append("The route must end inside the basin ring (within %d m of its centre)." % int(WorldLayout.BASIN_END_RADIUS))
+	var cost := {"polymer": int(ceil(length / 10.0)), "alloy": anchors.size()}
+	return {"valid": problems.is_empty(), "problems": problems, "segments": segs, "anchors": anchor_info,
+		"length": length, "cost": cost, "capacity": clampf(40.0 - length * 0.08, 18.0, 40.0), "reaches": reaches}
+
+
+func set_draft(anchors: Array) -> void:
+	if bool(w()["route"]["confirmed"]):
+		return
+	w()["route"]["draft"] = anchors.duplicate(true)
+	changed.emit()
+
+
+## Confirms the drafted route: queues the pipe fabrication and the installation.
+func confirm_route() -> Dictionary:
+	var rt: Dictionary = w()["route"]
+	if bool(rt["confirmed"]):
+		return {"ok": false, "reason": "A route is already confirmed. Cancel its jobs in the work queue to change it."}
+	var c := check_route(rt["draft"])
+	if not bool(c["valid"]):
+		return {"ok": false, "reason": "The route is not valid yet: " + " ".join(c["problems"])}
+	var segs: int = (rt["draft"] as Array).size()
+	rt["confirmed"] = true
+	rt["segments"] = segs
+	rt["length"] = float(c["length"])
+	rt["laid"] = 0
+	queue("fab_pipe", Vector2.ZERO, c["cost"], {"segments": segs})
+	queue("install_pipe", WorldLayout.intake(), {"pipe_segment": segs, "pump_unit": 1}, {"segments": segs})
+	changed.emit()
+	return {"ok": true}
+
+
+func queue_pump() -> Dictionary:
+	if has_open("fab_pump") or was_done("fab_pump"):
+		return {"ok": false, "reason": "The pump unit is already ordered."}
+	var j := queue("fab_pump", Vector2.ZERO, PUMP_COST)
+	return {"ok": true, "job": j}
+
+
+# ------------------------------------------------------------------- pump
+
+func pump_on() -> bool:
+	return bool(w()["water"]["on"])
+
+
+func pump_fault() -> String:
+	return str(w()["water"]["fault"])
+
+
+func lake() -> float:
+	return float(w()["water"]["lake"])
+
+
+func set_pump(on: bool) -> String:
+	var wt: Dictionary = w()["water"]
+	if on:
+		if not pipeline_complete():
+			return "The pipe is disconnected: %d of %d segments laid." % [int(w()["route"]["laid"]), int(w()["route"]["segments"])]
+		if str(wt["fault"]) == "clog":
+			return "The intake strainer is clogged. Clear it first."
+		var pw := power_load()
+		if float(pw["total"]) + LOAD_PUMP > POWER_CAP:
+			return "Not enough power: %.0f kW in use, the pump needs %.0f kW of %.0f kW. Wait for the fabricator to finish." % [float(pw["total"]), LOAD_PUMP, POWER_CAP]
+		wt["fault"] = ""
+	wt["on"] = on
+	changed.emit()
+	return ""
+
+
+func clear_clog() -> bool:
+	var wt: Dictionary = w()["water"]
+	if str(wt["fault"]) != "clog":
+		return false
+	wt["fault"] = ""
+	changed.emit()
+	return true
+
+
+# --------------------------------------------------------------- robot api
+
+func wake_robot() -> void:
+	var r: Dictionary = w()["robot"]
+	r["awake"] = true
+	r["state"] = "idle"
+	r["x"] = WorldLayout.HEAVY_HOME.x
+	r["z"] = WorldLayout.HEAVY_HOME.y
+	changed.emit()
+
+
+func robot() -> Dictionary:
+	return w()["robot"]
+
+
+func robot_job() -> Dictionary:
+	return job_by_id(int(w()["robot"]["job"]))
+
+
+## One-line summaries for the HUD.
+func status_lines() -> Array:
+	var out := []
+	var r: Dictionary = w()["robot"]
+	if bool(r["awake"]):
+		var j := robot_job()
+		var txt := ""
+		if not j.is_empty():
+			txt = "%s: %s" % [job_label(j), job_status(j)]
+		else:
+			match str(r["state"]):
+				"charging":
+					txt = "charging (%d%%)" % int(r["energy"])
+				"returning":
+					txt = "returning to its parking spot"
+				_:
+					txt = "idle"
+		out.append("%s · %s · energy %d%%" % [Mission.HEAVY_SERIAL, txt, int(r["energy"])])
+	var fj := job_by_id(int(w()["fab"]["job"]))
+	if not fj.is_empty():
+		out.append("Fabricator · %s (%d%%)" % [job_label(fj), int(job_progress(fj) * 100.0)])
+	for j in open_jobs():
+		if str(j["state"]) == "waiting":
+			out.append("WAITING · %s — %s" % [job_label(j), j["wait"]])
+	var wt: Dictionary = w()["water"]
+	if bool(wt["pump"]):
+		var ws := water_status()
+		var head := "Pump · "
+		match str(ws["state"]):
+			"running":
+				head += "running %.0f m³/min" % float(wt["flow"])
+			"low":
+				head += "LOW PRODUCTION %.0f m³/min" % float(wt["flow"])
+			"clog":
+				head += "STOPPED — strainer clogged"
+			"power":
+				head += "STOPPED — power interrupted"
+			_:
+				head += "off"
+		out.append(head + " · lake %.0f / %.0f m³" % [float(wt["lake"]), LAKE_TARGET])
+	return out

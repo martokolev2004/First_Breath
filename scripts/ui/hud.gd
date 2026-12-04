@@ -35,6 +35,11 @@ var _bearing: Dictionary = {}
 var _bearing_time := 0.0
 var _t := 0.0
 var _charge_shown := false
+var _jobs_panel: PanelContainer
+var _jobs_label: Label
+var _wait_panel: PanelContainer
+var _wait_label: Label
+var _cold: Label
 
 
 func _ready() -> void:
@@ -76,6 +81,37 @@ func _ready() -> void:
 	_charge_box.add_child(_charge_bar)
 	_warn = UITheme.wrap_label("", 15, UITheme.WARN, 230)
 	sv.add_child(_warn)
+	_cold = UITheme.wrap_label("", 14, UITheme.CYAN, 230)
+	_cold.visible = false
+	sv.add_child(_cold)
+
+	# Work status (bottom-right): heavy unit, fabricator, waiting jobs, pump.
+	_jobs_panel = PanelContainer.new()
+	_jobs_panel.add_theme_stylebox_override("panel", UITheme.panel_style(0.7, Color(0.45, 0.45, 0.5)))
+	_jobs_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_jobs_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_jobs_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_jobs_panel.offset_right = -110
+	_jobs_panel.offset_bottom = -46
+	_jobs_panel.custom_minimum_size = Vector2(380, 0)
+	_jobs_panel.visible = false
+	add_child(_jobs_panel)
+	var jv := VBoxContainer.new()
+	_jobs_panel.add_child(jv)
+	jv.add_child(UITheme.label("WORK", 12, UITheme.COPPER))
+	_jobs_label = UITheme.wrap_label("", 13, UITheme.IVORY, 360)
+	jv.add_child(_jobs_label)
+
+	_wait_panel = PanelContainer.new()
+	_wait_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_wait_panel.position = Vector2(-260, 90)
+	_wait_panel.custom_minimum_size = Vector2(520, 0)
+	_wait_panel.add_theme_stylebox_override("panel", UITheme.panel_style(0.88, UITheme.AMBER))
+	_wait_panel.visible = false
+	add_child(_wait_panel)
+	_wait_label = UITheme.wrap_label("", 16, UITheme.AMBER, 490)
+	_wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wait_panel.add_child(_wait_label)
 
 	_toasts = VBoxContainer.new()
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -184,7 +220,27 @@ func _process(delta: float) -> void:
 		_info_panel.visible = _info_time > 0.0
 	if _bearing_time > 0.0:
 		_bearing_time -= delta
+	_update_jobs()
 	queue_redraw()
+
+
+func _update_jobs() -> void:
+	var lines: Array = Works.status_lines() if GameState.has_flag(Mission.CH1) else []
+	var talking: bool = main != null and main.ui != null and main.ui.dialogue.is_open()
+	_jobs_panel.visible = not lines.is_empty() and not _align_panel.visible and not talking
+	if _jobs_panel.visible:
+		_jobs_label.text = "\n".join(lines)
+	if _wait_panel.visible:
+		_wait_label.text = "RESTING — time ×%d until the jobs finish\n%s\n[Esc] Stop" % [int(main.WAIT_SPEED), GameState.clock_text()]
+	var in_cave: bool = main != null and main.world_name == "cave"
+	_cold.visible = in_cave
+	if in_cave and main.player != null:
+		_cold.text = "READING: COLD — charge drains ×%.1f here. Return to the ship needs about %d%% charge." % [
+			GameState.env_drain, int(ceil(Chapter2.return_estimate(main.player.global_position)))]
+
+
+func show_wait(on: bool) -> void:
+	_wait_panel.visible = on
 
 
 func _update_charge() -> void:
@@ -409,6 +465,7 @@ func _draw() -> void:
 		var label := "%s %s" % [Mission.compass_word(bdeg), "" if bool(_bearing["exact"]) else "(approx.)"]
 		draw_string(ThemeDB.fallback_font, sp + c * (r_out + 26.0) - Vector2(30, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UITheme.CYAN, alpha))
 	_draw_objective_marker(cam, p)
+	_draw_beacon(cam, p, sp)
 	# North indicator.
 	var n := _screen_dir(cam, origin, 0.0)
 	var corner := Vector2(size.x - 60, size.y - 70)
@@ -430,9 +487,13 @@ func marker_target() -> Variant:
 	var here: String = main.world_name
 	if scene != here:
 		if here == "exterior":
+			if scene == "cave":
+				return Chapter2.ground(WorldLayout.cave_gap())
 			return Terrain.RAMP_FOOT + Vector3(0, 0.3, 1.5)
 		if here == "interior":
 			return Vector3(ShipLayout.RAMP_X, 0, 5.5)
+		if here == "cave":
+			return CaveWorld.EXIT
 		return null
 	if not bool(obj.get("marker", false)):
 		return null
@@ -445,7 +506,7 @@ func _draw_objective_marker(cam: Camera3D, p: Explorer) -> void:
 		return
 	var target: Vector3 = tv
 	var dist := Vector2(target.x, target.z).distance_to(Vector2(p.global_position.x, p.global_position.z))
-	var head := target + Vector3(0, 2.4 if main.world_name == "interior" else 3.5, 0)
+	var head := target + Vector3(0, 3.5 if main.world_name == "exterior" else 2.4, 0)
 	if cam.is_position_behind(head):
 		return
 	var sp := cam.unproject_position(head)
@@ -476,6 +537,29 @@ func _draw_objective_marker(cam: Camera3D, p: Explorer) -> void:
 		draw_circle(at, 24.0, Color(0, 0, 0, 0.45))
 		draw_colored_polygon(pts, Color(col, 0.95))
 		draw_string(ThemeDB.fallback_font, at - d * 40.0 + Vector2(-20, 5), "%d m" % int(round(dist)), HORIZONTAL_ALIGNMENT_CENTER, 40, 14, col)
+
+
+## The drill's intermittent beacon in the cavity: a short pulse every few seconds that
+## shows its direction and distance (no permanent marker).
+func _draw_beacon(cam: Camera3D, p: Explorer, sp: Vector2) -> void:
+	if main.world_name != "cave" or GameState.has_flag(Chapter2.HEAD) or not main.world.has_method("beacon_phase"):
+		return
+	var ph: float = main.world.beacon_phase()
+	if ph > 1.1:
+		return
+	var alpha := clampf(1.0 - ph / 1.1, 0.0, 1.0)
+	var tgt := CaveWorld.DRILL_HEAD
+	var d := cam.unproject_position(tgt) - cam.unproject_position(p.global_position)
+	if d.length() < 1.0:
+		return
+	var dir := d.normalized()
+	var r := 70.0 + (1.0 - alpha) * 30.0
+	draw_arc(sp, r, dir.angle() - 0.35, dir.angle() + 0.35, 12, Color(1.0, 0.45, 0.3, alpha), 4.0)
+	var tip := sp + dir * (r + 16.0)
+	var side := Vector2(-dir.y, dir.x)
+	draw_colored_polygon(PackedVector2Array([tip, tip - dir * 14.0 + side * 9.0, tip - dir * 14.0 - side * 9.0]), Color(1.0, 0.45, 0.3, alpha))
+	var dist := p.global_position.distance_to(tgt)
+	draw_string(ThemeDB.fallback_font, tip + Vector2(8, -6), "DRILL SIGNAL · %d m · intermittent" % int(dist), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.6, 0.45, alpha))
 
 
 func _screen_dir(cam: Camera3D, origin: Vector3, bearing: float) -> Vector2:

@@ -10,7 +10,9 @@ var env: Environment
 var ship: Dictionary
 var camera: IsoCamera
 var player: Explorer
+var props: Ch2Props
 var _dust: CPUParticles3D
+var _ravine: Node3D
 var _grace := 1.0
 var _nav_t := 0.0
 
@@ -30,6 +32,9 @@ func _ready() -> void:
 	_build_mesa()
 	_build_ravine()
 	_build_bounds()
+	if GameState.has_flag(Mission.CH1):
+		props = Ch2Props.new()
+		add_child(props)
 	_dust = Build.dust_particles(70 if Settings.reduced_motion else 170, Vector3(32, 6, 32),
 		Color(0.85, 0.7, 0.55, 0.35), 0.8 if Settings.reduced_motion else 2.6, 0.18)
 	add_child(_dust)
@@ -41,12 +46,18 @@ func _ready() -> void:
 func setup(p: Explorer, cam: IsoCamera) -> void:
 	player = p
 	camera = cam
+	if props != null:
+		props.setup(p)
 
 
 # ------------------------------------------------------------------ spawning
 
 func get_spawn(spawn: String) -> Dictionary:
-	# Only one exterior entrance exists in Chapter 1: the foot of the ship's ramp.
+	if spawn == "cave_gap":
+		var g := WorldLayout.cave_gap() - WorldLayout.ravine_dir() * 2.6
+		var d := WorldLayout.ravine_dir()
+		return {"pos": Vector3(g.x, Terrain.height(g.x, g.y) + 0.15, g.y), "yaw": atan2(d.x, d.y), "name": spawn}
+	# Otherwise: the foot of the ship's ramp.
 	var p := Terrain.SPAWN_OUTSIDE
 	return {"pos": Vector3(p.x, Terrain.height(p.x, p.y) + 0.15, p.y), "yaw": PI, "name": spawn}
 
@@ -60,6 +71,9 @@ func validate_position(pos: Vector3) -> Vector3:
 		pos.y = g + 0.15
 	# Never restore inside the ship hull.
 	if absf(pos.x) < 12.5 and absf(pos.z) < 4.2:
+		return get_spawn("ramp_outside")["pos"]
+	# Never behind the uncleared rockfall wall.
+	if not GameState.has_flag("ch2_rockfall_cleared") and Terrain.seg(Vector2(pos.x, pos.z), Terrain.RAVINE_A + WorldLayout.ravine_dir() * 3.0, Terrain.RAVINE_B).x < 8.0:
 		return get_spawn("ramp_outside")["pos"]
 	return pos
 
@@ -175,42 +189,10 @@ func _on_ramp_entered(body: Node3D) -> void:
 
 # -------------------------------------------------------------------- rocks
 
-func _clear_of_features(p: Vector2) -> bool:
-	if Vector2(p.x / 1.6, p.y).length() < 17.0:
-		return false
-	if p.distance_to(Terrain.BASIN) < 13.0:
-		return false
-	if p.distance_to(Terrain.MESA) < 14.0:
-		return false
-	if Terrain.seg(p, Terrain.ramp_a(), Terrain.ramp_b()).x < 6.0:
-		return false
-	for q in Terrain.DRAG_PATH:
-		if p.distance_to(q) < 5.0:
-			return false
-	if Terrain.seg(p, Terrain.RAVINE_A, Terrain.RAVINE_B).x < 9.0:
-		return false
-	if p.distance_to(Vector2(Terrain.climb_base().x, Terrain.climb_base().z)) < 6.0:
-		return false
-	return true
-
-
 func _build_rocks() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var placed := 0
-	var tries := 0
-	while placed < 240 and tries < 3000:
-		tries += 1
-		var p := Vector2(rng.randf_range(-98, 98), rng.randf_range(-98, 98))
-		if not _clear_of_features(p):
-			continue
-		var r := p.distance_to(Vector2(0, -5))
-		var big := rng.randf() < (0.15 + 0.5 * smoothstep(60.0, 95.0, r))
-		var s := rng.randf_range(1.4, 3.2) if big else rng.randf_range(0.3, 0.9)
-		var scl := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.3))
-		var y := Terrain.height(p.x, p.y) - scl.y * 0.25
-		RockFactory.place(self, Vector3(p.x, y, p.y), scl, rng.randf_range(0, 360), rng.randi() % 8, s > 0.6)
-		placed += 1
+	# Shared with the pipeline route rules, so the rocks you see are the rocks it avoids.
+	for rk in WorldLayout.rocks():
+		RockFactory.place(self, rk["pos"], rk["scl"], float(rk["yaw"]), int(rk["variant"]), bool(rk["collide"]))
 
 
 ## Thousands of small stones with no collision, so the ground never reads as flat paint.
@@ -456,23 +438,42 @@ func _build_mesa() -> void:
 
 
 func _build_ravine() -> void:
+	if _ravine != null:
+		_ravine.queue_free()
+	_ravine = Node3D.new()
+	_ravine.name = "Ravine"
+	add_child(_ravine)
 	var a := Terrain.RAVINE_A
 	var d := (Terrain.RAVINE_B - a).normalized()
 	var side := Vector2(-d.y, d.x)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
 	var center := a + d * 4.0
+	var cleared := GameState.has_flag("ch2_rockfall_cleared")
 	for i in 16:
-		var p := center + side * rng.randf_range(-7.5, 7.5) + d * rng.randf_range(-2.0, 2.5)
+		var off := rng.randf_range(-7.5, 7.5)
+		var along := rng.randf_range(-2.0, 2.5)
 		var s := rng.randf_range(1.0, 2.6)
-		RockFactory.place(self, _ground(p) - Vector3(0, s * 0.3, 0), Vector3(s, s * 0.8, s), rng.randf_range(0, 360), i % 8, true, Color(1.05, 1.0, 0.95))
-	var wall_pos := center + d * 0.5
-	var wall := Build.static_box(self, Vector3(18, 12, 2.0), Vector3(wall_pos.x, Terrain.height(wall_pos.x, wall_pos.y) + 4.0, wall_pos.y),
-		Vector3(0, -rad_to_deg(atan2(d.y, d.x)) + 90.0, 0))
-	wall.name = "RavineBlock"
+		var rot := rng.randf_range(0, 360)
+		if cleared:
+			# Pushed aside by the heavy unit: two piles on the ravine walls.
+			off = signf(off if absf(off) > 0.1 else 1.0) * rng.randf_range(8.5, 11.0)
+			s *= 0.8
+		var p := center + side * off + d * along
+		RockFactory.place(_ravine, _ground(p) - Vector3(0, s * 0.3, 0), Vector3(s, s * 0.8, s), rot, i % 8, true, Color(1.05, 1.0, 0.95))
+	if not cleared:
+		var wall_pos := center + d * 0.5
+		var wall := Build.static_box(_ravine, Vector3(18, 12, 2.0), Vector3(wall_pos.x, Terrain.height(wall_pos.x, wall_pos.y) + 4.0, wall_pos.y),
+			Vector3(0, -rad_to_deg(atan2(d.y, d.x)) + 90.0, 0))
+		wall.name = "RavineBlock"
 	var front := a - d * 1.5
-	Interactable.make(self, "rockfall", "Ravine rockfall", _ground(front), 3.0,
-		"Dry ravine, blocked by loose rockfall. Shaded deeper in. Unsafe for me; heavy equipment could clear it.")
+	if GameState.has_flag("ch2_rockfall_marked") and not cleared:
+		Build.cyl(_ravine, 0.05, 0.05, 1.6, Mats.solid(Color(0.6, 0.6, 0.6), 0.4, 0.5), _ground(front + side * 2.0) + Vector3(0, 0.8, 0))
+		Build.box(_ravine, Vector3(0.5, 0.3, 0.03), Mats.solid(Color(1.0, 0.5, 0.12), 0.6), _ground(front + side * 2.0) + Vector3(0.27, 1.42, 0))
+		Build.label3d(_ravine, "CLEAR", _ground(front + side * 2.0) + Vector3(0, 2.0, 0), 34, Color(1.0, 0.85, 0.55), 0.006, true)
+	Interactable.make(_ravine, "rockfall", "Ravine rockfall" if not cleared else "Intake site", _ground(front), 3.0,
+		"Dry ravine, blocked by loose rockfall. Shaded deeper in. Unsafe for me; heavy equipment could clear it." if not cleared
+		else "The rockfall is cleared. The intake sits at the ravine mouth, above the ice cavity.")
 
 
 func _build_bounds() -> void:
@@ -520,12 +521,19 @@ func scan_fx(origin: Vector3) -> void:
 
 
 func _on_flag(flag: String) -> void:
+	if flag in ["ch2_rockfall_marked", "ch2_rockfall_cleared"]:
+		_build_ravine()
+		if flag == "ch2_rockfall_cleared" and camera != null:
+			camera.shake = 0.4
 	if flag == Mission.STABILIZED:
 		antenna.apply_state(true)
 		Audio.play("servo", 0.0, 0.8)
 
 
 func _on_effect(e: String) -> void:
+	if e == "drill_drop" and camera != null:
+		camera.shake = 0.9
+		Audio.play("clunk", 0.0, 0.6)
 	if e == "radio_burst":
 		antenna.burst()
 		if camera != null:

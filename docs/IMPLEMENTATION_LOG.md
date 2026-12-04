@@ -115,3 +115,88 @@
     - A detailed 2 m ring now reaches 260 m, with the same relief and colours as the valley,
       plus about 2,800 stones and boulders.
     - Only the horizon beyond that uses coarse 10 m terrain.
+
+## Chapter 2 — The Dry Bore
+
+### Structure
+- New autoloads:
+  - `Works`: the work system. It owns storage, crates, the heavy unit, the job queue, power, the
+    route rules, the pump and the lake. Its state is in `GameState.data["works"]`.
+  - `Chapter2`: Chapter 2 objectives, prompts, availability and actions.
+    `Mission` hands control to it once `chapter1_complete` is set.
+- New scene `cave` (the cavity under the ravine). It is built from code like the other worlds.
+- New world pieces:
+  - `WorldLayout`: the deterministic positions for survey points, crates, rocks, the intake and the
+    basin, shared by the world, the tests and the route checks.
+  - `HeavyRobot` (model and activity animations) and `Ch2Props` (markers, crates, ghost or laid
+    pipe, pump, switch, strainer, gauge and lake).
+- New UI:
+  - `RouteView` (B), the construction view.
+  - Terminal tabs: status, queue, fabrication, water.
+  - The WORK panel on the HUD.
+  - The resting banner.
+
+### Decisions
+- **Jobs are real work.** Every job has phases (travel, work states, cooling, recharging) and
+  advances only with game time. While resting, time runs ×30. Resting stops on any fault, when
+  nothing is busy, or on Esc.
+- **Materials are used once.**
+  - A job reserves its inputs only when all of them are available.
+  - Storage gives them up only when the job completes.
+  - A save taken mid-job therefore holds the reservation, not a deduction. A reload continues
+    the job and charges the materials exactly once (this is tested).
+- **Every blocked job says why** in the WORK panel and the queue. The reasons:
+  - the robot is dormant;
+  - the drill head is missing;
+  - no route is confirmed;
+  - the basin is not dug;
+  - the rockfall is not cleared;
+  - inputs are missing, listed by name.
+- **Route validation is written out per segment and per anchor.**
+  - A segment longer than 24 m or steeper than 25 % is refused.
+  - So is an anchor on ground steeper than 20°, or one near a boulder or inside the ship's area.
+  - The route must reach inside the basin ring.
+  - The cost and the capacity follow from the route's length and the number of anchors.
+- **Pump faults have a cause and a recovery.**
+  - At 150 m³ the strainer clogs: clear it, then restart the pump.
+  - Running the fabricator at the same time as the pump goes over the 12 kW limit and trips the
+    pump: let the fabricator finish, then reset.
+- **Essential cargo is recoverable.**
+  - The impeller crate (C-4) can always be reached on drivable ground (tested).
+  - Delivered crates can be reclaimed.
+  - The samples (core and ice) are stored in the lab and survive a reload.
+- **The cavity has no objective marker.** The guides are:
+  - lamp glints on the walls;
+  - scrape marks;
+  - the drill head's intermittent ping (an HUD pulse every 3 s).
+  The ledges are one-way down. The way out is a ramp along the north wall, then a short lip.
+  The cold drains charge ×1.6, and the HUD shows what the trip home needs.
+- Save format version 2. Version-1 saves load with Chapter 2 state empty. When JSON turns ints
+  into floats, the number types are treated as compatible. Without that, a reload reset the job
+  ids and made duplicate ids.
+
+### Verification
+- `tests/test_runner.tscn` runs 121 headless checks; all pass. The Chapter 2 checks cover:
+  - job phases;
+  - a missing impeller that waits, then recovers after the crate is reclaimed;
+  - invalid routes (through the ship, too long, short of the basin, through a boulder);
+  - the clog and the power trip, each with its recovery;
+  - a save during a queued job followed by a reload (materials used once);
+  - crate reachability;
+  - loading version-1 saves.
+- `tests/playthrough_ch2.tscn` plays the whole chapter in a real window with simulated input and
+  takes screenshots c2_01–c2_19:
+  - the survey and the bore;
+  - the cavity descent and the ramp return;
+  - towing;
+  - the route view;
+  - resting;
+  - the pump faults and the lake;
+  - the chapter card.
+
+### Still to check on a real machine
+- How the cavity reads: is it too dark, and are the glints and ping clear enough without a marker?
+- How the heavy unit's activity animations look, and how the dust looks while drilling.
+- How placing anchors in the route view feels with a mouse.
+- How the lake looks as it fills, and the pipe's look along the valley.
+- Pacing: how long the jobs take with and without resting.

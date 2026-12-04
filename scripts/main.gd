@@ -3,11 +3,13 @@ extends Node
 ## exterior and interior, input routing, the shared clock and save triggers.
 ## Run with `-- --dev` for development shortcuts (saves go to a separate folder).
 
-enum Mode { TITLE, INTRO, PLAY, CINEMATIC, DIALOGUE, ALIGN, OVERLAY, MENU, BUSY }
+enum Mode { TITLE, INTRO, PLAY, CINEMATIC, DIALOGUE, ALIGN, OVERLAY, MENU, BUSY, WAIT }
 
 const EXTERIOR := preload("res://scenes/exterior.tscn")
 const INTERIOR := preload("res://scenes/interior.tscn")
 const INTRO := preload("res://scenes/intro.tscn")
+const CAVE := preload("res://scenes/cave.tscn")
+const WAIT_SPEED := 30.0  # time multiplier while resting until jobs finish
 const AUTOSAVE_INTERVAL := 180.0
 
 var mode := Mode.TITLE
@@ -31,6 +33,8 @@ var _reveal_tween: Tween
 var _pending_autosave := ""
 var _low_warned := false
 var _mode_before_menu := Mode.PLAY
+var _wait_t := 0.0
+var _wait_start := 0.0
 
 
 func _ready() -> void:
@@ -51,6 +55,7 @@ func _ready() -> void:
 	Mission.chapter_completed.connect(_on_chapter_completed)
 	Mission.autosave_requested.connect(func(reason: String) -> void: _pending_autosave = reason)
 	ui.dialogue.finished.connect(_on_dialogue_finished)
+	Works.fault.connect(_on_works_fault)
 	show_title()
 
 
@@ -167,14 +172,20 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	else:
 		ui.fader.color.a = 1.0
 	_clear_world()
-	world = (EXTERIOR if scene == "exterior" else INTERIOR).instantiate()
+	var packed: PackedScene = INTERIOR
+	if scene == "exterior":
+		packed = EXTERIOR
+	elif scene == "cave":
+		packed = CAVE
+	world = packed.instantiate()
+	GameState.env_drain = CaveWorld.COLD_DRAIN if scene == "cave" else 1.0
 	world_root.add_child(world)
 	world_name = scene
 	world.transition_requested.connect(_on_transition_requested)
 	player = Explorer.new()
 	player.name = "Explorer"
 	world.add_child(player)
-	player.set_indoor(scene == "interior")
+	player.set_indoor(scene != "exterior")
 	camera = IsoCamera.new()
 	camera.name = "Camera"
 	world.add_child(camera)
@@ -182,6 +193,8 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	camera.make_current()
 	if scene == "interior":
 		camera.configure(6.0, 14.0, 8.5)
+	elif scene == "cave":
+		camera.configure(6.0, 18.0, 10.0)
 	else:
 		camera.configure(7.0, 30.0, 13.0)
 	player.camera = camera
@@ -206,6 +219,14 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 		Mission.notice("exited")
 		if not GameState.has_flag(Mission.REVEAL):
 			_start_reveal()
+	elif scene == "interior":
+		var c := Works.deliver_tow() if GameState.active else ""
+		if c != "":
+			Chapter2.on_delivered(c)
+	elif scene == "cave":
+		if GameState.set_flag(Chapter2.CAVE_IN):
+			Mission.say("E-1", "Dark. Cold. Glittery. My lamp is the brightest thing down here. The beacon is pinging somewhere below.", "explorer")
+			Mission.say("VESTA", "Ambient -21 °C. Charge drain increased. Grip points on the ledges go down only; I see a ramp along the north wall for the way back.")
 
 
 func _on_transition_requested(scene: String, spawn: String) -> void:
@@ -284,6 +305,10 @@ func _on_interact(target: Interactable) -> void:
 	Audio.play("confirm", -8.0)
 	if r.has("info"):
 		ui.hud.show_info(target.display_name, str(r["info"]))
+	if r.has("goto"):
+		var g: Array = r["goto"]
+		_on_transition_requested(str(g[0]), str(g[1]))
+		return
 	match str(r.get("anim", "")):
 		"tool":
 			player.model.deploy_tool(1.0)
@@ -294,6 +319,8 @@ func _on_interact(target: Interactable) -> void:
 			player.model.react("happy")
 		"climb_up", "climb_down":
 			_do_climb(str(r["anim"]))
+		"climb":
+			_do_climb(str(r.get("climb_id", "")))
 	match str(r.get("ui", "")):
 		"terminal":
 			open_overlay("terminal")
@@ -417,7 +444,8 @@ func _on_dialogue_finished(id: String, _skipped: bool) -> void:
 func _on_chapter_completed(chapter: int) -> void:
 	_pending_autosave = ""
 	SaveSystem.save("autosave")
-	var r := SaveSystem.save("checkpoint_ch1", "End of Chapter 1")
+	var slot := "checkpoint_ch%d" % chapter
+	var r := SaveSystem.save(slot, "End of Chapter %d" % chapter)
 	var note := "Chapter checkpoint saved." if bool(r["ok"]) else "WARNING: checkpoint could not be saved: %s" % r.get("error", "")
 	await get_tree().create_timer(1.8).timeout
 	if mode != Mode.PLAY:
@@ -425,9 +453,14 @@ func _on_chapter_completed(chapter: int) -> void:
 	mode = Mode.MENU
 	player.controls_locked = true
 	get_tree().paused = true
-	ui.message("CHAPTER %d COMPLETE — THE LAST SIGNAL" % chapter,
-		"Power restored. Antenna recovered and aligned. Earth is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", is not built yet. You can keep exploring Ship Valley." % [Mission.HEAVY_SERIAL, note],
-		"Keep exploring", func() -> void: close_pause())
+	if chapter == 1:
+		ui.message("CHAPTER 1 COMPLETE — THE LAST SIGNAL",
+			"Power restored. Antenna recovered and aligned. Earth is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", begins now: Earth has news. Answer at the main terminal." % [Mission.HEAVY_SERIAL, note],
+			"Continue", func() -> void: close_pause())
+	else:
+		ui.message("CHAPTER 2 COMPLETE — THE DRY BORE",
+			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. Earth verified it: a rover is on its way.\n\n%s\n\nChapter 3 is not built yet. You can keep exploring Ship Valley." % note,
+			"Keep exploring", func() -> void: close_pause())
 
 
 # ---------------------------------------------------------------- overlays
@@ -446,11 +479,14 @@ func open_overlay(which: String) -> void:
 			ui.journal.open()
 		"terminal":
 			ui.open_terminal()
+		"build":
+			ui.route_view.open()
 	Audio.play("ui_click")
 
 
 func close_overlay() -> void:
 	ui.map_view.visible = false
+	ui.route_view.visible = false
 	ui.journal.visible = false
 	if _overlay == "terminal":
 		ui.clear_menus()
@@ -458,6 +494,40 @@ func close_overlay() -> void:
 	ui.hud.visible = true
 	get_tree().paused = false
 	mode = Mode.PLAY
+
+
+# ------------------------------------------------------------ rest / wait
+
+## Rest: time runs fast until every running job ends, the lake reaches its target,
+## a fault happens or the player presses Esc.
+func start_wait() -> String:
+	if not Works.busy():
+		return "Nothing is running: no job is in progress and the pump is not filling the lake."
+	if _overlay != "":
+		close_overlay()
+	mode = Mode.WAIT
+	_wait_start = GameState.clock()
+	if player != null:
+		player.controls_locked = true
+	ui.hud.show_wait(true)
+	Audio.play("confirm", -8.0)
+	return ""
+
+
+func stop_wait(reason: String) -> void:
+	if mode != Mode.WAIT:
+		return
+	mode = Mode.PLAY
+	if player != null:
+		player.controls_locked = false
+	ui.hud.show_wait(false)
+	var mins := int(GameState.clock() - _wait_start)
+	ui.hud.toast("Rested %d min. %s" % [mins, reason], "info")
+	_pending_autosave = "wait"
+
+
+func _on_works_fault(text: String) -> void:
+	stop_wait("Stopped: " + text)
 
 
 func open_pause() -> void:
@@ -478,7 +548,7 @@ func close_pause() -> void:
 func save_block_reason() -> String:
 	if world == null or not GameState.active:
 		return "Nothing to save."
-	if _mode_before_menu in [Mode.DIALOGUE, Mode.CINEMATIC, Mode.BUSY, Mode.ALIGN]:
+	if _mode_before_menu in [Mode.DIALOGUE, Mode.CINEMATIC, Mode.BUSY, Mode.ALIGN, Mode.WAIT]:
 		return "Cannot save during a transmission, climb or cutscene."
 	if player != null and player.is_climbing():
 		return "Cannot save while climbing."
@@ -501,7 +571,7 @@ func dev_jump(stage: int) -> void:
 		return
 	Mission.dev_jump(stage)
 	get_tree().paused = false
-	var scene := "interior" if stage < 4 else "exterior"
+	var scene := "interior" if stage < 4 or stage >= 13 else "exterior"
 	await enter_world(scene, "ramp_outside" if scene == "exterior" else "start")
 	if stage >= 6 and scene == "exterior":
 		var top := Terrain.climb_top()
@@ -526,7 +596,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.is_action_pressed("scan"):
 				do_scan()
 			elif event.is_action_pressed("construction"):
-				ui.hud.toast("Construction view is locked. It opens once the heavy unit takes work orders (Chapter 2).", "info")
+				if GameState.has_flag(Chapter2.WATER_TALK):
+					open_overlay("build")
+				else:
+					ui.hud.toast("Construction view is locked. Earth opens it once there is water to bring home.", "info")
 			elif event.is_action_pressed("dev_menu") and dev_mode:
 				mode = Mode.MENU
 				get_tree().paused = true
@@ -535,7 +608,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		Mode.OVERLAY:
 			if event.is_action_pressed("pause") or (event.is_action_pressed("map") and _overlay == "map") \
-					or (event.is_action_pressed("journal") and _overlay == "journal"):
+					or (event.is_action_pressed("journal") and _overlay == "journal") \
+					or (event.is_action_pressed("construction") and _overlay == "build"):
 				close_overlay()
 			else:
 				return
@@ -559,6 +633,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				_try_lock()
 			else:
 				return
+		Mode.WAIT:
+			if event.is_action_pressed("pause"):
+				stop_wait("Stopped by you.")
+			else:
+				return
 		Mode.CINEMATIC:
 			if event.is_action_pressed("cutscene_skip"):
 				ui.hud.clear_subtitles()
@@ -575,10 +654,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not GameState.active or world == null:
 		return
-	var running := mode in [Mode.PLAY, Mode.DIALOGUE, Mode.ALIGN, Mode.CINEMATIC, Mode.BUSY] and not get_tree().paused
+	var running := mode in [Mode.PLAY, Mode.DIALOGUE, Mode.ALIGN, Mode.CINEMATIC, Mode.BUSY, Mode.WAIT] and not get_tree().paused
 	if not running:
 		return
-	GameState.advance_clock(delta * GameState.TIME_SCALE)
+	var game_minutes := delta * GameState.TIME_SCALE * (WAIT_SPEED if mode == Mode.WAIT else 1.0)
+	GameState.advance_clock(game_minutes)
+	Works.step(game_minutes)
+	if mode == Mode.WAIT:
+		_wait_t += delta
+		if not Works.busy():
+			stop_wait("All jobs finished.")
+		elif GameState.clock() - _wait_start > 600.0:
+			stop_wait("Ten hours passed.")
 	GameState.data["playtime"] = float(GameState.data.get("playtime", 0.0)) + delta
 	_scan_cd = maxf(_scan_cd - delta, 0.0)
 	if mode == Mode.ALIGN:

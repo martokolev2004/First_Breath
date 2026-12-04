@@ -1,5 +1,5 @@
 extends Node
-## Mission service for Chapter 1 "The Last Signal".
+## Mission service for Chapter 1 "The Last Signal" (Chapter 2 is delegated to Chapter2).
 ## Every gameplay action goes through availability() and act(). Effects are guarded
 ## by flags in GameState, so dialogue, journal entries and repairs happen exactly once.
 ## Objectives are derived from real state, never stored separately.
@@ -116,12 +116,14 @@ func objective() -> Dictionary:
 	if not f(HEAVY):
 		return {"title": "Check the cargo bay", "scene": "interior", "target": ShipLayout.BAY_DOOR, "marker": true,
 			"hint": "The bay shutter on the west wall is unlocked."}
-	return {"title": "Chapter 1 complete", "scene": "", "hint": "Explore Ship Valley freely. Chapter 2 \"The Dry Bore\" is not built yet."}
+	return Chapter2.objective()
 
 
 # ------------------------------------------------------------------ prompts
 
 func prompt(id: String) -> String:
+	if f(CH1) and Chapter2.handles(id):
+		return Chapter2.prompt(id)
 	match id:
 		"aux_power":
 			return "Pull the auxiliary power lever" if not f(AUX) else "Auxiliary power panel (on)"
@@ -166,6 +168,8 @@ func prompt(id: String) -> String:
 
 ## "" when the action can be attempted; otherwise the reason it cannot.
 func availability(id: String) -> String:
+	if f(CH1) and Chapter2.handles(id):
+		return Chapter2.availability(id)
 	match id:
 		"terminal":
 			if not f(AUX):
@@ -185,6 +189,8 @@ func availability(id: String) -> String:
 
 
 func act(id: String, args: Dictionary = {}) -> Dictionary:
+	if f(CH1) and Chapter2.handles(id):
+		return Chapter2.act(id, args)
 	var why := availability(id)
 	if why != "":
 		return {"ok": false, "reason": why}
@@ -332,6 +338,9 @@ func save_dish(az: float, el: float) -> void:
 ## Called when a dialogue finishes, whether it was played through or skipped.
 ## Both paths arrive at the same state.
 func complete_dialogue(id: String) -> void:
+	if Chapter2.handles_dialogue(id):
+		Chapter2.complete_dialogue(id)
+		return
 	if id != "contact":
 		return
 	if not _raise(CONTACT):
@@ -398,16 +407,24 @@ func objective_bearing(origin: Vector3, scene: String) -> Dictionary:
 		target = Terrain.RAMP_FOOT
 		return {"target": target, "label": "Ship ramp", "exact": true, "dist": origin.distance_to(target),
 			"bearing": bearing_deg(origin, target), "spread": 0.0}
+	if tscene == "cave" and scene == "exterior":
+		target = Chapter2.ground(WorldLayout.cave_gap())
+		return {"target": target, "label": "Cavity gap", "exact": true, "dist": origin.distance_to(target),
+			"bearing": bearing_deg(origin, target), "spread": 0.0}
+	if scene == "cave" and tscene != "cave":
+		target = CaveWorld.EXIT
+		return {"target": target, "label": "Cavity exit", "exact": true, "dist": origin.distance_to(target),
+			"bearing": bearing_deg(origin, target), "spread": 0.0}
 	if tscene != scene:
 		return {}
 	var d := Vector2(target.x - origin.x, target.z - origin.z).length()
-	var exact := scene == "interior" or f(SEEN) or d < 28.0
+	var exact := scene != "exterior" or f(SEEN) or d < 28.0
 	var spread := 0.0 if exact else bearing_spread()
 	# Approximate estimates are biased deterministically so they are not a perfect waypoint.
 	var b := bearing_deg(origin, target)
 	if not exact:
 		b += sin(float(clues_found()) * 1.7 + 0.4) * spread * 0.35
-	return {"target": target, "label": "Antenna" if scene == "exterior" else str(obj["title"]),
+	return {"target": target, "label": "Antenna" if scene == "exterior" and not f(CH1) else str(obj["title"]),
 		"exact": exact, "dist": d, "bearing": b, "spread": spread}
 
 
@@ -434,10 +451,15 @@ func scan(origin: Vector3, scene: String, scannables: Array) -> Dictionary:
 	if readings.size() > 4:
 		readings = readings.slice(0, 4)
 	var env := ""
-	if scene == "interior":
+	var found := Chapter2.on_scan(origin, scene) if f(CH1) else ""
+	if found != "":
+		readings.push_front({"name": "Ground echo", "text": found, "dist": 0.0})
+	if scene == "cave":
+		env = Chapter2.scan_env(scene)
+	elif scene == "interior":
 		env = "Cabin: sealed. 4 °C. Dust load high. " + ("Ship power: auxiliary." if f(AUX) else "Ship power: none.")
 	else:
-		env = "Air: thin, dry, CO2-heavy. -9 °C. Dust settling after the storm. Surface water: none detected."
+		env = "Air: thin, dry, CO2-heavy. -9 °C. Dust settling after the storm. " + ("Surface water: the basin lake, %d m³." % int(Works.lake()) if Works.lake() > 1.0 else "Surface water: none detected.")
 	var longrange := []
 	if scene == "exterior":
 		longrange.append("Wind Plateau — exposed ridge, approx. %s, %d m. Clear view of the sky." % [
@@ -470,6 +492,8 @@ func map_markers() -> Array:
 		m.append({"pos": Vector3(-62, 0, 8), "label": "Dry ravine (blocked)", "kind": "landmark", "exact": true})
 		m.append({"pos": Vector3(-40, 0, -80), "label": "Three Fingers", "kind": "landmark", "exact": true})
 		m.append({"pos": Vector3(Terrain.PLATEAU.x, 0, Terrain.PLATEAU.y), "label": "Wind Plateau", "kind": "offmap", "exact": true})
+	if f(CH1):
+		m.append_array(Chapter2.map_markers())
 	return m
 
 
@@ -477,7 +501,7 @@ func map_markers() -> Array:
 
 ## Development shortcut: jump the campaign to a stage. Only reachable with --dev.
 func dev_jump(stage: int) -> void:
-	var order := [INTRO, AUX, COMPUTER, RAMP, EXITED, REVEAL, SEEN, REACHED, STABILIZED, ALIGNED, CONTACT, BAY]
+	var order := [INTRO, AUX, COMPUTER, RAMP, EXITED, REVEAL, SEEN, REACHED, STABILIZED, ALIGNED, CONTACT, BAY, HEAVY]
 	var n := mini(stage, order.size())
 	for i in n:
 		GameState.set_flag(order[i])
@@ -485,3 +509,5 @@ func dev_jump(stage: int) -> void:
 		GameState.data["antenna"]["tilt"] = 0.0
 	if GameState.has_flag(ALIGNED):
 		save_dish(RELAY_AZ, RELAY_EL)
+	if GameState.has_flag(HEAVY):
+		GameState.set_flag(CH1)

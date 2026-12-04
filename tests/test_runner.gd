@@ -1,5 +1,5 @@
 extends Node
-## Headless logic tests for Chapter 1. Uses the isolated "test" save profile.
+## Headless logic tests for Chapters 1 and 2. Uses the isolated "test" save profile.
 ## Run: godot --headless --path . res://tests/test_runner.tscn
 ## Exit code 0 = all passed.
 
@@ -164,3 +164,227 @@ func _run_all() -> void:
 	check(Mission.availability("climb_up") != "", "climbing refused in reserve mode")
 	GameState.charge(20)
 	check(not GameState.in_reserve(), "recharging leaves reserve mode")
+	_chapter2()
+
+
+## Runs the Works simulation in game minutes until cond() holds (or the limit passes).
+func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
+	var t := 0.0
+	while t < limit_minutes:
+		if cond.call():
+			return true
+		Works.step(0.5)
+		GameState.advance_clock(0.5)
+		t += 0.5
+	return cond.call()
+
+
+## Greedy route search used only by the tests: proves a valid route exists.
+static func find_route() -> Array:
+	var anchors := []
+	var p := WorldLayout.intake()
+	var goal := WorldLayout.basin_site()
+	for step in 12:
+		if p.distance_to(goal) < 20.0:
+			var c := Works.check_route(anchors + [[goal.x, goal.y]])
+			if bool(c["valid"]):
+				return anchors + [[goal.x, goal.y]]
+		var best: Variant = null
+		for dist in [20.0, 16.0, 12.0, 8.0]:
+			for off in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0]:
+				var dir := (goal - p).normalized().rotated(deg_to_rad(off))
+				var q: Vector2 = p + dir * minf(dist, p.distance_to(goal))
+				var c2 := Works.check_route(anchors + [[q.x, q.y]])
+				var sg: Dictionary = (c2["segments"] as Array).back()
+				var an: Dictionary = (c2["anchors"] as Array).back()
+				if str(sg["reason"]) == "" and str(an["reason"]) == "":
+					best = q
+					break
+			if best != null:
+				break
+		if best == null:
+			return anchors
+		var bq: Vector2 = best
+		anchors.append([bq.x, bq.y])
+		p = bq
+	return anchors
+
+
+func _chapter2() -> void:
+	print("-- chapter 2: start")
+	GameState.new_campaign("standard")
+	Mission.dev_jump(13)
+	check(GameState.has_flag(Mission.CH1), "dev jump completes Chapter 1")
+	check(Mission.objective()["title"] == "Report to Earth", "Chapter 2 opens with a report to Earth")
+	var term := Mission.act("terminal")
+	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Earth channel")
+	Mission.complete_dialogue("ch2_site")
+	check(GameState.has_flag(Chapter2.SITE_TALK) and int(GameState.data["chapter"]) == 2, "site briefing done, chapter 2 recorded")
+	Mission.act("cargo_bay")
+	check(bool(Works.robot()["awake"]), "heavy unit wakes")
+	check(Mission.availability("survey_2") == "", "survey points available")
+
+	print("-- chapter 2: survey and dry bore")
+	for sid in Chapter2.SURVEYS:
+		Mission.act(sid)
+	check(Chapter2.surveys_done() == 3, "three surfaces read, three markers planted")
+	Mission.act("survey_2")
+	check(not Works.find_job("drill_test").is_empty(), "test bore queued at a marker")
+	var jc := GameState.journal_count()
+	Mission.act("survey_3")
+	check(GameState.journal_count() == jc, "re-reading a marker adds nothing")
+	var drills := 0
+	for j in Works.jobs():
+		if str(j["kind"]) == "drill_test":
+			drills += 1
+	check(drills == 1, "only one test bore can be queued")
+	var seen := {}
+	var ok := run_until(func() -> bool:
+		var j := Works.find_job("drill_test", true)
+		seen[str(j["state"])] = true
+		return GameState.has_flag(Chapter2.BORE_DONE), 120.0)
+	check(ok, "test bore completes from real job time")
+	check(seen.has("traveling") and seen.has("working") and seen.has("cooling"), "job passed through travel, work and cooling (%s)" % str(seen.keys()))
+	check(Mission.objective()["title"] == "Collect the core sample", "objective: collect the core sample")
+	Mission.act("bore_rig")
+	check(GameState.has_flag(Chapter2.CORE), "core sample kept")
+	Mission.scan(Chapter2.ground(Chapter2.bore_pos()) + Vector3(3, 0, 0), "exterior", [])
+	check(GameState.has_flag(Chapter2.HOLLOW) and not Works.find_job("probe").is_empty(), "scan reveals the hollow and queues the probe")
+	check(Works.cancel(int(Works.find_job("probe")["id"])) != "", "the mission probe cannot be cancelled")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.DRILL_LOST), 60.0)
+	check(GameState.has_flag(Chapter2.DRILL_LOST) and not bool(Works.robot()["drill"]), "drill head drops into the cavity")
+	check(Mission.availability("cave_gap") == "", "the cavity gap opens")
+
+	print("-- chapter 2: cavity")
+	Works.start_tow("C2")
+	check(Mission.availability("cave_gap").contains("crate"), "cannot enter the cavity with a crate in tow")
+	Works.deliver_tow()
+	GameState.data["player"]["scene"] = "cave"
+	check(Mission.objective()["title"] == "Find the drill head" and not bool(Mission.objective().get("marker", false)), "in the cavity the drill head has no marker (follow the signal)")
+	Mission.act("drill_head")
+	Mission.act("ice_sample")
+	check(GameState.has_flag(Chapter2.HEAD) and GameState.has_flag(Chapter2.ICE), "drill head and ice sample recovered")
+	check(Mission.objective()["title"] == "Climb back to the surface", "objective: climb back out")
+	GameState.data["player"]["scene"] = "exterior"
+	Mission.act("heavy_robot")
+	check(GameState.has_flag(Chapter2.REFIT) and bool(Works.robot()["drill"]), "drill head refitted")
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter2.CORE_STORED) and GameState.has_flag(Chapter2.ICE_STORED), "both samples stored in the lab")
+	Mission.complete_dialogue("ch2_water")
+	check(GameState.has_flag(Chapter2.WATER_TALK), "water briefing done")
+	var est := Chapter2.return_estimate(CaveWorld.DRILL_HEAD)
+	check(est > 2.0 and est < 30.0, "cavity return estimate is readable (%.1f%%)" % est)
+
+	print("-- chapter 2: missing part waits with a reason, then recovers")
+	var pr := Works.queue_pump()
+	var pj: Dictionary = pr["job"]
+	Works.step(0.5)
+	check(str(pj["state"]) == "waiting" and str(pj["wait"]).contains("impeller"), "pump job waits: %s" % pj["wait"])
+	check(not bool(pj["reserved"]) and Works.reserved("alloy") == 0, "nothing reserved while parts are missing")
+	for c in ["C1", "C3", "C4", "C5", "C6"]:
+		Works.start_tow(c)
+		Works.deliver_tow()
+	check(Works.crates_home() == 6, "all six crates home")
+	Mission.act("workbench")
+	check(Works.inv("pump_impeller") == 1 and Works.inv("alloy") == 16 and Works.inv("polymer") == 13, "crates reclaimed into storage")
+	Works.step(0.25)
+	check(bool(pj["reserved"]) and Works.reserved("alloy") == 3, "pump inputs reserved once parts exist")
+	run_until(func() -> bool: return Works.was_done("fab_pump"), 30.0)
+	check(Works.inv("pump_unit") == 1 and Works.inv("pump_impeller") == 0 and Works.inv("alloy") == 13, "pump fabricated; inputs used once")
+
+	print("-- chapter 2: route rules")
+	var through_ship := Works.check_route([[-30.0, 10.0], [-10.0, 0.0], [10.0, 0.0], [26.0, 24.0]])
+	check(not bool(through_ship["valid"]) and " ".join(through_ship["problems"]).contains("ship"), "route through the ship is refused: %s" % through_ship["problems"][0])
+	var too_long := Works.check_route([[26.0, 24.0]])
+	check(" ".join(too_long["problems"]).contains("too long"), "over-long segment is refused")
+	var short_end := Works.check_route([[-35.0, 18.0]])
+	check(" ".join(short_end["problems"]).contains("basin"), "route must end in the basin")
+	var boulder_hit := false
+	for o in Works.obstacles():
+		var op: Vector2 = o["pos"]
+		if op.distance_to(WorldLayout.intake()) < 22.0 and op.distance_to(WorldLayout.intake()) > 4.0:
+			var bc := Works.check_route([[op.x, op.y]])
+			boulder_hit = " ".join(bc["problems"]).contains("boulder") or " ".join(bc["problems"]).contains("on a")
+			break
+	check(boulder_hit, "anchor on a boulder is refused")
+	var route := find_route()
+	var rc := Works.check_route(route)
+	check(bool(rc["valid"]), "a valid route exists (%d anchors, %.0f m)" % [route.size(), float(rc["length"])])
+	Works.set_draft(route)
+
+	print("-- chapter 2: save during a queued job charges once")
+	var alloy0 := Works.inv("alloy")
+	var poly0 := Works.inv("polymer")
+	check(bool(Works.confirm_route()["ok"]), "route confirmed: fabrication and installation queued")
+	check(Works.reserved("polymer") == int(rc["cost"]["polymer"]), "pipe inputs reserved on confirm")
+	Works.step(1.0)
+	GameState.data["player"] = {"scene": "exterior", "spawn": "", "pos": [0.0, 0.5, 12.0], "yaw": 0.0}
+	check(bool(SaveSystem.save("slot_1", "mid job")["ok"]), "saved mid-job")
+	run_until(func() -> bool: return Works.was_done("fab_pipe"), 40.0)
+	check(bool(SaveSystem.load_slot("slot_1")["ok"]), "reloaded mid-job save")
+	check(not Works.was_done("fab_pipe") and Works.has_open("fab_pipe"), "job restored as still running")
+	check(Works.inv("polymer") == poly0, "nothing charged yet after reload")
+	run_until(func() -> bool: return Works.was_done("fab_pipe"), 40.0)
+	check(Works.inv("polymer") == poly0 - int(rc["cost"]["polymer"]) and Works.inv("alloy") == alloy0 - int(rc["cost"]["alloy"]), "inputs charged exactly once at completion")
+	check(Works.inv("pipe_segment") == route.size(), "pipe segments produced")
+	Works.step(1.0)
+	var inst := Works.find_job("install_pipe")
+	check(str(inst["state"]) == "waiting" and str(inst["wait"]).contains("basin"), "installation waits for the site: %s" % inst["wait"])
+
+	print("-- chapter 2: site preparation and install")
+	Mission.act("basin_marker")
+	Mission.act("rockfall")
+	check(Works.has_open("excavate_basin") and Works.has_open("clear_rockfall"), "markers queue excavation and clearing")
+	check(Mission.availability("pump_switch") != "", "pump switch unavailable before install")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.INSTALLED), 300.0)
+	check(GameState.has_flag(Chapter2.BASIN_DUG) and GameState.has_flag(Chapter2.ROCK_CLEAR), "basin dug and rockfall cleared")
+	check(GameState.has_flag(Chapter2.INSTALLED) and Works.pipeline_complete(), "pipeline installed and connected")
+	check(Works.inv("pump_unit") == 0 and Works.inv("pipe_segment") == 0, "installation used the pump and the pipe once")
+
+	print("-- chapter 2: interrupted pump")
+	check(bool(Mission.act("pump_switch")["ok"]) and Works.pump_on(), "pump starts")
+	run_until(func() -> bool: return Works.pump_fault() != "", 30.0)
+	check(Works.pump_fault() == "clog" and not Works.pump_on(), "strainer clog stops the pump with a cause")
+	check(str(Works.water_status()["state"]) == "clog", "water status reports the clog")
+	var refuse := Mission.act("pump_switch")
+	check(not bool(refuse["ok"]) and str(refuse["reason"]).contains("strainer"), "restart refused until the strainer is cleared")
+	Mission.act("strainer")
+	check(bool(Mission.act("pump_switch")["ok"]) and Works.pump_on(), "pump restarts after clearing")
+	Works.w()["salvage_left"] = 3
+	Works.add_items({"polymer": 3, "alloy": 3, "circuit": 2, "pump_impeller": 1})
+	Works.queue("fab_pump", Vector2.ZERO, Works.PUMP_COST)
+	Works.step(0.5)
+	check(Works.pump_fault() == "power" and not Works.pump_on(), "fabricator plus pump overloads power and trips the pump")
+	check(str(Works.water_status()["state"]) == "power", "water status reports interrupted power")
+	var refuse2 := Works.set_pump(true)
+	check(refuse2.contains("power"), "reset refused while overloaded: %s" % refuse2)
+	run_until(func() -> bool: return int(Works.w()["fab"]["job"]) == 0, 30.0)
+	check(Works.set_pump(true) == "" and Works.pump_on(), "pump resets once the fabricator is idle")
+
+	print("-- chapter 2: lake and verification")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.LAKE_FULL), 60.0)
+	check(Works.lake() >= Works.LAKE_TARGET, "lake reaches %d m³" % int(Works.lake()))
+	Mission.act("lake_gauge")
+	check(GameState.has_flag(Chapter2.INSPECTED), "lake readings inspected")
+	var done := [false]
+	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 2, CONNECT_ONE_SHOT)
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth verification transmission")
+	Mission.complete_dialogue("ch2_verify")
+	check(GameState.has_flag(Chapter2.CH2) and done[0], "Chapter 2 completes")
+
+	print("-- chapter 2: cargo and samples stay recoverable")
+	for k in WorldLayout.CRATES:
+		var cp: Vector2 = WorldLayout.CRATES[k]["pos"]
+		var sl := rad_to_deg(acos(Terrain.slope_at(cp.x, cp.y)))
+		var blocked := false
+		for o in Works.obstacles():
+			if cp.distance_to(o["pos"]) < float(o["r"]) + 1.0:
+				blocked = true
+		check(sl < 20.0 and not blocked and absf(cp.x) < Terrain.BOUND - 4 and absf(cp.y) < Terrain.BOUND - 4, "crate %s is reachable (slope %.0f°)" % [k, sl])
+
+	print("-- older saves load with Chapter 2 defaults")
+	var old := GameState.default_data("standard")
+	old["version"] = 1
+	old.erase("works")
+	old["flags"] = {"intro_done": true}
+	check(GameState.load_from(old) == "" and Works.inv("alloy") == 0 and not bool(Works.robot()["awake"]), "version 1 save loads; works start empty")

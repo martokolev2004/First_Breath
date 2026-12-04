@@ -30,7 +30,11 @@ var _shutter: Node3D
 var _shutter_body: StaticBody3D
 var _bay_light: OmniLight3D
 var _bay_roof: MeshInstance3D
-var _heavy_lamp: StandardMaterial3D
+var _heavy: HeavyRobot
+var _heavy_body: StaticBody3D
+var _bay_door: Node3D
+var _crates: Node3D
+var _crates_sig := ""
 var _cradle_mat: StandardMaterial3D
 var _t := 0.0
 var _grace := 1.0
@@ -60,6 +64,7 @@ func setup(p: Explorer, cam: IsoCamera) -> void:
 	player = p
 	camera = cam
 	_apply_power(false)
+	_sync_crates()
 
 
 func get_spawn(spawn: String) -> Dictionary:
@@ -309,44 +314,21 @@ func _build_bay() -> void:
 		Build.box(_shutter, Vector3(0.22, 0.12, 0.4), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(0.02, 0.6, -1.6 + i * 0.65), Vector3(40, 0, 0))
 	_shutter_body = Build.static_box(self, Vector3(0.4, 5, 4.0), Vector3(-8.2, 2.5, -1.0))
 	Build.label3d(self, "CARGO BAY", Vector3(-7.95, 3.6, -1.0), 30, Color(1.0, 0.85, 0.5)).rotation_degrees = Vector3(0, 90, 0)
-	# Heavy robot.
-	var hr := Node3D.new()
-	hr.position = ShipLayout.HEAVY_ROBOT
-	hr.rotation_degrees = Vector3(0, -90, 0)
-	add_child(hr)
-	_build_heavy_robot(hr)
+	# Heavy robot (leaves through the outer bay doors once it is woken in Chapter 2).
+	_heavy = HeavyRobot.new()
+	_heavy.position = ShipLayout.HEAVY_ROBOT
+	_heavy.rotation_degrees = Vector3(0, -90, 0)
+	add_child(_heavy)
+	_heavy_body = Build.static_box(self, Vector3(4.2, 3.0, 3.2), ShipLayout.HEAVY_ROBOT + Vector3(0.2, 1.5, 0))
+	_bay_door = Node3D.new()
+	_bay_door.position = Vector3(-15.1, 0, -1.0)
+	add_child(_bay_door)
+	for i in 8:
+		Build.box(_bay_door, Vector3(0.22, 0.38, 3.6), Mats.solid(Color(0.48, 0.46, 0.44), 0.6, 0.3), Vector3(0.05, 0.2 + i * 0.4, 0))
+	_crates = Node3D.new()
+	add_child(_crates)
 	Interactable.make(self, "cargo_bay", "Cargo bay", ShipLayout.BAY_DOOR, 1.8,
 		"Cargo bay. Something large inside: thermal signature cold, mass about nine tonnes.")
-
-
-func _build_heavy_robot(root: Node3D) -> void:
-	var paint := Mats.solid(Color(0.8, 0.62, 0.26), 0.55, 0.2)
-	var dark := Mats.solid(Color(0.16, 0.16, 0.16), 0.85)
-	var steel := Mats.solid(Color(0.55, 0.55, 0.56), 0.4, 0.6)
-	for s in [-1.0, 1.0]:
-		Build.box(root, Vector3(0.75, 0.95, 3.3), dark, Vector3(1.15 * s, 0.48, 0))
-		for z in [-1.3, 0.0, 1.3]:
-			Build.cyl(root, 0.38, 0.38, 0.78, steel, Vector3(1.15 * s, 0.45, z), Vector3(0, 0, 90), 12)
-	Build.box(root, Vector3(1.9, 1.1, 2.8), paint, Vector3(0, 1.45, 0.1))
-	Build.box(root, Vector3(1.5, 0.9, 1.1), paint, Vector3(0, 2.45, 0.6))
-	Build.box(root, Vector3(1.3, 0.5, 0.06), Mats.solid(Color(0.08, 0.1, 0.12), 0.1, 0.4), Vector3(0, 2.55, 0.04))
-	for i in 5:
-		Build.box(root, Vector3(0.25, 0.12, 0.05), Mats.solid(Color(0.1, 0.1, 0.1), 0.8), Vector3(-0.6 + i * 0.3, 1.2, -1.32), Vector3(0, 0, 40))
-	# Folded drill arm.
-	Build.segment(root, Vector3(0, 2.0, -1.2), Vector3(0, 2.9, -2.1), 0.18, paint)
-	Build.segment(root, Vector3(0, 2.9, -2.1), Vector3(0, 1.0, -2.3), 0.15, steel)
-	Build.cyl(root, 0.02, 0.28, 0.9, steel, Vector3(0, 0.55, -2.3), Vector3(180, 0, 0), 10)
-	_heavy_lamp = Mats.emissive(Color(1.0, 0.65, 0.15), 0.5)
-	Build.sphere(root, 0.1, _heavy_lamp, Vector3(0.55, 3.0, 0.6), Vector3.ONE, 8)
-	var serial := Build.label3d(root, Mission.HEAVY_SERIAL, Vector3(0.96, 1.5, 0.1), 60, Color(0.12, 0.1, 0.08), 0.006)
-	serial.rotation_degrees = Vector3(0, 90, 0)
-	serial.outline_size = 0
-	var serial2 := Build.label3d(root, Mission.HEAVY_SERIAL, Vector3(0, 1.5, 1.52), 50, Color(0.12, 0.1, 0.08), 0.006)
-	serial2.outline_size = 0
-	var serial3 := Build.label3d(root, Mission.HEAVY_SERIAL, Vector3(-0.96, 1.5, 0.1), 60, Color(0.12, 0.1, 0.08), 0.006)
-	serial3.rotation_degrees = Vector3(0, -90, 0)
-	serial3.outline_size = 0
-	Build.static_box(root, Vector3(3.2, 3.0, 4.2), Vector3(0, 1.5, -0.2))
 
 
 func _build_ceiling_lights() -> void:
@@ -485,7 +467,10 @@ func _apply_ramp(animate: bool) -> void:
 func _apply_bay(animate: bool) -> void:
 	var open := GameState.has_flag(Mission.BAY)
 	_shutter_body.collision_layer = 0 if open else 1
-	_heavy_lamp.emission_energy_multiplier = 1.4 if open else 0.3
+	_heavy.set_awake(open)
+	var gone: bool = GameState.active and bool(Works.robot()["awake"])
+	_heavy.visible = not gone
+	_heavy_body.collision_layer = 0 if gone else 1
 	if animate and open:
 		Audio.play("servo", 0.0, 0.5)
 		var tw := create_tween()
@@ -512,6 +497,8 @@ func _on_flag(flag: String) -> void:
 			_apply_ramp(true)
 		Mission.BAY:
 			_apply_bay(true)
+		"ch2_heavy_awake":
+			_heavy_leaves()
 
 
 # ------------------------------------------------------------------- update
@@ -541,8 +528,45 @@ func is_charging() -> bool:
 	return _charging
 
 
+func _heavy_leaves() -> void:
+	_heavy.set_awake(true)
+	_heavy.visible = true
+	_heavy.set_activity("travel")
+	Audio.play("servo", 0.0, 0.4)
+	var tw := create_tween()
+	tw.tween_property(_bay_door, "position:y", 3.4, 2.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "position:x", -21.0, 4.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func() -> void: _heavy.visible = false)
+	tw.tween_property(_bay_door, "position:y", 0.0, 2.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func() -> void: Audio.play("clunk", -6.0))
+	_heavy_body.collision_layer = 0
+
+
+## Recovered crates stand in the cargo bay until their parts are reclaimed.
+func _sync_crates() -> void:
+	var sig := str(Works.w()["crates"]) if GameState.active else ""
+	if sig == _crates_sig:
+		return
+	_crates_sig = sig
+	for c in _crates.get_children():
+		c.queue_free()
+	if not GameState.active:
+		return
+	var i := 0
+	for k in WorldLayout.CRATES:
+		var st := Works.crate_state(k)
+		if st != "delivered" and st != "reclaimed":
+			continue
+		var p := Vector3(-9.2 - (i % 3) * 1.4, 0, -3.0 + int(i / 3) * 1.2)
+		var mat := Mats.solid(Color(0.86, 0.84, 0.78) if st == "delivered" else Color(0.5, 0.48, 0.45), 0.6, 0.1)
+		Build.box(_crates, Vector3(1.1, 0.8 if st == "delivered" else 0.25, 0.8), mat, p + Vector3(0, 0.4 if st == "delivered" else 0.12, 0))
+		var l := Build.label3d(_crates, k.insert(1, "-") + ("" if st == "delivered" else " (empty)"), p + Vector3(0, 1.1, 0), 30, Color(1.0, 0.9, 0.7), 0.005, true)
+		l.modulate.a = 1.0 if st == "delivered" else 0.6
+		i += 1
+
+
 func tick_second() -> void:
-	pass
+	_sync_crates()
 
 
 func scan_fx(origin: Vector3) -> void:

@@ -3,8 +3,8 @@
 A small, cozy terraforming game made in Godot 4. A little explorer robot wakes up inside a crashed
 settlement lander and has to restore contact with Earth.
 
-**Current state: Chapter 1, "The Last Signal", is the only chapter. It is ready for playtesting.**
-Chapter 2 has not been built yet. Work on it waits for playtest feedback.
+**Current state: Chapter 1, "The Last Signal", and Chapter 2, "The Dry Bore", are playable.**
+Chapter 2 is ready for playtesting. Chapter 3 has not been built yet.
 
 All art and audio are generated in code from primitives and synthesised waveforms. There are no
 imported asset files.
@@ -45,6 +45,8 @@ godot --path . -- --dev
 | Skip dialogue | Tab |
 | Skip cutscene | Space / Esc / Enter |
 | Dish alignment | A/D azimuth, W/S elevation, E lock, Esc leave |
+| Construction view (Chapter 2, after the water briefing) | B (left click: anchor, right click / Backspace: remove last) |
+| Stop resting (time acceleration) | Esc |
 | Dev menu (only with `--dev`) | F1 |
 
 The **Controls** screen on the title menu and in the pause menu shows the same list.
@@ -58,7 +60,13 @@ Earth transmission. The game then:
 - writes the `checkpoint_ch1` save;
 - lets you keep driving around the valley.
 
-## Expected playtest route (about 10–15 minutes)
+## Chapter 2 endpoint
+
+Chapter 2 ends when Earth **verifies the lake** over the main terminal (after you read the lake
+gauge). The game shows a "Chapter 2 complete" card, writes `checkpoint_ch2`, and lets you keep
+exploring. Earth schedules a rover delivery.
+
+## Expected playtest route — Chapter 1 (about 10–15 minutes)
 
 1. **Title → New Game.** Pick a difficulty; Standard is the default. Watch or skip the landing (Space).
 2. **Inside the dark ship.** Follow the amber floor chevrons to the **AUX POWER** panel and pull the lever (E).
@@ -91,10 +99,58 @@ Battery: you start at 64%. It drains slowly outside. The charging cradle inside 
 once power is on. If the battery runs out, E-1 switches to reserve mode: slow driving and no scanning
 or climbing, but it can still drive home.
 
+## Expected playtest route — Chapter 2 (about 25–40 minutes)
+
+Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter 1 complete").
+
+**Part 4 — Mark the test site**
+1. **Main terminal**: Earth sends a test sector and the heavy unit's wake codes.
+2. **Cargo bay**: wake the heavy unit. It drives out and parks west of the ship (yellow pad).
+3. Outside, the sector is west of the ship, south of the ravine mouth. Read the **three survey
+   points** (E). Each plants a field marker with a reading.
+4. Press E on a marker to **queue the test bore**. The heavy unit travels, lowers its stabilizers,
+   drills (dust), handles the sample and cools the drill. The WORK panel (bottom right) shows each
+   state. Meanwhile you can tow cargo crates home (see Part 6).
+   To skip waiting: main terminal → **Rest until jobs finish** (time ×30; stops at any fault; Esc stops).
+5. The bore is **dry**. Take the **core sample** at the rig, then **scan (Q)** near the bore: a hollow.
+   The heavy unit probes for a new position and its **drill head falls into the cavity**.
+
+**Part 5 — Down into the ravine**
+6. A **gap opens beside the ravine rockfall**. Squeeze in (E).
+7. The cavity is dark and cold (charge drains ×1.6; the HUD shows what the trip home needs).
+   No marker here: follow the **lamp glints**, the **scrape marks** and the **drill's intermittent
+   signal** (a red pulse every 3 s). The ledges go **down only** (grip points, E).
+8. On the floor: pick up the **drill head**, then take an **ice sample** under the overhang
+   (organics: "inconclusive").
+9. The way back is the **ramp along the north wall** (chalk arrows), then a short **lip** (E), then the exit.
+10. Give the drill head to the heavy unit (E on it), store the samples in the **lab**, and report to
+    Earth at the terminal.
+
+**Part 6 — Bring water home**
+11. **Cargo**: six crates lie around the valley (the map shows manifest estimates). E hitches one;
+    drive it up the ship's ramp to unload it in the bay. Crate **C-4 holds the pump impeller**.
+    The **work area** reclaims parts from unloaded crates (and can salvage a few spare fittings).
+12. **Markers**: plant one at the **dry basin** (excavation) and one at the **ravine rockfall**
+    (clearing the intake site). Both queue heavy-unit jobs.
+13. **Construction view (B)**: place anchors from the fixed intake to inside the basin ring.
+    Every segment/anchor problem is written out (too long, too steep, boulder, ship, outside the basin).
+    The panel shows length, capacity and cost (polymer, alloy). **Confirm** queues pipe fabrication
+    and the installation; a ghost pipe appears in the valley.
+14. **Terminal → Fabrication**: queue the **pump unit**. Without the impeller it waits and says so.
+15. When the basin is dug, the rockfall is cleared and the parts exist, the heavy unit lays the pipe
+    segment by segment and installs the pump.
+16. **Pump switch** at the intake: start it. The basin fills visibly. At about 150 m³ the **intake
+    strainer clogs** — clear it (E) and restart. Running the fabricator at the same time as the pump
+    overloads the power and trips it — reset once the fabricator is idle.
+17. At 420 m³ read the **lake gauge**, then report at the terminal. **Chapter 2 complete.**
+
 ## Saves and settings
 
 - Saves are JSON files in the Godot user folder under `saves/`. Dev mode uses `dev_saves/`.
-- Slots: `autosave`, `slot_1`–`slot_3`, `checkpoint_ch1`.
+- Slots: `autosave`, `slot_1`–`slot_3`, `checkpoint_ch1`, `checkpoint_ch2`.
+- Save format version 2. Version-1 (Chapter 1) saves still load; Chapter 2 data starts empty.
+- Jobs, reservations, the robot's position, crates, the route and the lake are saved; a reload
+  mid-job continues the job and uses its materials once, on completion.
 - Saves are written safely (temp file → verify → backup → replace). Damaged or newer-version slots
   are shown as unavailable with a reason.
 - Settings are separate from campaigns and live in `settings.cfg`:
@@ -111,29 +167,40 @@ or climbing, but it can still drive home.
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-`test_runner` runs 50 headless logic checks. Exit code 0 means they all passed. It covers:
+`test_runner` runs 121 headless logic checks. Exit code 0 means they all passed. It covers:
 - effects happen only once;
 - save/load round trips;
 - damaged saves;
 - terrain slopes;
 - antenna lock;
-- reserve mode.
+- reserve mode;
+- Chapter 2: job states, invalid routes, a missing part, clog and power trips, a save during a
+  queued job (materials used once), reachable cargo, loading version-1 saves.
 
 ```bash
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough.tscn -- --shots=/tmp/shots
 ```
 
-`playthrough` plays the whole chapter route with simulated input in a real window (51 checks) and
+`playthrough` plays the whole Chapter 1 route with simulated input in a real window and
 saves screenshots to `--shots`. It uses the isolated `test` save profile.
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch2.tscn -- --shots=/tmp/shots
+```
+
+`playthrough_ch2` plays Chapter 2 from the end of Chapter 1 the same way (cavity descent and ramp
+return, towing, construction view, resting, pump faults, lake, chapter card).
 
 ## Project layout
 
 ```
-scenes/            main, intro, interior, exterior (each one root node + script)
-scripts/autoload/  Audio, Settings, GameState, SaveSystem, Mission
-scripts/world/     terrain, ship model/layout, interior, exterior, antenna rig, interactables
+scenes/            main, intro, interior, exterior, cave (each one root node + script)
+scripts/autoload/  Audio, Settings, GameState, SaveSystem, Mission, Works (jobs, storage,
+                   route rules, power, water), Chapter2 (Chapter 2 objectives and actions)
+scripts/world/     terrain, world layout, ship model/layout, interior, exterior, cave,
+                   Chapter 2 props, heavy robot, antenna rig, interactables
 scripts/player/    explorer controller + model, isometric camera
-scripts/ui/        HUD, dialogue, map, journal, menus, theme
+scripts/ui/        HUD, dialogue, map, construction (route) view, journal, menus, theme
 scripts/cutscene/  landing intro
 tests/             headless logic tests, rendered playthrough, visual preview
 docs/              implementation log

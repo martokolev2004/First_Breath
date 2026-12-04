@@ -136,6 +136,9 @@ func _drain(delta: float) -> void:
 	var rate := 0.01 if not indoor else 0.0
 	if moving_speed > 0.3:
 		rate = 0.03 if indoor else 0.1
+	if GameState.env_drain > 1.0:
+		# Cold places (the cavity): driving costs as much as outside, times the cold factor.
+		rate = (0.1 if moving_speed > 0.3 else 0.01) * GameState.env_drain
 	GameState.drain(rate * delta)
 
 

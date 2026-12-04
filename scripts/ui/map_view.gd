@@ -35,6 +35,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.035, 0.94))
 	var r := _map_rect()
 	draw_string(font, Vector2(40, r.position.y - 16), "MAP — SHIP VALLEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.AMBER)
+	if main != null and main.world_name == "cave":
+		draw_string(font, Vector2(300, r.position.y - 16), "(the cavity is below the valley floor; shown at its entrance)", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
 	draw_texture_rect(_tex, r, false)
 	draw_rect(r, UITheme.COPPER, false, 2.0)
 	var scale := r.size.x / (2.0 * Terrain.HALF)
@@ -47,6 +49,17 @@ func _draw() -> void:
 		var pb := _to_map(r, Vector3(float(b[0]), 0, float(b[1])))
 		if pa.distance_to(pb) < 40.0 * scale:
 			draw_line(pa, pb, Color(1.0, 0.85, 0.55, 0.55), 2.0)
+	# Chapter 2: planned or laid pipe, and the lake.
+	if GameState.has_flag(Mission.CH1):
+		var rt: Dictionary = Works.w()["route"]
+		var pts := Works.route_points(rt["draft"])
+		for i in range(1, pts.size()):
+			var col := UITheme.GOOD if (bool(rt["confirmed"]) and i <= int(rt["laid"])) else Color(UITheme.CYAN, 0.7)
+			draw_line(_to_map(r, Vector3(pts[i - 1].x, 0, pts[i - 1].y)), _to_map(r, Vector3(pts[i].x, 0, pts[i].y)), col, 2.5)
+		if Works.lake() > 1.0:
+			var lp := _to_map(r, Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y))
+			draw_circle(lp, 13.0 * scale * clampf(Works.lake() / Works.LAKE_TARGET, 0.3, 1.2), Color(0.3, 0.6, 0.85, 0.8))
+			draw_string(font, lp + Vector2(10, 22), "Lake %d m³" % int(Works.lake()), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.CYAN)
 	# Markers.
 	for m in Mission.map_markers():
 		var pos: Vector3 = m["pos"]
@@ -72,6 +85,10 @@ func _draw() -> void:
 				draw_circle(mp, 7, UITheme.CYAN)
 				draw_arc(mp, 11, 0, TAU, 20, UITheme.CYAN, 2.0)
 				draw_string(font, mp + Vector2(14, 5), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.CYAN)
+			"robot":
+				draw_rect(Rect2(mp - Vector2(7, 7), Vector2(14, 14)), Color(0.8, 0.62, 0.26))
+				draw_rect(Rect2(mp - Vector2(7, 7), Vector2(14, 14)), Color(0, 0, 0), false, 1.5)
+				draw_string(font, mp + Vector2(10, 5), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.4))
 			"clue":
 				draw_rect(Rect2(mp - Vector2(4, 4), Vector2(8, 8)), UITheme.AMBER)
 				draw_string(font, mp + Vector2(8, 4), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.AMBER)
@@ -79,7 +96,7 @@ func _draw() -> void:
 				draw_circle(mp, 4, UITheme.DIM)
 				draw_string(font, mp + Vector2(8, 4), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.DIM)
 	# Explorer.
-	var inside: bool = main != null and main.world_name == "interior"
+	var inside: bool = main != null and main.world_name != "exterior"
 	var pp := Vector3(Terrain.RAMP_FOOT)
 	var yaw := 0.0
 	if main != null and main.player != null and not inside:
@@ -89,7 +106,13 @@ func _draw() -> void:
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var side := Vector2(fwd.y, -fwd.x)
 	draw_colored_polygon(PackedVector2Array([c + fwd * 11, c - fwd * 7 + side * 7, c - fwd * 7 - side * 7]), UITheme.AMBER)
-	draw_string(font, c + Vector2(12, 16), "E-1" + (" (inside the ship)" if inside else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.AMBER)
+	var where := ""
+	if inside:
+		where = " (in the cavity)" if main.world_name == "cave" else " (inside the ship)"
+		if main.world_name == "cave":
+			var g := WorldLayout.cave_gap()
+			c = _to_map(r, Vector3(g.x, 0, g.y))
+	draw_string(font, c + Vector2(12, 16), "E-1" + where, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.AMBER)
 	# Legend.
 	var lx := r.end.x + 30.0
 	var ly := r.position.y + 10.0
@@ -100,7 +123,9 @@ func _draw() -> void:
 		["Pale line — where you have driven", Color(1.0, 0.85, 0.55)],
 		["Blue ring — approximate search area", UITheme.CYAN],
 		["Blue dot — located target", UITheme.CYAN],
-		["Small squares — clues found", UITheme.AMBER],
+		["Small squares — clues, field markers", UITheme.AMBER],
+		["Orange square — heavy unit", Color(1.0, 0.75, 0.4)],
+		["Blue / green line — planned / laid pipe", UITheme.CYAN],
 		["", UITheme.DIM],
 		["OBJECTIVE", UITheme.AMBER],
 		[str(Mission.objective().get("title", "")), UITheme.IVORY],

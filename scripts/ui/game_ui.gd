@@ -9,6 +9,7 @@ var root: Control
 var hud: HUD
 var dialogue: DialogueBox
 var map_view: MapView
+var route_view: RouteView
 var journal: JournalView
 var fader: ColorRect
 
@@ -36,6 +37,9 @@ func _ready() -> void:
 	map_view = MapView.new()
 	map_view.main = main
 	root.add_child(map_view)
+	route_view = RouteView.new()
+	route_view.main = main
+	root.add_child(route_view)
 	journal = JournalView.new()
 	root.add_child(journal)
 	_menu_layer = Control.new()
@@ -107,6 +111,7 @@ func _panel(title_text: String, width := 520.0) -> Array:
 	center.add_child(bg)
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(width, 0)
+	p.add_theme_stylebox_override("panel", UITheme.panel_style(0.97, UITheme.COPPER))
 	center.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -158,7 +163,7 @@ func _build_title() -> void:
 	name_label.add_theme_color_override("font_outline_color", Color(0.3, 0.15, 0.08))
 	name_label.add_theme_constant_override("outline_size", 10)
 	v.add_child(name_label)
-	v.add_child(UITheme.label("Chapter 1 — The Last Signal", 22, UITheme.AMBER))
+	v.add_child(UITheme.label("Chapter 1 — The Last Signal  ·  Chapter 2 — The Dry Bore", 22, UITheme.AMBER))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 24)
 	v.add_child(gap)
@@ -285,7 +290,7 @@ func open_controls() -> void:
 		["Q", "Scan: nearby readings and an approximate bearing"],
 		["M", "Map"],
 		["J", "Expedition Journal"],
-		["B", "Construction view (locked in Chapter 1)"],
+		["B", "Construction view: plan the supply route (opens in Chapter 2)"],
 		["Mouse wheel / + -", "Zoom"],
 		["E / Space / Enter", "Next line in a transmission"],
 		["Tab", "Skip a transmission (same result as listening)"],
@@ -355,37 +360,170 @@ func _fill_saveload(v: VBoxContainer, saving: bool) -> void:
 
 # ------------------------------------------------------------- terminal
 
-func open_terminal() -> void:
-	var parts := _panel("Main terminal — VESTA", 600)
+var _terminal_page := "status"
+
+
+func open_terminal(page := "") -> void:
+	if page != "":
+		_terminal_page = page
+	clear_menus()
+	var parts := _panel("Main terminal — VESTA", 720)
 	var v: VBoxContainer = parts[1]
-	var f := func(flag: String) -> bool: return GameState.has_flag(flag)
-	var rows := [
-		["Ship power", "Auxiliary (reactor offline, cold)" if f.call(Mission.AUX) else "None"],
-		["Explorer E-1 charge", "%d%%%s" % [int(GameState.battery()), " — reserve mode" if GameState.in_reserve() else ""]],
-		["External antenna", "Aligned, beacon on" if f.call(Mission.ALIGNED) else ("Braced, not aligned" if f.call(Mission.STABILIZED) else "Missing — last telemetry north-east")],
-		["Earth link", "Established" if f.call(Mission.CONTACT) else ("Carrier waiting" if f.call(Mission.ALIGNED) else "No signal")],
-		["Cargo bay", "Unlocked" if f.call(Mission.BAY) else "Sealed by mission control"],
-		["Heavy unit", Mission.HEAVY_SERIAL + (" — dormant" if f.call(Mission.HEAVY) else " — not yet inspected")],
-		["Work queue", "Empty. Work orders come online with the heavy unit."],
-		["Rest / time acceleration", "Not available yet (no running jobs)."],
-		["Forecast", "Dust settling. No storm expected today."],
-		["Clock", GameState.clock_text()],
-	]
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	var pages := [["status", "Status"], ["queue", "Work queue"], ["fab", "Fabrication"], ["water", "Water & power"]]
+	var ch2: bool = GameState.has_flag(Mission.CH1)
+	for pg in pages:
+		var key: String = pg[0]
+		var b := UITheme.button(("> " if key == _terminal_page else "") + str(pg[1]), func() -> void: open_terminal(key))
+		b.disabled = key != "status" and not ch2
+		tabs.add_child(b)
+	v.add_child(tabs)
+	match _terminal_page:
+		"queue":
+			_terminal_queue(v)
+		"fab":
+			_terminal_fab(v)
+		"water":
+			_terminal_water(v)
+		_:
+			_terminal_status(v)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var wait_btn := UITheme.button("Rest until jobs finish", func() -> void:
+		var why: String = main.start_wait()
+		if why != "":
+			hud.toast(why, "info"))
+	wait_btn.disabled = not Works.busy()
+	row.add_child(wait_btn)
+	row.add_child(UITheme.button("Journal", func() -> void:
+		main.close_overlay()
+		main.open_overlay("journal")))
+	row.add_child(UITheme.button("Map", func() -> void:
+		main.close_overlay()
+		main.open_overlay("map")))
+	row.add_child(UITheme.button("Close", func() -> void: main.close_overlay()))
+	v.add_child(row)
+	if not Works.busy():
+		v.add_child(UITheme.wrap_label("Rest is available while a job runs or the pump fills the lake. It stops at the first fault.", 13, UITheme.DIM, 680))
+	push(parts[0])
+
+
+func _grid(v: VBoxContainer, rows: Array, width := 450.0) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 20)
 	for r in rows:
 		grid.add_child(UITheme.label(r[0], 15, UITheme.CYAN))
-		grid.add_child(UITheme.wrap_label(r[1], 15, UITheme.IVORY, 330))
+		grid.add_child(UITheme.wrap_label(r[1], 15, UITheme.IVORY, width))
 	v.add_child(grid)
-	v.add_child(UITheme.button("Open journal", func() -> void:
-		main.close_overlay()
-		main.open_overlay("journal")))
-	v.add_child(UITheme.button("Open map", func() -> void:
-		main.close_overlay()
-		main.open_overlay("map")))
-	v.add_child(UITheme.button("Close", func() -> void: main.close_overlay()))
-	push(parts[0])
+
+
+func _terminal_status(v: VBoxContainer) -> void:
+	var f := func(flag: String) -> bool: return GameState.has_flag(flag)
+	var heavy := Mission.HEAVY_SERIAL + (" — dormant" if f.call(Mission.HEAVY) else " — not yet inspected")
+	if bool(Works.robot()["awake"]):
+		var sl: Array = Works.status_lines()
+		heavy = str(sl[0]) if not sl.is_empty() else heavy
+	var jobs := Works.open_jobs()
+	var rows := [
+		["Ship power", "Auxiliary, %.0f of %.0f kW in use" % [float(Works.power_load()["total"]), Works.POWER_CAP] if f.call(Mission.AUX) else "None"],
+		["Explorer E-1 charge", "%d%%%s" % [int(GameState.battery()), " — reserve mode" if GameState.in_reserve() else ""]],
+		["External antenna", "Aligned, beacon on" if f.call(Mission.ALIGNED) else ("Braced, not aligned" if f.call(Mission.STABILIZED) else "Missing — last telemetry north-east")],
+		["Earth link", "Established" if f.call(Mission.CONTACT) else ("Carrier waiting" if f.call(Mission.ALIGNED) else "No signal")],
+		["Cargo bay", "Unlocked · crates home: %d of 6" % Works.crates_home() if f.call(Mission.BAY) else "Sealed by mission control"],
+		["Heavy unit", heavy],
+		["Work queue", ("%d open job%s — see Work queue" % [jobs.size(), "" if jobs.size() == 1 else "s"]) if not jobs.is_empty() else ("Empty." if f.call(Mission.CH1) else "Empty. Work orders come online with the heavy unit.")],
+		["Lake", "%.0f m³ (target %.0f)" % [Works.lake(), Works.LAKE_TARGET] if bool(Works.w()["water"]["pump"]) else "No supply yet"],
+		["Forecast", "Dust settling. No storm expected today."],
+		["Clock", GameState.clock_text()],
+	]
+	_grid(v, rows)
+
+
+func _terminal_queue(v: VBoxContainer) -> void:
+	v.add_child(UITheme.wrap_label("Jobs run in order. The heavy unit takes the first job that is not blocked; blocked jobs say what they wait for. Inputs are reserved once and used on completion; cancelling releases them.", 14, UITheme.DIM, 680))
+	var any := false
+	for j in Works.jobs():
+		var st := str(j["state"])
+		if st == "cancelled":
+			continue
+		if st == "done" and GameState.clock() - float(j.get("done_at", 0.0)) > 240.0:
+			continue
+		any = true
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var desc := VBoxContainer.new()
+		desc.custom_minimum_size = Vector2(540, 0)
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var unit := "Heavy unit" if str(Works.KINDS[str(j["kind"])]["unit"]) == "robot" else "Fabricator"
+		desc.add_child(UITheme.label("#%d  %s  (%s)" % [int(j["id"]), Works.job_label(j), unit], 16, UITheme.IVORY))
+		var col := UITheme.WARN if st == "waiting" else (UITheme.GOOD if st == "done" else UITheme.CYAN)
+		desc.add_child(UITheme.wrap_label(("WAITING: " if st == "waiting" else "") + Works.job_status(j), 14, col, 540))
+		var res: Dictionary = j["reserve"]
+		if not res.is_empty():
+			var items := []
+			for k in res:
+				items.append("%s ×%d" % [Works.item_name(k), int(res[k])])
+			var tag := "used" if st == "done" else ("reserved" if bool(j["reserved"]) else "not reserved yet")
+			desc.add_child(UITheme.wrap_label("Inputs (%s): %s" % [tag, ", ".join(items)], 13, UITheme.DIM, 540))
+		row.add_child(desc)
+		if st != "done" and not bool(j.get("fixed", false)):
+			var id := int(j["id"])
+			var b := UITheme.button("Cancel", func() -> void:
+				var why := Works.cancel(id)
+				if why != "":
+					hud.toast(why, "warn")
+				open_terminal("queue"))
+			b.custom_minimum_size = Vector2(100, 34)
+			b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			row.add_child(b)
+		v.add_child(row)
+	if not any:
+		v.add_child(UITheme.label("No jobs. Queue work in the field ([E] on markers) or in the construction view [B].", 15, UITheme.DIM))
+
+
+func _terminal_fab(v: VBoxContainer) -> void:
+	var rows := []
+	for k in ["alloy", "polymer", "circuit", "pump_impeller", "pipe_segment", "pump_unit"]:
+		rows.append([Works.item_name(k), "%d in storage · %d reserved · %d free" % [Works.inv(k), Works.reserved(k), Works.available(k)]])
+	_grid(v, rows, 380.0)
+	var pump_done := Works.has_open("fab_pump") or Works.was_done("fab_pump")
+	var needs := []
+	for k in Works.PUMP_COST:
+		needs.append("%s ×%d" % [Works.item_name(k), int(Works.PUMP_COST[k])])
+	var miss := Works.missing_text(Works.PUMP_COST)
+	v.add_child(UITheme.wrap_label("Pump unit: %s. %s" % [", ".join(needs),
+		"Ordered." if pump_done else ("All parts free in storage." if miss == "" else "Missing now: %s — it will wait for them." % miss)], 15, UITheme.IVORY, 680))
+	var b := UITheme.button("Queue: fabricate the pump unit", func() -> void:
+		var r := Works.queue_pump()
+		if not bool(r["ok"]):
+			hud.toast(str(r["reason"]), "warn")
+		else:
+			Mission.autosave_requested.emit("pump_ordered")
+		open_terminal("fab"))
+	b.disabled = pump_done or not GameState.has_flag(Chapter2.WATER_TALK)
+	v.add_child(b)
+	v.add_child(UITheme.wrap_label("Pipe segments are queued by confirming a route in the construction view [B].", 14, UITheme.DIM, 680))
+	var crates := []
+	for k in WorldLayout.CRATES:
+		var st := Works.crate_state(k)
+		var where: String = {"field": "in the valley", "towing": "in tow", "delivered": "in the bay — reclaim at the work area", "reclaimed": "reclaimed"}.get(st, st)
+		crates.append("%s: %s" % [k.insert(1, "-"), where])
+	v.add_child(UITheme.wrap_label("Cargo crates — " + "; ".join(crates) + ".", 14, UITheme.DIM, 680))
+
+
+func _terminal_water(v: VBoxContainer) -> void:
+	var ws := Works.water_status()
+	for l in ws["lines"]:
+		var line := str(l)
+		var urgent := line.contains("STOPPED") or line.contains("DISCONNECTED") or line.contains("OVERLOAD") or line.contains("LOW PRODUCTION")
+		v.add_child(UITheme.wrap_label(("WARNING: " if urgent else "") + line, 15, UITheme.WARN if urgent else UITheme.IVORY, 680))
+	var pw := Works.power_load()
+	var parts := []
+	for p in pw["parts"]:
+		parts.append("%s %.0f kW" % [p[0], float(p[1])])
+	v.add_child(UITheme.wrap_label("Power draw: " + ", ".join(parts) + ".", 14, UITheme.DIM, 680))
 
 
 # -------------------------------------------------------------- message
@@ -420,6 +558,7 @@ func open_dev() -> void:
 	var stages := [
 		[2, "Power on"], [4, "Ramp open, outside"], [6, "Outside, antenna seen"],
 		[8, "Antenna reached"], [9, "Antenna braced"], [10, "Antenna aligned"], [12, "Contact done, bay open"],
+		[13, "Chapter 1 complete (start Chapter 2)"],
 	]
 	for s in stages:
 		var n: int = s[0]

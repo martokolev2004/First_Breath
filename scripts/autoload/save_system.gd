@@ -9,13 +9,14 @@ signal saved(slot: String)
 
 const FORMAT := "first_breath_save"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
-const ALL_SLOTS := ["autosave", "slot_1", "slot_2", "slot_3", "checkpoint_ch1"]
+const ALL_SLOTS := ["autosave", "slot_1", "slot_2", "slot_3", "checkpoint_ch1", "checkpoint_ch2"]
 const SLOT_NAMES := {
 	"autosave": "Autosave",
 	"slot_1": "Slot 1",
 	"slot_2": "Slot 2",
 	"slot_3": "Slot 3",
 	"checkpoint_ch1": "Chapter 1 checkpoint",
+	"checkpoint_ch2": "Chapter 2 checkpoint",
 }
 
 var save_dir := "user://saves"
@@ -51,7 +52,7 @@ func save(slot: String, label := "") -> Dictionary:
 			"chapter": int(GameState.data.get("chapter", 1)),
 			"objective": str(obj.get("title", "")),
 			"clock_text": GameState.clock_text(),
-			"location": "Ship interior" if str(pdata.get("scene", "")) == "interior" else "Ship Valley",
+			"location": {"interior": "Ship interior", "cave": "Cavity under the test site"}.get(str(pdata.get("scene", "")), "Ship Valley"),
 			"difficulty": str(GameState.data.get("difficulty", "standard")),
 		},
 		"data": GameState.snapshot(),
