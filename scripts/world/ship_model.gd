@@ -134,11 +134,27 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 			var z := 3.7 if k % 2 == 0 else -3.7
 			Build.box(body, Vector3(2.5 + k * 0.6, 0.2 + 0.08 * k, 0.06), scorch, Vector3(9.0 - k * 3.6, 2.2 + 0.25 * k, z), Vector3(25.0 * signf(z), 0, 6))
 
-	# Hull side door for the ramp, framed with hazard markings.
-	var door_glow := Build.box(root, Vector3(3.0, 2.6, 0.3), Mats.emissive(Color(0.95, 0.85, 0.65), 0.0), Vector3(3.0, 2.1, 3.85))
-	Build.box(root, Vector3(3.6, 0.25, 0.4), copper, Vector3(3.0, 3.5, 3.9))
+	# Hull side door for the ramp: an airlock collar that stands proud of the belly
+	# shield, with a lit interior and hazard-striped jambs.
+	var door_glow := Build.box(root, Vector3(2.8, 2.3, 0.1), Mats.emissive(Color(0.95, 0.85, 0.65), 0.0), Vector3(3.0, 2.4, 4.12))
+	Build.box(root, Vector3(3.9, 0.45, 0.75), hull, Vector3(3.0, 3.78, 4.12))
+	Build.box(root, Vector3(3.6, 0.12, 0.8), copper, Vector3(3.0, 3.52, 4.16))
 	for s in [-1.0, 1.0]:
-		Build.box(root, Vector3(0.22, 2.7, 0.36), accent, Vector3(3.0 + 1.65 * s, 2.1, 3.88))
+		Build.box(root, Vector3(0.42, 2.75, 0.75), hull, Vector3(3.0 + 1.62 * s, 2.35, 4.12))
+		Build.box(root, Vector3(0.1, 2.5, 0.78), accent, Vector3(3.0 + 1.38 * s, 2.3, 4.14))
+		Build.box(root, Vector3(0.06, 2.2, 0.5), dark, Vector3(3.0 + 1.3 * s, 2.4, 4.0))
+	var door_panel: Node3D = null
+	if with_ramp:
+		# A hatch slab that slides up into the collar (the exterior drives it as E-1 nears).
+		door_panel = Node3D.new()
+		door_panel.name = "Hatch"
+		root.add_child(door_panel)
+		door_panel.position = Vector3(3.0, 2.35, 4.3)
+		Build.box(door_panel, Vector3(2.75, 2.25, 0.14), hull, Vector3.ZERO)
+		Build.box(door_panel, Vector3(2.75, 0.2, 0.18), accent, Vector3(0, -0.98, 0.02))
+		for k in 3:
+			Build.box(door_panel, Vector3(2.3, 0.05, 0.17), panel, Vector3(0, -0.45 + k * 0.5, 0.02))
+		Build.omni(root, Vector3(3.0, 2.6, 4.6), Color(1.0, 0.86, 0.62), 0.0, 5.0).name = "DoorLight"
 	var lights := []
 	var ramp_node: MeshInstance3D = null
 	if with_ramp:
@@ -153,4 +169,4 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 		lights.append(flood)
 	var nav := Build.omni(body, Vector3(-8.0, 10.0, 0), Color(1.0, 0.25, 0.2), 1.0, 6.0)
 	Build.sphere(body, 0.18, Mats.emissive(Color(1.0, 0.25, 0.2), 3.0), Vector3(-9.8, 10.05, 0), Vector3.ONE, 8)
-	return {"root": root, "body": body, "door_glow": door_glow, "lights": lights, "nav": nav, "ramp": ramp_node, "engine_glow": glow}
+	return {"root": root, "body": body, "door_glow": door_glow, "hatch": door_panel, "lights": lights, "nav": nav, "ramp": ramp_node, "engine_glow": glow}

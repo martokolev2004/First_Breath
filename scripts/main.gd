@@ -42,6 +42,7 @@ var _wait_before: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Terrain.warm_up()
 	dev_mode = "--dev" in OS.get_cmdline_user_args()
 	if SaveSystem.profile == "normal":
 		SaveSystem.set_profile("dev" if dev_mode else "normal")
@@ -171,7 +172,7 @@ func _clear_world() -> void:
 func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_yaw := 0.0, from_black := false) -> void:
 	mode = Mode.BUSY
 	if not from_black:
-		await ui.fade_to(1.0, 0.3)
+		await ui.fade_to(1.0, 0.16)
 	else:
 		ui.fader.color.a = 1.0
 	_clear_world()
@@ -217,7 +218,7 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	Audio.set_loop("wind_loop", scene == "exterior", -12.0)
 	ui.hud.visible = true
 	mode = Mode.PLAY
-	await ui.fade_to(0.0, 0.45)
+	await ui.fade_to(0.0, 0.28)
 	if scene == "exterior":
 		Mission.notice("exited")
 		if not GameState.has_flag(Mission.REVEAL):

@@ -173,7 +173,7 @@ func _build_ship() -> void:
 	var b := Terrain.RAMP_FOOT
 	var angle := rad_to_deg(atan2(a.y - b.y, b.z - a.z))
 	Build.static_box(self, Vector3(3.0, 0.2, a.distance_to(b)), (a + b) * 0.5 + Vector3(0, -0.02, 0), Vector3(angle, 0, 0))
-	(ship["door_glow"] as MeshInstance3D).material_override.set("emission_energy_multiplier", 0.8)
+	(ship["door_glow"] as MeshInstance3D).material_override.set("emission_energy_multiplier", 1.6)
 	# Ramp trigger: driving up the ramp enters the ship.
 	var area := Area3D.new()
 	area.collision_layer = 0
@@ -504,8 +504,34 @@ func _process(delta: float) -> void:
 		_dust.global_position = camera.focus + Vector3(0, 3, 0)
 	_nav_t += delta
 	_water_hazard(delta)
+	_update_hatch(delta)
 	var nav: OmniLight3D = ship["nav"]
 	nav.light_energy = 1.2 if (Settings.reduced_flashes or fmod(_nav_t, 2.0) < 0.3) else 0.1
+
+
+var _hatch_open := 1.0  # E-1 usually arrives through it, so it starts open
+
+
+## The ship's hatch slides up when E-1 is near the ramp and closes behind it when it
+## drives away, so the way in always reads clearly.
+func _update_hatch(delta: float) -> void:
+	var hatch: Node3D = ship.get("hatch")
+	if hatch == null:
+		return
+	var want := 0.0
+	if player != null:
+		var p := player.global_position
+		var foot := Terrain.RAMP_FOOT
+		if Vector2(p.x - foot.x, p.z - foot.z).length() < 11.0 or _grace > 0.0:
+			want = 1.0
+	_hatch_open = move_toward(_hatch_open, want, delta * 1.6)
+	var e := _hatch_open * _hatch_open * (3.0 - 2.0 * _hatch_open)
+	hatch.position.y = 2.35 + e * 2.2
+	hatch.position.z = 4.3 + e * 0.1
+	(ship["door_glow"] as MeshInstance3D).material_override.set("emission_energy_multiplier", 0.2 + 1.8 * e)
+	var lamp := (ship["root"] as Node3D).get_node_or_null("DoorLight") as OmniLight3D
+	if lamp != null:
+		lamp.light_energy = 1.4 * e
 
 
 ## Called once per real second by Main.

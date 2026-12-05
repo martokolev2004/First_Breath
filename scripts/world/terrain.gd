@@ -254,16 +254,66 @@ static func ground_color(x: float, z: float, h: float, ny: float) -> Color:
 
 # ----------------------------------------------------------------- building
 
-static func build_main(parent: Node3D) -> void:
-	var heights := PackedFloat32Array()
-	heights.resize(GRID * GRID)
+# The terrain never changes during a run, so its meshes and height map are built once
+# and reused every time the player steps outside (this is most of the exit load time).
+static var _main_heights := PackedFloat32Array()
+static var _main_mesh: ArrayMesh
+static var _ring_meshes: Dictionary = {}
+
+
+static var _warm_task := -1
+
+
+## Start building the terrain meshes on a worker thread (pure maths plus mesh arrays),
+## so the first trip outside does not wait for them.
+static func warm_up() -> void:
+	if _main_mesh == null and _warm_task < 0:
+		_n()  # noise objects are created here, on the main thread
+		_warm_task = WorkerThreadPool.add_task(_warm, false, "terrain warm-up")
+
+
+static var _warm_arrays: Dictionary = {}
+
+
+## Runs on a worker thread: pure maths into packed arrays; meshes are made on the main thread.
+static func _warm() -> void:
+	var hts := PackedFloat32Array()
+	hts.resize(GRID * GRID)
 	for zi in GRID:
 		for xi in GRID:
-			heights[zi * GRID + xi] = height(xi - HALF, zi - HALF)
-	var mesh := _grid_mesh(heights, GRID, 1.0, -HALF, -HALF)
+			hts[zi * GRID + xi] = height(xi - HALF, zi - HALF)
+	_warm_arrays = {
+		"main": _grid_arrays(hts, GRID, 1.0, -HALF, -HALF),
+		"MidTerrain": _ring_arrays(-MID_HALF, 2.0, int(MID_HALF * 2.0 / 2.0) + 1, HALF - 1.0),
+		"FarTerrain": _ring_arrays(-420.0, 10.0, 85, MID_HALF - 2.0),
+		"heights": hts,
+	}
+
+
+static func _wait_warm() -> void:
+	if _warm_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_warm_task)
+		_warm_task = -1
+	if not _warm_arrays.is_empty():
+		_main_heights = _warm_arrays["heights"]
+		_main_mesh = _wrap(_warm_arrays["main"])
+		_ring_meshes["MidTerrain"] = _wrap(_warm_arrays["MidTerrain"])
+		_ring_meshes["FarTerrain"] = _wrap(_warm_arrays["FarTerrain"])
+		_warm_arrays = {}
+
+
+static func build_main(parent: Node3D) -> void:
+	_wait_warm()
+	if _main_mesh == null:
+		_main_heights.resize(GRID * GRID)
+		for zi in GRID:
+			for xi in GRID:
+				_main_heights[zi * GRID + xi] = height(xi - HALF, zi - HALF)
+		_main_mesh = _grid_mesh(_main_heights, GRID, 1.0, -HALF, -HALF)
+	var heights := _main_heights
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
-	mi.mesh = mesh
+	mi.mesh = _main_mesh
 	mi.material_override = Mats.vertex_color(0.97)
 	parent.add_child(mi)
 
@@ -287,11 +337,27 @@ const MID_HALF := 260.0
 ## colours as the valley, so its edge does not show), then a coarse ring to the horizon.
 ## Each ring sits well below the ring inside it, so it never pokes through.
 static func build_far(parent: Node3D) -> void:
+	_wait_warm()
 	_add_ring(parent, "MidTerrain", -MID_HALF, 2.0, int(MID_HALF * 2.0 / 2.0) + 1, HALF - 1.0)
 	_add_ring(parent, "FarTerrain", -420.0, 10.0, 85, MID_HALF - 2.0)
 
 
 static func _add_ring(parent: Node3D, node_name: String, origin: float, step: float, count: int, hole: float) -> void:
+	if not _ring_meshes.has(node_name):
+		_ring_meshes[node_name] = _ring_mesh(origin, step, count, hole)
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = _ring_meshes[node_name]
+	mi.material_override = Mats.vertex_color(1.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+static func _ring_mesh(origin: float, step: float, count: int, hole: float) -> ArrayMesh:
+	return _wrap(_ring_arrays(origin, step, count, hole))
+
+
+static func _ring_arrays(origin: float, step: float, count: int, hole: float) -> Array:
 	var heights := PackedFloat32Array()
 	heights.resize(count * count)
 	for zi in count:
@@ -302,15 +368,20 @@ static func _add_ring(parent: Node3D, node_name: String, origin: float, step: fl
 			if absf(x) < hole and absf(z) < hole:
 				h -= 14.0
 			heights[zi * count + xi] = h
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = _grid_mesh(heights, count, step, origin, origin)
-	mi.material_override = Mats.vertex_color(1.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+	return _grid_arrays(heights, count, step, origin, origin)
 
 
 static func _grid_mesh(heights: PackedFloat32Array, count: int, step: float, ox: float, oz: float) -> ArrayMesh:
+	return _wrap(_grid_arrays(heights, count, step, ox, oz))
+
+
+static func _wrap(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _grid_arrays(heights: PackedFloat32Array, count: int, step: float, ox: float, oz: float) -> Array:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -349,9 +420,7 @@ static func _grid_mesh(heights: PackedFloat32Array, count: int, step: float, ox:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = idx
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return arrays
 
 
 ## A patch of real valley ground with sunlight baked into the vertex colours, for
