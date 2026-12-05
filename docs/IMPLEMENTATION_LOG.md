@@ -184,8 +184,8 @@
   - a save during a queued job followed by a reload (materials used once);
   - crate reachability;
   - loading version-1 saves.
-- `tests/playthrough_ch2.tscn` plays the whole chapter in a real window with simulated input and
-  takes screenshots c2_01–c2_19:
+- `tests/playthrough_ch2.tscn` (70 checks, all pass) plays the whole chapter in a real window
+  with simulated input and takes screenshots c2_01–c2_19:
   - the survey and the bore;
   - the cavity descent and the ramp return;
   - towing;
@@ -193,6 +193,15 @@
   - resting;
   - the pump faults and the lake;
   - the chapter card.
+
+- `tests/playthrough.tscn` (Chapter 1) still passes: 51 checks.
+- Fixes found by the rendered run:
+  - after clearing, the rockfall no longer takes focus from the intake strainer;
+  - the passing heavy unit no longer takes focus from the pump switch (`focus_bias`);
+  - the WORK panel no longer covers the radio box;
+  - the lake grows from the basin centre to its real shoreline;
+  - the construction view no longer draws boulders outside its frame;
+  - the cavity has a soft suit glow around E-1.
 
 ### Still to check on a real machine
 - How the cavity reads: is it too dark, and are the glints and ping clear enough without a marker?
