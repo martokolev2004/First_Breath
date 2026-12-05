@@ -474,6 +474,16 @@ func _chapter3() -> void:
 	var cmp := Mission.act("lab")
 	check(cmp.has("message") and str(cmp["message"][1]).contains("Dewfan") and GameState.has_flag(Chapter3.COMPARED), "lab comparison unlocks Dewfan and Shelterbrush")
 
+	print("-- chapter 3: starters germinate in the lab first")
+	check(Mission.prompt("patch_inlet").begins_with("Survey flag"), "no planting before the seedlings are raised: %s" % Mission.prompt("patch_inlet"))
+	check(Mission.prompt("lab") == "Sow the starter seeds", "lab offers to sow the starters")
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter3.STARTER_SOWN) and Chapter3.germinating() and Works.busy(), "seeds germinating (rest until jobs finish waits for them)")
+	GameState.advance_clock(Chapter3.GERM_MINUTES + 1.0)
+	check(not Chapter3.germinating() and Mission.prompt("lab") == "Collect the seedling trays", "seedlings ready after %d minutes" % int(Chapter3.GERM_MINUTES))
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter3.STARTERS_TAKEN), "E-1 carries the seedling trays out")
+
 	print("-- chapter 3: planting and hand watering")
 	check(Mission.prompt("patch_inlet").contains("Plant Dewfan") and Mission.prompt("patch_inlet").contains("good"), "prompt shows suitability: %s" % Mission.prompt("patch_inlet"))
 	check(Mission.prompt("patch_east").contains("poor"), "a poor site says why: %s" % Mission.prompt("patch_east"))

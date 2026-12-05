@@ -43,6 +43,9 @@ var _tank_water: MeshInstance3D
 var _tray: Node3D
 var _tray_sig := ""
 var _tray_light: OmniLight3D
+var _germ: Node3D  # starter seedlings in the lab propagator
+var _germ_sig := "?"
+var _germ_lamp: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -148,13 +151,20 @@ func _build_lab() -> void:
 	for k in 5:
 		Build.box(self, Vector3(0.03, 0.6, 0.02), Mats.solid(Color(0.6, 0.62, 0.63), 0.5), Vector3(9.3 + k * 0.85, 0.5, bz + 0.43))
 	Build.static_box(self, Vector3(4.2, 1.0, 0.95), Vector3(11.0, 0.5, bz))
-	# Microscope.
-	var mx := 9.4
-	Build.box(self, Vector3(0.3, 0.06, 0.35), dark, Vector3(mx, y + 0.03, bz))
-	Build.box(self, Vector3(0.08, 0.45, 0.1), dark, Vector3(mx, y + 0.27, bz - 0.12))
-	Build.box(self, Vector3(0.22, 0.03, 0.2), steel, Vector3(mx, y + 0.2, bz + 0.02))
-	Build.segment(self, Vector3(mx, y + 0.45, bz - 0.1), Vector3(mx, y + 0.3, bz + 0.05), 0.04, Mats.solid(Color(0.9, 0.9, 0.92), 0.3))
-	Build.segment(self, Vector3(mx, y + 0.45, bz - 0.1), Vector3(mx, y + 0.6, bz - 0.02), 0.03, dark)
+	# Propagator: two seed trays under a clear lid and a pink grow-light bar, where the
+	# starter plants germinate before they go outside.
+	var mx := 9.45
+	Build.box(self, Vector3(0.7, 0.08, 0.6), dark, Vector3(mx, y + 0.04, bz))
+	for s2 in [-1.0, 1.0]:
+		Build.box(self, Vector3(0.3, 0.07, 0.5), Mats.solid(Color(0.85, 0.86, 0.87), 0.5), Vector3(mx + 0.16 * s2, y + 0.11, bz))
+		Build.box(self, Vector3(0.27, 0.02, 0.46), Mats.solid(Color(0.3, 0.22, 0.16), 1.0), Vector3(mx + 0.16 * s2, y + 0.15, bz))
+		Build.segment(self, Vector3(mx + 0.33 * s2, y + 0.08, bz), Vector3(mx + 0.33 * s2, y + 0.55, bz), 0.012, steel)
+	Build.box(self, Vector3(0.7, 0.24, 0.58), Mats.glass(Color(0.85, 0.95, 1.0), 0.16), Vector3(mx, y + 0.27, bz))
+	_germ_lamp = Mats.emissive(Color(1.0, 0.45, 0.85), 0.0)
+	Build.box(self, Vector3(0.68, 0.04, 0.08), _germ_lamp, Vector3(mx, y + 0.56, bz))
+	_germ = Node3D.new()
+	_germ.position = Vector3(mx, y + 0.16, bz)
+	add_child(_germ)
 	# Centrifuge with a spinning rotor under a glass dome.
 	var cx := 10.3
 	Build.cyl(self, 0.28, 0.3, 0.25, Mats.solid(Color(0.95, 0.95, 0.96), 0.3), Vector3(cx, y + 0.12, bz), Vector3.ZERO, 20)
@@ -440,12 +450,41 @@ func refresh() -> void:
 	_lab_text.text = "\n".join(lines)
 
 
+## Starter seedlings: none, sprouting (grow with germination), or gone once collected.
+func _refresh_germ() -> void:
+	var g := Chapter3.germ_progress()
+	var sown := GameState.has_flag(Chapter3.STARTER_SOWN)
+	var taken := GameState.has_flag(Chapter3.STARTERS_TAKEN)
+	var sig := "%s%s%.2f" % [sown, taken, snappedf(g, 0.1)]
+	if sig == _germ_sig:
+		return
+	_germ_sig = sig
+	for c in _germ.get_children():
+		c.queue_free()
+	_germ_lamp.emission_energy_multiplier = 1.6 if (sown and not taken and _powered) else 0.0
+	if not sown or taken:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for side in [-1.0, 1.0]:
+		var col := Color(0.46, 0.66, 0.42) if side < 0 else Color(0.25, 0.5, 0.32)
+		var m := Mats.solid(col, 0.7)
+		for k in 6:
+			var q := Vector3(0.16 * side + rng.randf_range(-0.1, 0.1), 0, rng.randf_range(-0.19, 0.19))
+			var h := 0.02 + 0.12 * g * rng.randf_range(0.7, 1.1)
+			Build.segment(_germ, q, q + Vector3(0, h, 0), 0.006, m)
+			if g > 0.25:
+				for s2 in [-1.0, 1.0]:
+					Build.sphere(_germ, 0.5, m, q + Vector3(0.02 * s2, h, 0), Vector3(0.05, 0.012, 0.03) * (0.5 + g), 6)
+
+
 func _process(delta: float) -> void:
 	if not _powered:
 		return
 	_t += delta
 	if fmod(_t, 1.0) < delta:
 		_refresh_tray()
+		_refresh_germ()
 	var busy := GameState.has_flag(Chapter2.CORE_STORED) or GameState.has_flag(Chapter2.ICE_STORED)
 	if Settings.reduced_motion:
 		return

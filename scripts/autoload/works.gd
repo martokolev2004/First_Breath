@@ -716,7 +716,7 @@ func busy() -> bool:
 	var wt: Dictionary = w()["water"]
 	if bool(wt["on"]) and float(wt["lake"]) < LAKE_TARGET:
 		return true
-	return false
+	return Chapter3.germinating()
 
 
 # ------------------------------------------------------------------ power

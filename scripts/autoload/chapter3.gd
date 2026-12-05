@@ -31,6 +31,10 @@ const CH3 := "chapter3_complete"
 
 const SAMPLES_NEEDED := 2
 const STARTERS := ["dewfan", "brush"]
+## Starter seeds germinate in the lab before they go outside.
+const STARTER_SOWN := "ch3_starters_sown"
+const STARTERS_TAKEN := "ch3_starters_taken"
+const GERM_MINUTES := 45.0
 
 var BRIEF_LINES := [
 	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. A new participant on the line: botany desk."},
@@ -96,6 +100,17 @@ func starter_sites() -> Dictionary:
 			if str(Habitat.plants_in(p)[k]["origin"]) == "planted":
 				out[k] = p
 	return out
+
+
+func germ_progress() -> float:
+	if not f(STARTER_SOWN):
+		return 0.0
+	var ready_at := float(hb().get("starter_ready_at", 0.0))
+	return clampf(1.0 - (ready_at - GameState.clock()) / GERM_MINUTES, 0.0, 1.0)
+
+
+func germinating() -> bool:
+	return GameState.active and f(STARTER_SOWN) and germ_progress() < 1.0
 
 
 func next_starter() -> String:
@@ -188,6 +203,15 @@ func objective() -> Dictionary:
 	if not f(COMPARED):
 		return {"title": "Compare the samples in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
 			"hint": "The laboratory runs the ground samples against Earth's foundation profiles."}
+	if not f(STARTER_SOWN):
+		return {"title": "Sow the starter seeds in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
+			"hint": "Dewfan and Shelterbrush start in the lab's germination trays, under the lamp, before they face the shore."}
+	if germ_progress() < 1.0:
+		return {"title": "Germinate the starters (%d%%)" % int(germ_progress() * 100.0), "scene": "interior", "target": ShipLayout.LAB, "marker": false,
+			"hint": "The seedlings need about %d more minutes under the lab lamp. [Esc] → Rest until jobs finish skips ahead." % int(ceil((1.0 - germ_progress()) * GERM_MINUTES))}
+	if not f(STARTERS_TAKEN):
+		return {"title": "Collect the seedling trays", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
+			"hint": "Two trays of young seedlings are ready on the lab bench. Take them out to the shore."}
 	var nxt := next_starter()
 	if nxt != "":
 		return {"title": "Plant the %s (%d of 2)" % [Habitat.species_name(nxt), starter_sites().size()], "scene": "exterior",
@@ -280,7 +304,7 @@ func handles(id: String) -> bool:
 func patch_action(p: String) -> String:
 	if samples_taken() < SAMPLES_NEEDED and not sampled(p):
 		return "sample"
-	if f(COMPARED) and next_starter() != "":
+	if f(STARTERS_TAKEN) and next_starter() != "":
 		return "plant"
 	if p in unwatered_sites():
 		return "water"
@@ -316,6 +340,12 @@ func prompt(id: String) -> String:
 		"lab":
 			if samples_taken() >= SAMPLES_NEEDED and not f(COMPARED):
 				return "Compare the ground samples"
+			if f(COMPARED) and not f(STARTER_SOWN):
+				return "Sow the starter seeds"
+			if germinating():
+				return "Germination trays (%d%%)" % int(germ_progress() * 100.0)
+			if f(STARTER_SOWN) and not f(STARTERS_TAKEN):
+				return "Collect the seedling trays"
 			return "Laboratory"
 		"grow_room":
 			return "Grow room" if f(GREENHOUSE) else "Grow room (locked)"
@@ -509,11 +539,26 @@ func _lab() -> Dictionary:
 		var lines := []
 		for p in hb()["samples"]:
 			lines.append("• " + ground_profile(str(p)))
-		var body := "LOCAL GROUND\n%s\n\nEARTH FOUNDATION LINES (30 profiles)\n• Dewfan (Cerafolia roris) — tolerates salts to 3.4%%, drinks dew, folds against glare. VIABLE.\n• Shelterbrush (Stratofrutex lenis) — salts to 2.8%%, needs damp ground, grows in wind-breaking layers. VIABLE where moist.\n• Veilbloom (Campanula velata) — rare. Needs shelter and steady water. VIABLE only with care.\n• Glass reed, ochre moss, cold clover and 24 more — NOT VIABLE (salts, cold or dry).\n\nTwo starter trays prepared: Dewfan, Shelterbrush. Loaded into E-1's sample compartment." % "\n".join(lines)
+		var body := "LOCAL GROUND\n%s\n\nEARTH FOUNDATION LINES (30 profiles)\n• Dewfan (Cerafolia roris) — tolerates salts to 3.4%%, drinks dew, folds against glare. VIABLE.\n• Shelterbrush (Stratofrutex lenis) — salts to 2.8%%, needs damp ground, grows in wind-breaking layers. VIABLE where moist.\n• Veilbloom (Campanula velata) — rare. Needs shelter and steady water. VIABLE only with care.\n• Glass reed, ochre moss, cold clover and 24 more — NOT VIABLE (salts, cold or dry).\n\nSeed for both starters is in the bank. Germinate them here in the lab before they go outside." % "\n".join(lines)
 		GameState.add_journal("reading_foundation", "reading", "Foundation comparison", body)
 		say("SATO", "Two candidates. Dewfan first, it's the tough one. Then Shelterbrush. Pick their patches with care.", "earth")
 		Mission.autosave_requested.emit("compare")
 		return {"ok": true, "anim": "tool", "message": ["GROUND vs FOUNDATION PROFILES", body]}
+	if f(COMPARED) and not f(STARTER_SOWN):
+		_raise(STARTER_SOWN)
+		hb()["starter_ready_at"] = GameState.clock() + GERM_MINUTES
+		Habitat.changed.emit()
+		say("VESTA", "Dewfan and Shelterbrush seeds in the germination trays. Lamp on, mist on. About %d minutes." % int(GERM_MINUTES))
+		Mission.autosave_requested.emit("sow_starters")
+		return {"ok": true, "anim": "tool", "info": "Starter seeds sown in two germination trays under the lab lamp."}
+	if germinating():
+		return {"ok": true, "info": "Germination trays: %d%%. Tiny hooks of green are pushing up through the soil." % int(germ_progress() * 100.0)}
+	if f(STARTER_SOWN) and not f(STARTERS_TAKEN):
+		_raise(STARTERS_TAKEN)
+		Habitat.changed.emit()
+		say("E-1", "Two trays of very small plants. I will drive gently.", "explorer")
+		Mission.autosave_requested.emit("take_starters")
+		return {"ok": true, "anim": "happy", "info": "Seedling trays stowed in E-1's carrier: Dewfan and Shelterbrush, ready to plant at the shore."}
 	if samples_taken() > 0 and not f(COMPARED):
 		return {"ok": true, "info": "One ground sample in the analyser. The comparison needs two, from different patches."}
 	return {"ok": true, "info": "Laboratory. Ground samples: %d. %s" % [samples_taken(),

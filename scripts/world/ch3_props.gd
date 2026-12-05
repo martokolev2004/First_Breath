@@ -224,9 +224,9 @@ func _update_sway() -> void:
 	var live: Array = []
 	var w := 0.0 if Settings.reduced_motion else 1.0
 	for e in _sway:
-		var nd: Node3D = e[0]
-		if not is_instance_valid(nd):
+		if not is_instance_valid(e[0]):
 			continue
+		var nd: Node3D = e[0]
 		live.append(e)
 		var ph := float(e[1])
 		var amp := float(e[2]) * w
