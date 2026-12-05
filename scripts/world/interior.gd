@@ -39,6 +39,9 @@ var _bay_light: OmniLight3D
 var _bay_roof: MeshInstance3D
 var _heavy: HeavyRobot
 var _heavy_body: StaticBody3D
+var _hold_light: OmniLight3D
+var _work_light: OmniLight3D
+var _fab_glow: StandardMaterial3D
 var _bay_door: Node3D
 var _crates: Node3D
 var _crates_sig := ""
@@ -90,9 +93,9 @@ func validate_position(pos: Vector3) -> Vector3:
 	if is_nan(pos.x):
 		return get_spawn("start")["pos"]
 	var in_room := pos.x > -7.6 and pos.x < 7.6 and pos.z > -4.6 and pos.z < 4.6
-	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > -14.6 and pos.x <= -7.6 and pos.z > -3.6 and pos.z < 1.6
+	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > ShipLayout.BAY_X_MIN + 0.5 and pos.x <= -7.6 and pos.z > -4.5 and pos.z < 4.4
 	var in_wing := GameState.has_flag(Mission.AUX) and pos.x >= 7.6 and pos.x < 15.9 and pos.z > -4.6 and pos.z < 0.3
-	if GameState.has_flag("ch3_greenhouse_open") and pos.x > 8.6 and pos.x < 15.9 and pos.z >= 0.3 and pos.z < 4.7:
+	if GameState.has_flag("ch3_greenhouse_open") and pos.x > 8.6 and pos.x < ScienceWing.GX1 - 0.3 and pos.z >= 0.3 and pos.z < ScienceWing.GZ1 - 0.3:
 		in_wing = true
 	if not (in_room or in_bay or in_wing):
 		return get_spawn("ramp_inside" if GameState.has_flag(Mission.RAMP) else "start")["pos"]
@@ -311,13 +314,81 @@ func _build_lab_and_aquarium() -> void:
 	var steel := Mats.solid(Color(0.6, 0.6, 0.62), 0.35, 0.5)
 	_wing = ScienceWing.new()
 	add_child(_wing)
-	# Work area.
+	_build_workshop(steel)
 	var w := ShipLayout.WORKBENCH
-	Build.box(self, Vector3(2.4, 0.85, 0.9), Mats.solid(Color(0.45, 0.36, 0.28), 0.8), w + Vector3(0, 0.42, 0.45))
-	Build.static_box(self, Vector3(2.4, 1.0, 0.9), w + Vector3(0, 0.5, 0.45))
-	for i in 4:
-		Build.box(self, Vector3(0.06, 0.35, 0.06), steel, w + Vector3(-0.8 + i * 0.5, 1.03, 0.7), Vector3(0, 0, 15 * (i - 1.5)))
-	Interactable.make(self, "workbench", "Work area", w + Vector3(0, 0, -0.7), 1.5, "Tool rack and spare parts.")
+	Interactable.make(self, "workbench", "Workshop", w + Vector3(0, 0, -0.7), 1.5, "Workshop: bench, vise, fabricator, tool cabinet and the spare-parts bins.")
+
+
+## Workshop in the south-west of the deck: a long steel bench with a vise, a parts
+## fabricator, a tool cabinet, parts bins, a work lamp and a marked floor zone.
+func _build_workshop(steel: Material) -> void:
+	var w := ShipLayout.WORKBENCH
+	var dark := Mats.solid(Color(0.16, 0.16, 0.17), 0.6, 0.3)
+	var red := Mats.solid(Color(0.75, 0.18, 0.14), 0.45, 0.3)
+	var hazard := Mats.solid(Color(0.9, 0.7, 0.15), 0.7)
+	var top := Mats.solid(Color(0.7, 0.72, 0.74), 0.3, 0.6)
+	var wood := Mats.solid(Color(0.5, 0.38, 0.26), 0.8)
+	# Floor zone.
+	var zc := w + Vector3(-0.2, 0, 0.0)
+	var zs := Vector2(5.4, 3.0)
+	for s2 in [-1.0, 1.0]:
+		Build.box(self, Vector3(zs.x, 0.01, 0.1), hazard, zc + Vector3(0, 0.006, zs.y * 0.5 * s2))
+		Build.box(self, Vector3(0.1, 0.01, zs.y), hazard, zc + Vector3(zs.x * 0.5 * s2, 0.006, 0))
+	Build.box(self, Vector3(zs.x - 0.2, 0.004, zs.y - 0.2), Mats.solid(Color(0.3, 0.3, 0.31), 0.9), zc + Vector3(0, 0.003, 0))
+	# Long bench against the south wall: legs, drawers, steel top.
+	var b := w + Vector3(0, 0, 0.75)
+	Build.box(self, Vector3(3.6, 0.08, 0.85), top, b + Vector3(0, 0.88, 0))
+	Build.box(self, Vector3(3.5, 0.06, 0.8), wood, b + Vector3(0, 0.3, 0))
+	for x in [-1.7, 1.7]:
+		for z in [-0.36, 0.36]:
+			Build.box(self, Vector3(0.07, 0.86, 0.07), dark, b + Vector3(x, 0.43, z))
+	Build.box(self, Vector3(1.0, 0.55, 0.78), dark, b + Vector3(1.1, 0.55, 0))
+	for k in 3:
+		Build.box(self, Vector3(0.9, 0.14, 0.02), Mats.solid(Color(0.4, 0.42, 0.44), 0.4, 0.5), b + Vector3(1.1, 0.38 + k * 0.17, -0.4))
+		Build.box(self, Vector3(0.2, 0.03, 0.03), steel, b + Vector3(1.1, 0.4 + k * 0.17, -0.42))
+	Build.static_box(self, Vector3(3.7, 1.0, 0.9), b + Vector3(0, 0.5, 0))
+	# Vice at the west end, a part clamped in it.
+	Build.box(self, Vector3(0.25, 0.14, 0.3), Mats.solid(Color(0.25, 0.4, 0.6), 0.5, 0.4), b + Vector3(-1.4, 0.99, -0.2))
+	Build.box(self, Vector3(0.12, 0.12, 0.2), steel, b + Vector3(-1.4, 1.1, -0.28))
+	Build.cyl(self, 0.03, 0.03, 0.3, steel, b + Vector3(-1.4, 0.99, -0.42), Vector3(90, 0, 0), 6)
+	# Fabricator: a squat printer box with a lit build window.
+	var fb := b + Vector3(0.1, 0.92, 0.05)
+	Build.box(self, Vector3(0.7, 0.55, 0.55), Mats.solid(Color(0.88, 0.88, 0.86), 0.4), fb + Vector3(0, 0.28, 0))
+	Build.box(self, Vector3(0.5, 0.32, 0.02), Mats.glass(Color(0.6, 0.9, 1.0), 0.35), fb + Vector3(0, 0.3, -0.28))
+	_fab_glow = Mats.emissive(Color(1.0, 0.55, 0.2), 0.0)
+	Build.box(self, Vector3(0.45, 0.03, 0.4), _fab_glow, fb + Vector3(0, 0.12, 0))
+	Build.box(self, Vector3(0.12, 0.08, 0.02), Mats.emissive(Color(0.4, 1.0, 0.6), 1.2), fb + Vector3(0.24, 0.48, -0.28))
+	# Loose tools and a part on the bench.
+	Build.box(self, Vector3(0.35, 0.04, 0.08), Mats.solid(Color(0.85, 0.3, 0.15), 0.6), b + Vector3(-0.7, 0.94, -0.1), Vector3(0, 25, 0))
+	Build.cyl(self, 0.08, 0.08, 0.12, steel, b + Vector3(-0.35, 0.98, 0.1), Vector3.ZERO, 10)
+	Build.box(self, Vector3(0.3, 0.06, 0.22), Mats.solid(Color(0.15, 0.45, 0.25), 0.6), b + Vector3(0.75, 0.95, 0.05))
+	# Work lamp on an arm.
+	var lp := b + Vector3(-0.8, 0.92, 0.3)
+	Build.cyl(self, 0.08, 0.1, 0.05, dark, lp, Vector3.ZERO, 10)
+	Build.segment(self, lp, lp + Vector3(0.1, 0.6, -0.1), 0.02, dark)
+	Build.segment(self, lp + Vector3(0.1, 0.6, -0.1), lp + Vector3(0.35, 0.75, -0.4), 0.02, dark)
+	Build.cyl(self, 0.06, 0.11, 0.12, hazard, lp + Vector3(0.38, 0.7, -0.44), Vector3(30, 0, 0), 10)
+	_work_light = Build.omni(self, lp + Vector3(0.4, 0.6, -0.6), Color(1.0, 0.85, 0.6), 0.0, 4.0)
+	# Tool cabinet at the west end: red drawers on castors, tools on top.
+	var tc := w + Vector3(-2.6, 0, 0.7)
+	Build.box(self, Vector3(0.75, 1.05, 0.6), red, tc + Vector3(0, 0.6, 0))
+	for k in 5:
+		Build.box(self, Vector3(0.66, 0.16, 0.02), Mats.solid(Color(0.6, 0.12, 0.1), 0.5), tc + Vector3(0, 0.25 + k * 0.19, -0.31))
+		Build.box(self, Vector3(0.3, 0.025, 0.03), steel, tc + Vector3(0, 0.3 + k * 0.19, -0.33))
+	for x in [-0.3, 0.3]:
+		Build.cyl(self, 0.05, 0.05, 0.05, dark, tc + Vector3(x, 0.05, -0.22), Vector3(0, 0, 90), 8)
+	Build.static_box(self, Vector3(0.75, 1.2, 0.6), tc + Vector3(0, 0.6, 0))
+	# Parts bins on a low rack at the east end.
+	var pr := w + Vector3(2.35, 0, 0.7)
+	for tier in 2:
+		Build.box(self, Vector3(0.9, 0.05, 0.6), steel, pr + Vector3(0, 0.3 + tier * 0.45, 0))
+		for k in 3:
+			Build.box(self, Vector3(0.26, 0.2, 0.5), Mats.solid([Color(0.25, 0.5, 0.8), Color(0.95, 0.65, 0.15), Color(0.3, 0.65, 0.35)][k], 0.6), pr + Vector3(-0.3 + k * 0.3, 0.43 + tier * 0.45, 0))
+	for x in [-0.43, 0.43]:
+		Build.box(self, Vector3(0.05, 0.95, 0.05), steel, pr + Vector3(x, 0.47, 0.27))
+		Build.box(self, Vector3(0.05, 0.95, 0.05), steel, pr + Vector3(x, 0.47, -0.27))
+	Build.static_box(self, Vector3(0.95, 1.0, 0.65), pr + Vector3(0, 0.5, 0))
+	Build.label3d(self, "WORKSHOP", w + Vector3(0, 2.0, 1.0), 34, Color(1.0, 0.85, 0.5), 0.007, true)
 
 
 func _build_ramp() -> void:
@@ -380,22 +451,75 @@ func _on_ramp_exit(body: Node3D) -> void:
 
 func _build_bay() -> void:
 	var wall_mat := Mats.solid(Color(0.6, 0.58, 0.55), 0.7, 0.2)
-	Build.box(self, Vector3(7.0, 0.2, 6.0), Mats.solid(Color(0.3, 0.3, 0.3), 0.8), Vector3(-11.5, -0.1, -1.0))
-	Build.box(self, Vector3(7.0, 4.0, 0.3), wall_mat, Vector3(-11.5, 2.0, -4.15))
-	# Outer wall with a 4.2 m opening for the heavy unit (the collision stays whole).
-	Build.box(self, Vector3(0.3, 4.0, 0.95), wall_mat, Vector3(-15.1, 2.0, -3.58))
-	Build.box(self, Vector3(0.3, 4.0, 0.95), wall_mat, Vector3(-15.1, 2.0, 1.58))
-	Build.box(self, Vector3(0.3, 0.3, 4.3), wall_mat, Vector3(-15.1, 3.95, -1.0))
-	for s in [-1.0, 1.0]:
-		Build.box(self, Vector3(0.36, 3.8, 0.12), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(-15.05, 1.9, -1.0 + 2.12 * s))
-	Build.box(self, Vector3(7.0, 0.7, 0.3), wall_mat, Vector3(-11.5, 0.35, 2.15))
-	Build.static_box(self, Vector3(7.0, 5, 0.4), Vector3(-11.5, 2.5, -4.2))
-	Build.static_box(self, Vector3(0.4, 5, 6.0), Vector3(-15.2, 2.5, -1.0))
-	Build.static_box(self, Vector3(7.0, 5, 0.4), Vector3(-11.5, 2.5, 2.2))
-	_bay_light = Build.omni(self, Vector3(-11.5, 3.5, -1.0), Color(1.0, 0.9, 0.75), 0.0, 9.0)
-	# Roof over the sealed bay keeps its contents hidden until the shutter opens.
-	_bay_roof = Build.box(self, Vector3(7.4, 0.2, 6.6), wall_mat, Vector3(-11.5, 4.1, -1.0))
-	# Shutter.
+	var floor_mat := Mats.solid(Color(0.3, 0.3, 0.31), 0.8)
+	var hazard := Mats.solid(Color(0.9, 0.7, 0.15), 0.7)
+	var dark := Mats.solid(Color(0.14, 0.14, 0.15), 0.7, 0.3)
+	var steel := Mats.solid(Color(0.55, 0.56, 0.58), 0.4, 0.6)
+	var x0 := ShipLayout.BAY_X_MIN
+	var x1 := -8.3
+	var cx := (x0 + x1) * 0.5
+	var lx := x1 - x0
+	var hz := ShipLayout.HOLD_Z
+	Build.box(self, Vector3(lx, 0.2, 9.6), floor_mat, Vector3(cx, -0.1, -0.1))
+	Build.static_box(self, Vector3(lx + 1.0, 0.2, 10.0), Vector3(cx, -0.1, -0.1))
+	# North wall (full), south wall (low cutaway), west wall with the outer door.
+	Build.box(self, Vector3(lx, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, -5.05))
+	Build.box(self, Vector3(lx, 0.7, 0.3), wall_mat, Vector3(cx, 0.35, 4.85))
+	Build.box(self, Vector3(0.3, 4.0, 1.2), wall_mat, Vector3(x0 - 0.15, 2.0, -4.3))
+	Build.box(self, Vector3(0.3, 4.0, 4.2), wall_mat, Vector3(x0 - 0.15, 2.0, 2.85))
+	Build.box(self, Vector3(0.3, 0.35, 4.3), wall_mat, Vector3(x0 - 0.15, 3.9, -1.6))
+	for s2 in [-1.0, 1.0]:
+		Build.box(self, Vector3(0.36, 3.7, 0.14), hazard, Vector3(x0 - 0.1, 1.85, -1.6 + 2.12 * s2))
+	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, -5.1))
+	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, 4.9))
+	Build.static_box(self, Vector3(0.4, 5, 10.0), Vector3(x0 - 0.2, 2.5, -0.1))
+	# Partition between garage and cargo hold, with a wide opening for loading.
+	Build.box(self, Vector3(-12.6 - x0, 2.6, 0.2), wall_mat, Vector3((x0 - 12.6) * 0.5, 1.3, hz))
+	Build.box(self, Vector3(0.6, 2.6, 0.2), wall_mat, Vector3(-8.6, 1.3, hz))
+	Build.box(self, Vector3(lx, 0.1, 0.24), hazard, Vector3(cx, 2.65, hz))
+	Build.static_box(self, Vector3(-12.6 - x0, 4.0, 0.3), Vector3((x0 - 12.6) * 0.5, 2.0, hz))
+	Build.static_box(self, Vector3(0.6, 4.0, 0.3), Vector3(-8.6, 2.0, hz))
+	for k in 4:
+		Build.box(self, Vector3(0.5, 0.12, 0.26), hazard if k % 2 == 0 else dark, Vector3(-12.3 + k * 0.95, 0.02, hz))
+	# Garage: the heavy unit's stall, painted on the floor, with a charging post.
+	var hp := ShipLayout.HEAVY_ROBOT
+	var stall := Vector2(6.4, 4.0)
+	for s2 in [-1.0, 1.0]:
+		Build.box(self, Vector3(stall.x, 0.012, 0.12), hazard, hp + Vector3(0, 0.006, stall.y * 0.5 * s2))
+		Build.box(self, Vector3(0.12, 0.012, stall.y), hazard, hp + Vector3(stall.x * 0.5 * s2, 0.006, 0))
+	var tag := Build.label3d(self, "KT-0417-B", hp + Vector3(2.4, 0.02, 1.4), 64, Color(0.9, 0.7, 0.15, 0.85), 0.01)
+	tag.rotation_degrees = Vector3(-90, 0, 0)
+	var post := hp + Vector3(3.6, 0, -2.6)
+	Build.box(self, Vector3(0.5, 1.6, 0.4), dark, post + Vector3(0, 0.8, 0))
+	Build.box(self, Vector3(0.36, 0.2, 0.05), Mats.emissive(Color(0.4, 1.0, 0.6), 1.2), post + Vector3(0, 1.3, 0.21))
+	Build.segment(self, post + Vector3(0, 1.0, 0.2), hp + Vector3(2.2, 0.9, -1.4), 0.04, dark)
+	Build.static_box(self, Vector3(0.5, 1.6, 0.4), post + Vector3(0, 0.8, 0))
+	# Tool wall and tyre rack on the north wall.
+	Build.box(self, Vector3(3.0, 1.4, 0.06), Mats.solid(Color(0.35, 0.37, 0.38), 0.7), Vector3(-10.6, 1.8, -4.85))
+	for k in 7:
+		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-11.8 + k * 0.4, 1.8 + (0.15 if k % 2 == 0 else -0.1), -4.8), Vector3(0, 0, 12.0 * (k - 3)))
+	Build.label3d(self, "GARAGE", Vector3(-13.8, 3.4, -4.88), 44, Color(1.0, 0.85, 0.5))
+	# Cargo hold: numbered floor slots for the crates, shelves along the north side of
+	# the partition is the garage; here a parts rack on the west wall.
+	for k in 4:
+		for r in 2:
+			var sp := _crate_slot(k + r * 4)
+			Build.box(self, Vector3(1.4, 0.012, 1.1), Mats.solid(Color(0.36, 0.36, 0.37), 0.8), sp + Vector3(0, 0.004, 0))
+			for s2 in [-1.0, 1.0]:
+				Build.box(self, Vector3(1.4, 0.014, 0.05), hazard, sp + Vector3(0, 0.008, 0.55 * s2))
+	for tier in 3:
+		Build.box(self, Vector3(0.6, 0.06, 2.8), steel, Vector3(x0 + 0.4, 0.35 + tier * 0.7, 3.3))
+		for k in 3:
+			Build.box(self, Vector3(0.45, 0.3, 0.5), Mats.solid(Color(0.3, 0.55, 0.75) if (k + tier) % 2 == 0 else Color(0.85, 0.6, 0.2), 0.7), Vector3(x0 + 0.4, 0.55 + tier * 0.7, 2.4 + k * 0.9))
+	for z in [1.95, 4.65]:
+		Build.box(self, Vector3(0.06, 2.1, 0.06), steel, Vector3(x0 + 0.4, 1.05, z))
+	Build.static_box(self, Vector3(0.8, 2.2, 3.0), Vector3(x0 + 0.4, 1.1, 3.3))
+	Build.label3d(self, "CARGO HOLD", Vector3(-14.0, 2.3, hz + 0.14), 40, Color(1.0, 0.85, 0.5))
+	_bay_light = Build.omni(self, Vector3(-14.2, 3.5, -1.6), Color(1.0, 0.9, 0.75), 0.0, 11.0)
+	_hold_light = Build.omni(self, Vector3(-14.2, 3.2, 3.3), Color(1.0, 0.92, 0.8), 0.0, 8.0)
+	# Roof over the sealed west block keeps its contents hidden until the shutter opens.
+	_bay_roof = Build.box(self, Vector3(lx + 0.4, 0.2, 10.2), wall_mat, Vector3(cx, 4.1, -0.1))
+	# Shutter from the main deck.
 	_shutter = Node3D.new()
 	_shutter.position = Vector3(-8.15, 0, -1.0)
 	add_child(_shutter)
@@ -403,24 +527,29 @@ func _build_bay() -> void:
 	for i in 8:
 		Build.box(_shutter, Vector3(0.2, 0.38, 3.9), shutter_mat, Vector3(0, 0.2 + i * 0.4, 0))
 	for i in 6:
-		Build.box(_shutter, Vector3(0.22, 0.12, 0.4), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(0.02, 0.6, -1.6 + i * 0.65), Vector3(40, 0, 0))
+		Build.box(_shutter, Vector3(0.22, 0.12, 0.4), hazard, Vector3(0.02, 0.6, -1.6 + i * 0.65), Vector3(40, 0, 0))
 	_shutter_body = Build.static_box(self, Vector3(0.4, 5, 4.0), Vector3(-8.2, 2.5, -1.0))
-	Build.label3d(self, "CARGO BAY", Vector3(-7.95, 3.6, -1.0), 30, Color(1.0, 0.85, 0.5)).rotation_degrees = Vector3(0, 90, 0)
-	# Heavy robot (leaves through the outer bay doors once it is woken in Chapter 2).
+	Build.label3d(self, "GARAGE · CARGO", Vector3(-7.95, 3.6, -1.0), 30, Color(1.0, 0.85, 0.5)).rotation_degrees = Vector3(0, 90, 0)
+	# Heavy robot (leaves through the outer door once it is woken in Chapter 2).
 	_heavy = HeavyRobot.new()
-	_heavy.position = ShipLayout.HEAVY_ROBOT
-	_heavy.rotation_degrees = Vector3(0, 90, 0)  # nose toward the outer bay door
+	_heavy.position = hp
+	_heavy.rotation_degrees = Vector3(0, 90, 0)  # nose toward the outer door
 	add_child(_heavy)
-	_heavy_body = Build.static_box(self, Vector3(5.6, 3.0, 3.4), ShipLayout.HEAVY_ROBOT + Vector3(0.0, 1.5, 0))
+	_heavy_body = Build.static_box(self, Vector3(5.6, 3.0, 3.4), hp + Vector3(0.0, 1.5, 0))
 	_bay_door = Node3D.new()
-	_bay_door.position = Vector3(-15.1, 0, -1.0)
+	_bay_door.position = Vector3(x0 - 0.1, 0, -1.6)
 	add_child(_bay_door)
 	for i in 10:
-		Build.box(_bay_door, Vector3(0.22, 0.38, 4.2), Mats.solid(Color(0.48, 0.46, 0.44), 0.6, 0.3), Vector3(0.05, 0.2 + i * 0.38, 0))
+		Build.box(_bay_door, Vector3(0.22, 0.38, 4.2), shutter_mat, Vector3(0.05, 0.2 + i * 0.38, 0))
 	_crates = Node3D.new()
 	add_child(_crates)
-	Interactable.make(self, "cargo_bay", "Cargo bay", ShipLayout.BAY_DOOR, 1.8,
-		"Cargo bay. Something large inside: thermal signature cold, mass about nine tonnes.")
+	Interactable.make(self, "cargo_bay", "Garage and cargo hold", ShipLayout.BAY_DOOR, 1.8,
+		"Garage and cargo hold. Something large inside: thermal signature cold, mass about nine tonnes.")
+
+
+## Floor slot for the i-th crate in the cargo hold (two rows of four).
+func _crate_slot(i: int) -> Vector3:
+	return Vector3(-17.9 + (i % 4) * 1.75, 0.0, 2.75 + int(i / 4) * 1.4)
 
 
 func _build_ceiling_lights() -> void:
@@ -581,12 +710,14 @@ func _apply_bay(animate: bool) -> void:
 		tw.set_parallel(true)
 		tw.tween_property(_shutter, "position:y", 3.4, 3.0).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(_bay_light, "light_energy", 1.6, 2.0)
+		tw.tween_property(_hold_light, "light_energy", 1.2, 2.0)
 		tw.chain().tween_callback(func() -> void: Audio.play("clunk", -4.0))
 		tw.tween_callback(func() -> void: _bay_roof.visible = false)
 	else:
 		_bay_roof.visible = not open
 		_shutter.position.y = 3.4 if open else 0.0
 		_bay_light.light_energy = 1.6 if open else 0.0
+		_hold_light.light_energy = 1.2 if open else 0.0
 
 
 func _on_flag(flag: String) -> void:
@@ -613,6 +744,10 @@ func _on_flag(flag: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _work_light != null:
+		var powered := GameState.active and GameState.has_flag(Mission.AUX)
+		_work_light.light_energy = 0.9 if powered else 0.0
+		_fab_glow.emission_energy_multiplier = (0.8 + 0.6 * sin(_t * 2.0)) if powered else 0.0
 	_grace = maxf(_grace - delta, 0.0)
 	if not GameState.has_flag(Mission.AUX):
 		# Chase pattern on the emergency markers toward the panel.
@@ -656,7 +791,7 @@ func _heavy_leaves() -> void:
 	Audio.play("servo", 0.0, 0.4)
 	var tw := create_tween()
 	tw.tween_property(_bay_door, "position:y", 3.9, 2.0).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_heavy, "position:x", -21.0, 4.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "position:x", ShipLayout.BAY_X_MIN - 6.0, 4.0).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: _heavy.visible = false)
 	tw.tween_property(_bay_door, "position:y", 0.0, 2.0).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: Audio.play("clunk", -6.0))
@@ -678,7 +813,7 @@ func _sync_crates() -> void:
 		var st := Works.crate_state(k)
 		if st != "delivered" and st != "reclaimed":
 			continue
-		var p := Vector3(-9.2 - (i % 3) * 1.4, 0, -3.0 + int(i / 3) * 1.2)
+		var p := _crate_slot(i)
 		var mat := Mats.solid(Color(0.86, 0.84, 0.78) if st == "delivered" else Color(0.5, 0.48, 0.45), 0.6, 0.1)
 		Build.box(_crates, Vector3(1.1, 0.8 if st == "delivered" else 0.25, 0.8), mat, p + Vector3(0, 0.4 if st == "delivered" else 0.12, 0))
 		var l := Build.label3d(_crates, k.insert(1, "-") + ("" if st == "delivered" else " (empty)"), p + Vector3(0, 1.1, 0), 30, Color(1.0, 0.9, 0.7), 0.005, true)

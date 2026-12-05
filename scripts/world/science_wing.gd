@@ -13,6 +13,9 @@ const X1 := 16.3
 const Z0 := -5.0
 const PART_Z := 0.8
 const Z1 := 5.0
+## The grow room reaches past the hall, east and south, so E-1 can drive between the racks.
+const GX1 := 18.6
+const GZ1 := 8.6
 
 var _powered := false
 var _door_l: Node3D
@@ -43,6 +46,8 @@ var _tank_water: MeshInstance3D
 var _tray: Node3D
 var _tray_sig := ""
 var _tray_light: OmniLight3D
+var _beds: Node3D
+const RACKS_Z := [2.65, 5.1]
 var _germ: Node3D  # starter seedlings in the lab propagator
 var _germ_sig := "?"
 var _germ_lamp: StandardMaterial3D
@@ -74,11 +79,25 @@ func _build_shell() -> void:
 		Build.box(self, Vector3(0.04, 0.01, Z1 - Z0), line_mat, Vector3(x, 0.005, cz))
 	# North wall full height; east and south low, the same cutaway as the main deck.
 	Build.box(self, Vector3(X1 - X0 + 0.45, 4.0, 0.3), wall_mat, Vector3(cx + 0.07, 2.0, Z0 - 0.15))
-	Build.box(self, Vector3(0.3, 0.7, Z1 - Z0 + 0.3), wall_mat, Vector3(X1 + 0.15, 0.35, cz))
-	Build.box(self, Vector3(X1 - X0 + 0.45, 0.7, 0.3), wall_mat, Vector3(cx + 0.07, 0.35, Z1 + 0.15))
+	var hz := (Z0 + PART_Z) * 0.5
+	Build.box(self, Vector3(0.3, 0.7, PART_Z - Z0 + 0.3), wall_mat, Vector3(X1 + 0.15, 0.35, hz))
 	Build.static_box(self, Vector3(X1 - X0 + 0.6, 5, 0.4), Vector3(cx, 2.5, Z0 - 0.2))
-	Build.static_box(self, Vector3(0.4, 5, Z1 - Z0 + 0.6), Vector3(X1 + 0.2, 2.5, cz))
-	Build.static_box(self, Vector3(X1 - X0 + 0.6, 5, 0.4), Vector3(cx, 2.5, Z1 + 0.2))
+	Build.static_box(self, Vector3(0.4, 5, PART_Z - Z0 + 0.6), Vector3(X1 + 0.2, 2.5, hz))
+	# Grow room annex: floor, a full-height back wall to the north-east and west, low
+	# cutaway walls to the east and south.
+	var gfloor := Mats.solid(Color(0.3, 0.34, 0.32), 0.8, 0.15)
+	Build.box(self, Vector3(GX1 - X1 + 0.1, 0.2, Z1 - PART_Z), gfloor, Vector3((X1 + GX1) * 0.5 + 0.05, -0.1, (PART_Z + Z1) * 0.5))
+	Build.box(self, Vector3(GX1 - X0 + 0.2, 0.2, GZ1 - Z1 + 0.15), gfloor, Vector3((X0 + GX1) * 0.5, -0.1, (Z1 + GZ1) * 0.5 + 0.075))
+	Build.static_box(self, Vector3(GX1 - X0 + 1.0, 0.2, GZ1 - PART_Z + 0.6), Vector3((X0 + GX1) * 0.5, -0.1, (PART_Z + GZ1) * 0.5))
+	Build.box(self, Vector3(GX1 - X1 + 0.3, 4.0, 0.3), wall_mat, Vector3((X1 + GX1) * 0.5 + 0.15, 2.0, PART_Z - 0.15))
+	Build.box(self, Vector3(0.3, 0.7, GZ1 - PART_Z + 0.3), wall_mat, Vector3(GX1 + 0.15, 0.35, (PART_Z + GZ1) * 0.5))
+	Build.box(self, Vector3(GX1 - X0 + 0.45, 0.7, 0.3), wall_mat, Vector3((X0 + GX1) * 0.5 + 0.07, 0.35, GZ1 + 0.15))
+	Build.box(self, Vector3(0.3, 4.0, GZ1 - Z1), wall_mat, Vector3(X0 - 0.15, 2.0, (Z1 + GZ1) * 0.5))
+	Build.static_box(self, Vector3(GX1 - X1 + 0.4, 5, 0.4), Vector3((X1 + GX1) * 0.5, 2.5, PART_Z - 0.2))
+	Build.static_box(self, Vector3(0.4, 5, GZ1 - PART_Z + 0.6), Vector3(GX1 + 0.2, 2.5, (PART_Z + GZ1) * 0.5))
+	Build.static_box(self, Vector3(GX1 - X0 + 0.6, 5, 0.4), Vector3((X0 + GX1) * 0.5, 2.5, GZ1 + 0.2))
+	Build.static_box(self, Vector3(0.4, 5, GZ1 - Z1 + 0.4), Vector3(X0 - 0.2, 2.5, (Z1 + GZ1) * 0.5))
+	Build.box(self, Vector3(GX1 - X0, 0.12, 0.2), Mats.solid(Color(0.45, 0.8, 0.4), 0.5), Vector3((X0 + GX1) * 0.5, 0.75, PART_Z + 0.02))
 	Build.box(self, Vector3(X1 - X0, 0.12, 0.2), Mats.solid(Color(0.3, 0.75, 0.55), 0.5), Vector3(cx, 0.75, Z0 + 0.02))
 	Build.label3d(self, "SCIENCE HALL", Vector3(14.2, 3.5, Z0 + 0.02), 46, Color(0.7, 1.0, 0.85))
 	for p in [Vector3(10.5, 3.3, -2.6), Vector3(14.2, 3.3, -2.6)]:
@@ -304,51 +323,98 @@ func _build_grow_room() -> void:
 	var tray := Mats.solid(Color(0.22, 0.28, 0.25), 0.7)
 	var pod := Mats.solid(Color(0.86, 0.8, 0.68), 0.9)
 	var dark := Mats.solid(Color(0.16, 0.17, 0.18), 0.6, 0.3)
-	# Two three-tier hydroponic racks with seed trays and grow lamp bars.
-	for rz in [2.0, 3.85]:
-		var x0 := 9.0
-		var x1 := 14.4
+	var soil := Mats.solid(Color(0.3, 0.22, 0.16), 1.0)
+	var paint := Mats.solid(Color(0.45, 0.8, 0.4), 0.7)
+	# Two long three-tier hydroponic racks with wide aisles between them.
+	var x0 := 10.2
+	var x1 := 15.2
+	for rz in RACKS_Z:
 		for x in [x0, (x0 + x1) * 0.5, x1]:
-			for dz in [-0.28, 0.28]:
+			for dz in [-0.3, 0.3]:
 				Build.box(self, Vector3(0.06, 2.4, 0.06), post, Vector3(x, 1.2, rz + dz))
 		for tier in 3:
 			var ty := 0.45 + tier * 0.75
-			Build.box(self, Vector3(x1 - x0 + 0.1, 0.08, 0.6), tray, Vector3((x0 + x1) * 0.5, ty, rz))
-			for k in 16:
-				Build.cyl(self, 0.05, 0.05, 0.06, pod, Vector3(x0 + 0.2 + k * 0.33, ty + 0.07, rz + (0.12 if k % 2 == 0 else -0.12)), Vector3.ZERO, 8)
+			Build.box(self, Vector3(x1 - x0 + 0.1, 0.08, 0.66), tray, Vector3((x0 + x1) * 0.5, ty, rz))
+			for k in 15:
+				Build.cyl(self, 0.05, 0.05, 0.06, pod, Vector3(x0 + 0.2 + k * 0.33, ty + 0.07, rz + (0.13 if k % 2 == 0 else -0.13)), Vector3.ZERO, 8)
 			var led := Mats.emissive(Color(0.95, 0.35, 0.9), 0.0)
 			Build.box(self, Vector3(x1 - x0 - 0.1, 0.04, 0.1), led, Vector3((x0 + x1) * 0.5, ty + 0.6, rz))
 			_grow_leds.append(led)
-		Build.static_box(self, Vector3(x1 - x0 + 0.3, 2.5, 0.7), Vector3((x0 + x1) * 0.5, 1.25, rz))
-	# Water tank (empty) feeding the racks.
-	var tank := Vector3(15.5, 0, 2.2)
-	Build.cyl(self, 0.55, 0.6, 0.2, dark, tank + Vector3(0, 0.1, 0), Vector3.ZERO, 20)
-	Build.cyl(self, 0.52, 0.52, 1.8, Mats.glass(Color(0.5, 0.8, 1.0), 0.25), tank + Vector3(0, 1.1, 0), Vector3.ZERO, 20)
-	Build.cyl(self, 0.55, 0.55, 0.08, Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6), tank + Vector3(0, 2.02, 0), Vector3.ZERO, 20)
-	_tank_label = Build.label3d(self, "WATER · 0 L", tank + Vector3(0, 2.35, 0), 24, Color(0.7, 0.9, 1.0), 0.006, true)
+		Build.static_box(self, Vector3(x1 - x0 + 0.3, 2.5, 0.75), Vector3((x0 + x1) * 0.5, 1.25, rz))
+	# Painted aisle lines on the floor.
+	for z: float in [1.55, 4.2, 6.55]:
+		Build.box(self, Vector3(7.6, 0.01, 0.06), paint, Vector3(13.0, 0.012, z))
+	# Raised soil beds along the south wall: the ship's first real garden.
+	for k in 3:
+		var bx := 9.9 + k * 2.75
+		Build.box(self, Vector3(2.4, 0.45, 1.1), Mats.solid(Color(0.52, 0.42, 0.3), 0.8), Vector3(bx, 0.225, 7.75))
+		Build.box(self, Vector3(2.25, 0.04, 0.95), soil, Vector3(bx, 0.46, 7.75))
+		Build.static_box(self, Vector3(2.4, 0.8, 1.1), Vector3(bx, 0.4, 7.75))
+	_beds = Node3D.new()
+	add_child(_beds)
+	Build.label3d(self, "GARDEN BEDS", Vector3(12.65, 1.1, 8.2), 26, Color(0.85, 1.0, 0.7), 0.006, true)
+	# Water tank feeding the racks, in the east bay.
+	var tank := Vector3(17.5, 0, 1.9)
+	Build.cyl(self, 0.6, 0.65, 0.2, dark, tank + Vector3(0, 0.1, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.56, 0.56, 1.9, Mats.glass(Color(0.5, 0.8, 1.0), 0.25), tank + Vector3(0, 1.15, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.6, 0.6, 0.08, Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6), tank + Vector3(0, 2.12, 0), Vector3.ZERO, 20)
+	Build.static_box(self, Vector3(1.3, 2.2, 1.3), tank + Vector3(0, 1.1, 0))
+	_tank_label = Build.label3d(self, "WATER · 0 L", tank + Vector3(0, 2.45, 0), 24, Color(0.7, 0.9, 1.0), 0.006, true)
 	var wm := Mats.solid(Color(0.25, 0.55, 0.85), 0.1, 0.2)
-	_tank_water = Build.cyl(self, 0.48, 0.48, 1.3, wm, tank + Vector3(0, 0.88, 0), Vector3.ZERO, 20)
+	_tank_water = Build.cyl(self, 0.52, 0.52, 1.35, wm, tank + Vector3(0, 0.9, 0), Vector3.ZERO, 20)
 	_tank_water.visible = false
 	var pipe := Mats.solid(Color(0.6, 0.62, 0.64), 0.3, 0.7)
-	for rz in [2.0, 3.85]:
-		Build.segment(self, tank + Vector3(-0.5, 0.3, 0), Vector3(14.5, 0.3, rz), 0.04, pipe)
-	# Seed bank cabinet.
-	var sb := Vector3(15.55, 0, 4.25)
-	Build.box(self, Vector3(0.9, 1.6, 0.8), Mats.solid(Color(0.82, 0.84, 0.85), 0.45), sb + Vector3(0, 0.8, 0))
+	for rz in RACKS_Z:
+		Build.segment(self, tank + Vector3(-0.55, 0.25, 0), Vector3(x1 + 0.1, 0.25, rz), 0.04, pipe)
+	# Potting bench and the seed bank along the east wall.
+	var pb := Vector3(17.9, 0, 4.4)
+	Build.box(self, Vector3(0.8, 0.85, 1.8), Mats.solid(Color(0.55, 0.45, 0.34), 0.8), pb + Vector3(0, 0.42, 0))
+	Build.box(self, Vector3(0.85, 0.06, 1.85), Mats.solid(Color(0.85, 0.86, 0.85), 0.4), pb + Vector3(0, 0.88, 0))
+	Build.static_box(self, Vector3(0.8, 1.0, 1.8), pb + Vector3(0, 0.5, 0))
+	for k in 3:
+		Build.cyl(self, 0.13, 0.1, 0.18, Mats.solid(Color(0.72, 0.42, 0.26), 0.8), pb + Vector3(0, 1.0, -0.6 + k * 0.6), Vector3.ZERO, 10)
+	Build.box(self, Vector3(0.5, 0.25, 0.4), Mats.solid(Color(0.75, 0.68, 0.5), 0.95), pb + Vector3(0.05, 1.03, 0.0))
+	Build.label3d(self, "POTTING", pb + Vector3(0, 1.45, 0), 22, Color(0.9, 1.0, 0.7), 0.006, true)
+	var sb := Vector3(18.05, 0, 6.4)
+	Build.box(self, Vector3(0.9, 1.7, 1.0), Mats.solid(Color(0.82, 0.84, 0.85), 0.45), sb + Vector3(0, 0.85, 0))
+	Build.static_box(self, Vector3(0.9, 1.8, 1.0), sb + Vector3(0, 0.9, 0))
 	for k in 4:
-		Build.box(self, Vector3(0.04, 0.3, 0.7), dark, sb + Vector3(-0.46, 0.3 + k * 0.37, 0))
-	Build.label3d(self, "SEED BANK", sb + Vector3(0, 1.85, 0), 24, Color(0.9, 1.0, 0.7), 0.006, true)
-	_lights.append(Build.omni(self, Vector3(12.0, 2.8, 3.0), Color(0.9, 0.55, 1.0), 0.0, 7.0))
+		Build.box(self, Vector3(0.04, 0.3, 0.85), dark, sb + Vector3(-0.46, 0.3 + k * 0.38, 0))
+	Build.box(self, Vector3(0.04, 0.08, 0.3), Mats.emissive(Color(0.5, 0.85, 1.0), 1.5), sb + Vector3(-0.47, 1.6, 0))
+	Build.label3d(self, "SEED BANK", sb + Vector3(0, 1.95, 0), 24, Color(0.9, 1.0, 0.7), 0.006, true)
+	for lp in [Vector3(12.7, 2.9, 1.6), Vector3(12.7, 2.9, 4.2), Vector3(12.7, 2.9, 6.8), Vector3(17.0, 2.9, 4.0)]:
+		_lights.append(Build.omni(self, lp, Color(0.95, 0.65, 1.0), 0.0, 6.5))
 	# Nursery tray at the front of the first rack, where the Veilbloom is raised.
 	var tp := ShipLayout.GROW_TRAY
-	Build.box(self, Vector3(0.9, 0.12, 0.5), Mats.solid(Color(0.3, 0.22, 0.16), 0.95), Vector3(tp.x, 0.95, 1.78))
-	Build.label3d(self, "NURSERY", Vector3(tp.x, 1.12, 1.52), 18, Color(0.9, 1.0, 0.7), 0.005)
+	var tz: float = RACKS_Z[0] - 0.55
+	Build.box(self, Vector3(0.9, 0.12, 0.5), soil, Vector3(tp.x, 0.95, tz))
+	Build.label3d(self, "NURSERY", Vector3(tp.x, 1.12, tz - 0.26), 18, Color(0.9, 1.0, 0.7), 0.005)
 	_tray = Node3D.new()
-	_tray.position = Vector3(tp.x, 1.01, 1.78)
+	_tray.position = Vector3(tp.x, 1.01, tz)
 	add_child(_tray)
-	_tray_light = Build.omni(self, Vector3(tp.x, 1.7, 1.6), Color(0.95, 0.5, 1.0), 0.0, 3.0)
+	_tray_light = Build.omni(self, Vector3(tp.x, 1.7, tz - 0.2), Color(0.95, 0.5, 1.0), 0.0, 3.0)
 	Interactable.make(self, "grow_tray", "Nursery tray", tp, 1.3, "Nursery tray on the first rack: heated soil, a lamp of its own.")
 	Interactable.make(self, "seed_bank", "Seed bank", ShipLayout.SEED_BANK, 1.3, "Seed bank: Earth's foundation lines in cold storage.")
+
+
+## Garden beds fill in once the grow room has water.
+func _refresh_beds(open: bool) -> void:
+	for c in _beds.get_children():
+		c.queue_free()
+	if not open:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var greens := [Color(0.46, 0.66, 0.42), Color(0.25, 0.5, 0.32), Color(0.5, 0.7, 0.4)]
+	for k in 3:
+		var bx := 9.9 + k * 2.75
+		for i in 7:
+			var q := Vector3(bx - 0.95 + i * 0.32, 0.48, 7.75 + rng.randf_range(-0.3, 0.3))
+			var m := Mats.solid(greens[(i + k) % 3], 0.7)
+			var h := rng.randf_range(0.12, 0.3)
+			for s2 in 4:
+				var a := TAU * s2 / 4.0 + rng.randf()
+				Build.sphere(_beds, 0.5, m, q + Vector3(cos(a) * 0.06, h * 0.5, sin(a) * 0.06), Vector3(0.07, h, 0.035), 6).rotation = Vector3(sin(a) * 0.5, a, cos(a) * 0.5)
 
 
 func _emit(sz: Vector3, c: Color, pos: Vector3) -> StandardMaterial3D:
@@ -403,6 +469,7 @@ func refresh_grow(animate := false) -> void:
 	else:
 		_gr_door.position.x = x
 	_gr_open = open
+	_refresh_beds(open)
 	for m in _grow_leds:
 		m.emission_energy_multiplier = (1.4 if open else 0.35) if _powered else 0.0
 	_refresh_tray()

@@ -390,3 +390,41 @@
   `playthrough_ch3` 41/41 (17 screenshots, software rendering at 1280×720).
 - Known: around the lake the map is crowded at whole-valley scale (shore flags, manifold,
   rover and old crate rings overlap). A zoomed shore inset would help.
+
+## Feedback round — base, map, rover, plants
+
+- **Entry and exit**: outside, the ramp now meets an airlock collar that stands proud of the hull,
+  with a lit interior. Its hatch slides up as E-1 comes within ~11 m of the ramp foot and closes
+  again when it drives away. Fades are shorter (0.16 s out, 0.28 s in), and the terrain meshes are
+  computed once on a worker thread at start-up and reused (the first trip outside no longer waits
+  for them; later trips reuse the cached meshes).
+- **Map**: ground E-1 has not seen stays dark (a 64×64 explored grid saved in `seen`, revealed
+  within 24 m of E-1's tracks, rebuilt from the trail for older saves). Landmarks, clues and
+  planting patches appear only once seen. Distinct icons, labels on dark pills nudged apart so
+  they do not overlap, a legend drawn with the real icons (only for what is on the map), a north
+  arrow, a 50 m scale bar and a faint 50 m grid.
+- **Cargo pad**: the loader pallet became a steel cargo pad beside the ramp foot with a hazard rim,
+  a beacon and a roller conveyor from the hatch. The first time E-1 sees the potted Veilbloom it
+  rolls down the belt onto the pad.
+- **Rover R-2**: new model (sloped nose, headlights, visor, rocker beams, fendered wheels, mast
+  camera, whip antenna) and a two-link folding arm (IK, gripper fingers). Loading: the rover drives
+  beside the pad, unfolds the arm, grips the pot and sets it on its bed. Planting out: it lifts
+  the pot off the bed and sets it down at the site. When E-1 goes inside, a following rover parks
+  in its painted bay on the other side of the ramp.
+- **Plants**: Dewfan is a rosette of tapered, arching leaves with a young inner whorl; Shelterbrush
+  a dense mound of rounded clumps with wiry seed-tipped twigs; Veilbloom a curved stem, two leaves
+  and a drooping glowing bell. All sway in the wind (off with reduced motion) and pop in with an
+  elastic grow. The ground under a patch is a soft moss carpet speckled with sand that fades into
+  the ground (transparent edge, no hard rim).
+- **Starters in the lab first**: after the comparison, E-1 sows Dewfan and Shelterbrush in the lab
+  propagator (two trays under a clear lid and a pink lamp). They germinate for 45 game minutes
+  (counts as a job for "Rest until jobs finish"), then E-1 collects the seedling trays and plants
+  them at the shore.
+- **Ship interior**: the grow room is twice the size (x 8.3–18.6, z 0.8–8.6) with two long racks and
+  wide aisles, painted aisle lines, three garden beds that fill in once there is water, the tank,
+  a potting bench and the seed bank in an east bay. The west block behind the shutter is now a
+  12 m garage with the heavy unit's own painted stall and charging post, plus a separate cargo hold
+  (numbered floor slots for crates, a parts rack) through a wide opening, so crates never take
+  the heavy unit's place. The work area is a proper workshop: steel bench with drawers, vice,
+  fabricator with a glowing build plate, work lamp, red tool cabinet, parts bins and a marked zone.
+- Checks: `test_runner` 210/210; `playthrough` 51/51; `playthrough_ch2` 74/74; `playthrough_ch3` 45/45.

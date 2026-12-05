@@ -176,30 +176,35 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 2. Take **ground samples** (E) at two different flags.
 3. **Laboratory** (science hall): compare the samples with Earth's foundation profiles. Dewfan and
    Shelterbrush are viable; the comparison screen explains why.
-4. Plant **Dewfan**, then **Shelterbrush**, each at a flag you choose. The prompt says how well the
+4. **Sow the starter seeds** in the lab propagator (E at the lab again). They germinate under the
+   lamp for 45 game minutes (Esc → Rest until jobs finish skips ahead). Then **collect the seedling
+   trays** and take them outside.
+5. Plant **Dewfan**, then **Shelterbrush**, each at a flag you choose. The prompt says how well the
    ground suits the plant (good / fair / poor and why). Poor sites are allowed; starters get a grace
    period, but they will not thrive there.
-5. Fill the **canister** at the WATER POINT on the lake edge and **water both seedlings**. Their
+6. Fill the **canister** at the WATER POINT on the lake edge and **water both seedlings**. Their
    leaves unfold. [Q] near a flag shows the plant's state, cover, moisture and wind.
-6. Report at the terminal. Mark the **drip manifold** site at the lake shore. The heavy unit installs
+7. Report at the terminal. Mark the **drip manifold** site at the lake shore. The heavy unit installs
    it (2 pipe polymer, 1 control board) and lays a feed line to the ship.
-7. Press E at each planted flag to **connect a drip branch**. The terminal page **Irrigation &
+8. Press E at each planted flag to **connect a drip branch**. The terminal page **Irrigation &
    shore** shows demand vs the manifold's 5 L/min. When grown plants ask for more, the water is shared
    by priority (Low / Normal / High) and valves can be closed.
-8. The **grow room** opens (water in the ship tank). Sow the **Veilbloom** at the nursery tray. Earth
+9. The **grow room** opens (water in the ship tank). Sow the **Veilbloom** at the nursery tray. Earth
    schedules the **rover** for the next 06:30.
-9. Terminal → **Rest until morning** (shows reserves and forecast first, a summary afterwards). The
-   rover pod lands beside the ship and the Veilbloom finishes growing.
-10. Open the pod: the **rover follows you**. Pot the Veilbloom in the grow room, bring the rover to
-    the **LOADER** pallet by the ramp and load it.
-11. Lead the rover to a sheltered, damp flag (drip water and Shelterbrush help) and **plant the
+10. Terminal → **Rest until morning** (shows reserves and forecast first, a summary afterwards). The
+    rover pod lands beside the ship and the Veilbloom finishes growing.
+11. Open the pod: the **rover follows you**. Pot the Veilbloom in the grow room: it rolls out of the hatch
+    on a conveyor to the **CARGO PAD** by the ramp. Bring the rover there and load it: its arm unfolds
+    and lifts the pot onto its bed. While you are inside, the rover waits in its painted bay beside
+    the ramp.
+12. Lead the rover to a sheltered, damp flag (drip water and Shelterbrush help) and **plant the
     Veilbloom** for good. An unsuitable site is refused with the reason.
-12. About 45 minutes later the **manifold loses pressure**. Bleed it at the lake (E). Dry plants hold
+13. About 45 minutes later the **manifold loses pressure**. Bleed it at the lake (E). Dry plants hold
     for a recovery window (relaxed 6 h, standard 4 h, hard 2 h) and then lose cover.
-13. Rest until the plants **spread** into a neighbouring patch on their own (only where the ground
+14. Rest until the plants **spread** into a neighbouring patch on their own (only where the ground
     suits them). Map [M] layers 1–4 show greenery, water, wildlife and a comparison with the first
     survey.
-14. **Scan** the new growth, then report at the terminal. **Chapter 3 complete.**
+15. **Scan** the new growth, then report at the terminal. **Chapter 3 complete.**
 
 ## Saves and settings
 
@@ -226,7 +231,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-`test_runner` runs 197 headless logic checks. Exit code 0 means they all passed. It covers:
+`test_runner` runs 210 headless logic checks. Exit code 0 means they all passed. It covers:
 - effects happen only once;
 - save/load round trips;
 - damaged saves;
@@ -236,7 +241,8 @@ godot --headless --path . res://tests/test_runner.tscn
 - Chapter 2: bore sites (outside the zone, too close, a fourth one), job states, invalid routes,
   a missing part, clog and power trips, a save during a queued job (materials used once),
   reachable cargo, loading version-1 saves;
-- Chapter 3: samples, suitability, hand watering, drip capacity shared by priority, greenhouse,
+- the map's explored ground (starts around the ship, grows where E-1 drives, rebuilt for old saves);
+- Chapter 3: samples, starters germinating in the lab before planting, suitability, hand watering, drip capacity shared by priority, greenhouse,
   rover delivery window, unsuitable sites refused, an irrigation failure restored from the same save
   on standard, hard and relaxed, deterministic spread only into suitable patches, the rare plant
   staying put, a measurable change of the shore, loading version-2 saves;
@@ -260,8 +266,9 @@ return, towing, construction view, resting, pump faults, lake, chapter card).
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch3.tscn -- --shots=/tmp/shots
 ```
 
-`playthrough_ch3` plays Chapter 3 from the end of Chapter 2 (sampling, planting, watering, drip
-branches, grow room, rest until morning, rover follow/load/unload, the irrigation failure, spread,
+`playthrough_ch3` plays Chapter 3 from the end of Chapter 2 (sampling, germinating the starters
+in the lab, planting, watering, drip branches, grow room, rest until morning, rover follow and the
+arm loading the pot, the irrigation failure, spread,
 map layers, chapter card).
 
 ## Project layout
