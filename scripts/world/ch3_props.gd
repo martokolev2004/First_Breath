@@ -320,6 +320,7 @@ func _build_irrigation(n: Node3D) -> void:
 	else:
 		# Manifold: a squat tank with a small pump, valve wheels and a status lamp.
 		Build.box(n, Vector3(1.6, 0.12, 1.2), Mats.solid(Color(0.3, 0.29, 0.28), 0.8), mp + Vector3(0, 0.06, 0))
+		Build.static_box(n, Vector3(1.5, 1.0, 1.1), mp + Vector3(0, 0.5, 0))
 		Build.cyl(n, 0.42, 0.42, 0.8, Mats.solid(Color(0.85, 0.86, 0.84), 0.45, 0.2), mp + Vector3(-0.3, 0.52, 0), Vector3.ZERO, 16)
 		Build.box(n, Vector3(0.5, 0.4, 0.5), _orange, mp + Vector3(0.45, 0.32, 0))
 		for i in 3:
@@ -399,6 +400,7 @@ func _build_pod(n: Node3D, rs: String) -> void:
 	var shell := Mats.solid(Color(0.9, 0.9, 0.88), 0.45, 0.2)
 	var scorch := Mats.solid(Color(0.22, 0.18, 0.16), 0.9)
 	Build.cyl(pod, 1.1, 1.5, 1.6, shell, Vector3(0, 0.8, 0), Vector3.ZERO, 16)
+	Build.static_box(pod, Vector3(2.4, 2.2, 2.4), Vector3(0, 1.1, 0), Vector3(0, 45, 0))
 	Build.cyl(pod, 1.55, 1.55, 0.25, scorch, Vector3(0, 0.12, 0), Vector3.ZERO, 16)
 	Build.cyl(pod, 0.6, 1.1, 0.5, shell, Vector3(0, 1.85, 0), Vector3.ZERO, 16)
 	Build.box(pod, Vector3(0.3, 0.6, 2.2), _orange, Vector3(0, 0.9, 0), Vector3(0, 45, 0))

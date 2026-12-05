@@ -38,6 +38,11 @@ static func cave_gap() -> Vector2:
 	return rockfall_center() - ravine_dir() * 2.2 + ravine_side() * 6.2
 
 
+## The cave mouth faces out toward the valley (and the iso camera).
+static func cave_face() -> Vector2:
+	return Vector2(1.0, 0.75).normalized()
+
+
 static func source_site() -> Vector2:
 	return Terrain.RAVINE_A - ravine_dir() * 1.0
 
@@ -154,6 +159,7 @@ static func obstacles() -> Array:
 	for p in Terrain.SPIRES:
 		out.append({"pos": p, "r": 3.0, "name": "the Three Fingers"})
 	out.append({"pos": Terrain.MESA, "r": Terrain.MESA_R + 2.0, "name": "the antenna rock step"})
+	out.append({"pos": cave_gap() - cave_face() * 2.8, "r": 3.2, "name": "the rock outcrop over the cavity"})
 	return out
 
 

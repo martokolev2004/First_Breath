@@ -13,6 +13,8 @@ const RESERVE_FACTOR := 0.4
 const TURN_RATE := 3.4
 const ACCEL := 6.0
 const VERTICAL_REACH := 2.2
+const HOP_V := 4.8         # small hop over low things (pipes)
+const LOW_MASK := 32       # collision layer of obstacles low enough to hop
 
 var model: ExplorerModel
 var camera: Camera3D
@@ -25,6 +27,10 @@ var focus_vertical := false
 var moving_speed := 0.0
 
 var _climbing := false
+var speed_factor := 1.0  # set by the world: wading slows E-1, damp motors too
+var _stun := 0.0
+var _push := Vector3.ZERO
+var _hop_cd := 0.0
 var _turn := 0.0
 
 
@@ -65,6 +71,26 @@ func face(p: Vector3) -> void:
 	tw.tween_property(self, "rotation:y", rotation.y + wrapf(target - rotation.y, -PI, PI), 0.25)
 
 
+## A low obstacle (a pipe) right ahead, with free space above it: worth a hop.
+func _low_ahead(facing: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3(0, 0.2, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + facing * 0.9, LOW_MASK)
+	q.exclude = [get_rid()]
+	if space.intersect_ray(q).is_empty():
+		return false
+	var top := from + Vector3(0, 0.55, 0)
+	var q2 := PhysicsRayQueryParameters3D.create(top, top + facing * 0.9, 1)
+	q2.exclude = [get_rid()]
+	return space.intersect_ray(q2).is_empty()
+
+
+## Knocked back (e.g. a short circuit): no control for a moment, sliding along push.
+func knock(push: Vector3, secs: float) -> void:
+	_push = push
+	_stun = secs
+
+
 func is_climbing() -> bool:
 	return _climbing
 
@@ -74,7 +100,8 @@ func _physics_process(delta: float) -> void:
 		model.update_motion(0.0, 0.0, delta)
 		return
 	var input := Vector2.ZERO
-	if not controls_locked:
+	_stun = maxf(_stun - delta, 0.0)
+	if not controls_locked and _stun <= 0.0:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := Vector3.ZERO
 	if input.length() > 0.05 and camera != null:
@@ -88,7 +115,7 @@ func _physics_process(delta: float) -> void:
 		if dir.length() > 1.0:
 			dir = dir.normalized()
 
-	var max_speed := SPEED_INDOOR if indoor else SPEED
+	var max_speed := (SPEED_INDOOR if indoor else SPEED) * speed_factor
 	if GameState.in_reserve():
 		max_speed *= RESERVE_FACTOR
 	var target_speed := 0.0
@@ -108,10 +135,19 @@ func _physics_process(delta: float) -> void:
 	facing = facing.normalized()
 	velocity.x = facing.x * moving_speed
 	velocity.z = facing.z * moving_speed
+	if _stun > 0.0:
+		velocity.x = _push.x
+		velocity.z = _push.z
+		moving_speed = 0.0
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	else:
 		velocity.y = -0.5
+	_hop_cd = maxf(_hop_cd - delta, 0.0)
+	if is_on_floor() and _hop_cd <= 0.0 and moving_speed > 1.0 and not indoor and _low_ahead(facing):
+		velocity.y = HOP_V
+		_hop_cd = 0.7
+		Audio.play("servo", -6.0, 1.5)
 	move_and_slide()
 	var real_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	if real_speed < moving_speed - 0.5:

@@ -300,7 +300,7 @@ func _gauge_pos() -> Vector2:
 	var away := (end - basin)
 	if away.length() < 1.0:
 		away = Vector2(-1, -1)
-	return basin + away.normalized() * 11.0 + away.normalized().orthogonal() * 2.5
+	return basin + away.normalized() * 13.6 + away.normalized().orthogonal() * 2.5
 
 
 # ------------------------------------------------------------------ prompts
@@ -857,9 +857,14 @@ func dev_complete() -> void:
 	wd["water"]["fault"] = ""
 	wd["water"]["lake"] = LAKE_FULL_DEV
 	wd["water"]["clogged_once"] = true
+	# A real route on the ground, so the pipe is drawn (and solid) after a dev jump.
+	var b := WorldLayout.basin_site()
+	var draft := [[-34.0, 16.5], [-14.0, 18.5], [4.0, 20.5], [b.x - 8.0, b.y - 1.0]]
+	wd["route"]["draft"] = draft
 	wd["route"]["confirmed"] = true
-	wd["route"]["segments"] = 1
-	wd["route"]["laid"] = 1
+	wd["route"]["segments"] = draft.size()
+	wd["route"]["laid"] = draft.size()
+	wd["route"]["length"] = float(Works.check_route(draft)["length"])
 	Works.add_items({"polymer": 4, "alloy": 6, "circuit": 2})
 	Works.changed.emit()
 

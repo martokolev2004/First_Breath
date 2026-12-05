@@ -123,9 +123,17 @@ func veil_site() -> String:
 	return str(veil().get("patch", ""))
 
 
+## Water point at the lake edge, toward the manifold: where the water is a hand deep,
+## so E-1 can dip the canister without driving in.
 func lake_shore() -> Vector2:
 	var b := WorldLayout.basin_site()
-	return b + (Habitat.MANIFOLD - b).normalized() * 9.6
+	var d := (Habitat.MANIFOLD - b).normalized()
+	if Works.lake_level() == -INF:
+		return b + d * 12.5
+	var r := 6.0
+	while r < 15.0 and Works.water_depth(b + d * r) > 0.08:
+		r += 0.25
+	return b + d * r
 
 
 func player_xz() -> Vector2:

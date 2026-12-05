@@ -43,6 +43,8 @@ static var _noise: FastNoiseLite
 static var _detail: FastNoiseLite
 static var _hills: FastNoiseLite
 static var _map_image: Image
+static var _cave_c := WorldLayout.cave_gap()
+static var _cave_f := WorldLayout.cave_face()
 
 
 static func _n() -> FastNoiseLite:
@@ -167,10 +169,6 @@ static func height(x: float, z: float) -> float:
 	if z > 60.0:
 		h = lerpf(h, -7.0 + n.get_noise_2d(x * 0.5, z * 0.5) * 2.0, smoothstep(118.0, 200.0, z))
 
-	# Dry basin south-east of the ship: the future first lake.
-	var db := p.distance_to(BASIN)
-	h -= 2.4 * (1.0 - smoothstep(0.0, 17.0, db))
-
 	# Skid trench the ship cut while sliding in from the north-west.
 	var sk := seg(p, SKID_A, SKID_B)
 	h -= 0.8 * (1.0 - smoothstep(2.0, 5.5, sk.x)) * smoothstep(0.0, 0.15, sk.y)
@@ -198,6 +196,19 @@ static func height(x: float, z: float) -> float:
 	var dp := p.distance_to(PLATEAU)
 	var ph := 32.0 * (1.0 - smoothstep(50.0, 62.0, dp)) + n.get_noise_2d(x * 0.3, z * 0.3) * 2.0
 	h = maxf(h, ph)
+
+	# Dry basin south-east of the ship: the future first lake. Carved last, so nothing
+	# above (the plateau floor in particular) fills it back in.
+	var db := p.distance_to(BASIN)
+	h -= 2.4 * (1.0 - smoothstep(0.0, 17.0, db))
+
+	# Hollow in front of the cavity mouth: the ground dips toward the opening and runs
+	# on down under the rock outcrop.
+	var cm := p - _cave_c
+	if cm.length_squared() < 64.0:
+		var u := cm.dot(-_cave_f)
+		var v := cm.dot(Vector2(-_cave_f.y, _cave_f.x))
+		h -= 1.4 * (1.0 - smoothstep(1.0, 2.7, absf(v))) * smoothstep(-3.8, 0.6, u) * (1.0 - smoothstep(3.5, 5.5, u))
 	return h
 
 

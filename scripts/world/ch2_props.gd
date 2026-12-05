@@ -11,7 +11,9 @@ var _robot_it: Interactable
 var _pad_lamp: StandardMaterial3D
 var _groups: Dictionary = {}  # name -> {"node": Node3D, "sig": String}
 var _lake: MeshInstance3D
-var _lake_mat: StandardMaterial3D
+var _lake_mat: ShaderMaterial
+var _wet: MeshInstance3D
+var _wet_r := -1.0
 var _outlet: CPUParticles3D
 var _tow_node: Node3D
 var _tow_line: MeshInstance3D
@@ -24,6 +26,10 @@ var _t := 0.0
 var _robot_pos := Vector3.ZERO
 var _robot_init := false
 var _spot_it: Interactable
+var _lay: Node3D
+var _lay_key := ""
+var _pipe_stack: Node3D
+var _weld := Mats.emissive(Color(1.0, 0.75, 0.35), 2.5)
 
 var _orange: StandardMaterial3D
 var _steel: StandardMaterial3D
@@ -32,6 +38,50 @@ var _pipe: StandardMaterial3D
 var _ghost: StandardMaterial3D
 var _ghost_bad: StandardMaterial3D
 var _crate_mat: StandardMaterial3D
+
+
+const WATER_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_opaque, specular_schlick_ggx;
+uniform vec4 deep : source_color = vec4(0.04, 0.17, 0.24, 1.0);
+uniform vec4 shallow : source_color = vec4(0.22, 0.47, 0.47, 1.0);
+uniform vec4 silt : source_color = vec4(0.52, 0.47, 0.38, 1.0);
+uniform vec4 sky : source_color = vec4(0.86, 0.68, 0.52, 1.0);
+uniform float calm = 1.0;
+varying float rr;
+varying vec3 wpos;
+float waves(vec2 p, float t) {
+	return sin(p.x * 1.1 + t * 0.9) * 0.45 + sin(p.y * 1.5 - t * 0.7) * 0.35
+		+ sin((p.x + p.y) * 2.7 + t * 1.6) * 0.18 + sin((p.x - p.y) * 4.1 - t * 2.1) * 0.08;
+}
+void vertex() {
+	rr = length(VERTEX.xz);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float r = clamp(rr, 0.0, 1.0);
+	vec2 p = wpos.xz;
+	float t = TIME * calm;
+	float e = 0.08;
+	float hx = waves(p + vec2(e, 0.0), t) - waves(p - vec2(e, 0.0), t);
+	float hz = waves(p + vec2(0.0, e), t) - waves(p - vec2(0.0, e), t);
+	vec3 wn = normalize(vec3(-hx * 0.35, 1.0, -hz * 0.35));
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	float depth = 1.0 - smoothstep(0.3, 1.0, r);
+	vec3 col = mix(shallow.rgb, deep.rgb, depth);
+	col = mix(silt.rgb, col, 1.0 - smoothstep(0.86, 1.0, r));
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	col = mix(col, sky.rgb, fres * 0.45);
+	float n = 0.5 + 0.5 * sin(p.x * 6.0 + t * 1.8) * sin(p.y * 5.3 - t * 1.4);
+	float band = smoothstep(0.93, 0.965, r) * (1.0 - smoothstep(0.97, 0.995, r));
+	col = mix(col, vec3(0.9, 0.88, 0.82), band * (0.15 + 0.3 * n));
+	ALBEDO = col;
+	ROUGHNESS = 0.05;
+	METALLIC = 0.0;
+	SPECULAR = 0.7;
+	ALPHA = mix(0.93, 0.5, smoothstep(0.75, 1.0, r)) * (1.0 - smoothstep(0.975, 1.0, r));
+}
+"""
 
 
 func _ready() -> void:
@@ -62,21 +112,15 @@ func _ready() -> void:
 	_robot_it = Interactable.make(robot, "heavy_robot", "Heavy unit " + Mission.HEAVY_SERIAL, Vector3(0, 0, 0), 3.4,
 		"Heavy industrial unit %s. Treads, drill arm, dozer blade, stabilizers." % Mission.HEAVY_SERIAL)
 	_robot_it.focus_bias = 2.5
+	# Solid body: E-1 cannot drive through the heavy unit.
+	Build.static_box(robot, Vector3(2.8, 2.6, 4.3), Vector3(0, 1.3, 0.1))
 	# Lake.
-	_lake_mat = StandardMaterial3D.new()
-	_lake_mat.albedo_color = Color(0.1, 0.3, 0.44, 0.9)
-	_lake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_lake_mat.roughness = 0.08
-	_lake_mat.metallic = 0.3
-	_lake_mat.emission_enabled = true
-	_lake_mat.emission = Color(0.1, 0.2, 0.25)
-	_lake_mat.emission_energy_multiplier = 0.3
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.0
-	disc.bottom_radius = 1.0
-	disc.height = 0.04
-	disc.radial_segments = 48
-	_lake = Build.mesh_instance(self, disc, _lake_mat, Chapter2.ground(WorldLayout.basin_site()))
+	_lake_mat = ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = WATER_SHADER
+	_lake_mat.shader = sh
+	_lake_mat.set_shader_parameter("calm", 1.0 if not Settings.reduced_motion else 0.25)
+	_lake = Build.mesh_instance(self, _water_disc(), _lake_mat, Chapter2.ground(WorldLayout.basin_site()))
 	_lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lake.visible = false
 	_outlet = Build.dust_particles(50 if not Settings.reduced_motion else 20, Vector3(0.2, 0.1, 0.2), Color(0.6, 0.8, 0.95, 0.8), 1.5, 0.12)
@@ -89,6 +133,19 @@ func _ready() -> void:
 		"Possible bore site. The moisture index rises toward whatever lies underneath.")
 	_spot_it.focus_bias = 0.8
 	_spot_it.visible = false
+	# Pipe being laid right now (grows behind the heavy unit) and the pipe stack it carries.
+	_lay = Node3D.new()
+	add_child(_lay)
+	_pipe_stack = Node3D.new()
+	_pipe_stack.position = Vector3(0, 2.38, -0.55)
+	robot.add_child(_pipe_stack)
+	for k in 5:
+		var row := int(k / 3)
+		var pipe := Build.cyl(_pipe_stack, 0.16, 0.16, 2.4, _pipe, Vector3(0, 0.3 * row, (k % 3 - 1) * 0.34 + (0.17 if row == 1 else 0.0)), Vector3(0, 0, 90), 10)
+		pipe.name = "Pipe%d" % k
+	for sx: float in [-0.95, 0.95]:
+		Build.box(_pipe_stack, Vector3(0.08, 0.6, 1.15), _orange, Vector3(sx, 0.12, 0))
+	_pipe_stack.visible = false
 	_sync_all(true)
 
 
@@ -107,6 +164,7 @@ func _process(delta: float) -> void:
 	_update_spot()
 	_update_water()
 	_update_tow()
+	_update_laying()
 	_sync_all(false)
 
 
@@ -139,7 +197,7 @@ func _activity() -> String:
 		"clear_rockfall":
 			return "drill" if ph.begins_with("Breaking") else "haul"
 		"install_pipe":
-			return "lay"
+			return "lay" if ph.begins_with("Laying") else "haul"
 	return "idle"
 
 
@@ -170,6 +228,42 @@ func _update_robot(delta: float) -> void:
 	robot.set_awake(true)
 	var charging := str(r["state"]) in ["charging", "recharging"] and Works.robot_pos().distance_to(WorldLayout.HEAVY_HOME) < 0.5
 	_pad_lamp.emission_energy_multiplier = (1.2 + 0.6 * sin(_t * 4.0)) if charging else 0.4
+
+
+func _update_laying() -> void:
+	var j := Works.robot_job()
+	var installing := not j.is_empty() and str(j["kind"]) == "install_pipe"
+	var left := 0
+	if installing:
+		left = int(j.get("segments", 1)) - int(Works.w()["route"]["laid"])
+	_pipe_stack.visible = installing and left > 0
+	for k in 5:
+		var pipe := _pipe_stack.get_node_or_null("Pipe%d" % k)
+		if pipe != null:
+			pipe.visible = k < mini(left + 1, 5)
+	var lp := Works.laying_progress()
+	var key := "" if lp.is_empty() else "%d:%d" % [int(lp["seg"]), int(float(lp["t"]) * 40.0)]
+	if key == _lay_key:
+		return
+	_lay_key = key
+	for c in _lay.get_children():
+		c.queue_free()
+	if lp.is_empty():
+		return
+	var pts := Works.route_points(Works.w()["route"]["draft"])
+	var seg := int(lp["seg"])
+	if seg + 1 >= pts.size():
+		return
+	var a := pts[seg]
+	var b := a.lerp(pts[seg + 1], float(lp["t"]))
+	var steps := maxi(int(a.distance_to(b) / 2.0), 1)
+	for k in steps:
+		var p0 := Chapter2.ground(a.lerp(b, float(k) / steps), 0.22)
+		var p1 := Chapter2.ground(a.lerp(b, float(k + 1) / steps), 0.22)
+		Build.segment(_lay, p0, p1, 0.16, _pipe)
+		_pipe_body(_lay, p0, p1)
+	# Fresh joint at the working end: a bright weld collar.
+	Build.sphere(_lay, 0.22, _weld, Chapter2.ground(b, 0.22), Vector3(1, 1, 1), 8)
 
 
 func _update_spot() -> void:
@@ -203,12 +297,16 @@ func _update_water() -> void:
 	var lake := Works.lake()
 	_lake.visible = lake > 0.5
 	var base := Terrain.height(WorldLayout.basin_site().x, WorldLayout.basin_site().y)
-	var level := 0.08 + 2.05 * clampf(lake / Works.LAKE_CAPACITY, 0.0, 1.0)
+	var level := (Works.lake_level() - base) if lake > 0.5 else 0.08
 	_lake.position.y = base + level
 	# The basin floor rises 2.4 m over 17 m (smoothstep): the shoreline is where the
 	# floor meets the water level. Slightly larger so the edge tucks into the slope.
 	var r := _shore_radius(level) + 0.6
 	_lake.scale = Vector3(r, 1.0, r)
+	var shore := _shore_radius(level) if lake > 0.5 else 0.0
+	if absf(shore - _wet_r) > 0.25:
+		_wet_r = shore
+		_rebuild_wet(shore)
 	var wt: Dictionary = Works.w()["water"]
 	_outlet.emitting = float(wt["flow"]) > 0.1
 	if _switch_label != null:
@@ -342,7 +440,7 @@ func _sync_all(force: bool) -> void:
 	if n != null:
 		_build_gap(n)
 	# Basin marker and excavation.
-	sig = _fl(Chapter2.WATER_TALK) + _fl(Chapter2.BASIN_MARK) + str(snappedf(float(Works.w()["basin_progress"]), 0.1))
+	sig = _fl(Chapter2.WATER_TALK) + _fl(Chapter2.BASIN_MARK) + _fl(Chapter2.BASIN_DUG) + str(Works.lake() > 40.0) + str(snappedf(float(Works.w()["basin_progress"]), 0.1))
 	n = _group("basin", sig, force)
 	if n != null:
 		_build_basin(n)
@@ -463,6 +561,7 @@ func _build_crates(n: Node3D) -> void:
 		holder.rotation = Vector3(deg_to_rad(6.0), yaw, deg_to_rad(-4.0))
 		n.add_child(holder)
 		_crate_model(holder, k)
+		Build.static_box(holder, Vector3(1.1, 0.8, 0.8), Vector3(0, 0.4, 0))
 		var contents: Dictionary = WorldLayout.CRATES[k]["contents"]
 		var parts := []
 		for item in contents:
@@ -473,26 +572,98 @@ func _build_crates(n: Node3D) -> void:
 
 func _build_gap(n: Node3D) -> void:
 	var g := WorldLayout.cave_gap()
-	var p := Chapter2.ground(g)
-	var d := WorldLayout.ravine_dir()
-	var yaw := atan2(d.x, d.y)
-	var holder := Node3D.new()
-	holder.position = p
-	holder.rotation.y = yaw
-	n.add_child(holder)
+	var f := WorldLayout.cave_face()      # out of the mouth, toward the valley
+	var sd := Vector2(-f.y, f.x)          # across the mouth
 	var opened := GameState.has_flag(Chapter2.DRILL_LOST)
-	var hole := Mats.solid(Color(0.02, 0.02, 0.025), 1.0)
-	Build.box(holder, Vector3(1.6 if opened else 0.25, 1.3, 0.1), hole, Vector3(0, 0.6, 1.0), Vector3(-15, 0, 0))
-	RockFactory.place(holder, Vector3(-1.5, -0.2, 1.4), Vector3(1.3, 1.6, 1.2), 30, 2, true)
-	RockFactory.place(holder, Vector3(1.5, -0.2, 1.4), Vector3(1.2, 1.4, 1.3), 80, 5, true)
-	RockFactory.place(holder, Vector3(0, 1.3, 1.7), Vector3(1.8, 0.6, 1.0), 10, 3, false)
+	# Natural ground level around the outcrop (outside the hollow).
+	var rim := Terrain.height(g.x + f.x * 5.0, g.y + f.y * 5.0)
+	var at := func(u: float, v: float, dy := 0.0) -> Vector3:
+		var q := g - f * u + sd * v
+		return Vector3(q.x, Terrain.height(q.x, q.y) + dy, q.y)
+	var yaw := rad_to_deg(atan2(-f.x, -f.y))
+	var tint := Color(0.92, 0.86, 0.82)
+	# Outcrop: two jambs, a lintel slab over the opening and a mass of rock behind,
+	# so the opening reads as a mouth in a low rock shoulder.
+	RockFactory.place(n, at.call(1.1, -2.0, -0.3), Vector3(1.4, 1.9, 1.6), yaw + 20, 2, true, tint)
+	RockFactory.place(n, at.call(1.2, 2.0, -0.3), Vector3(1.3, 1.8, 1.7), yaw - 35, 5, true, tint)
+	var lq := g - f * 1.7
+	RockFactory.place(n, Vector3(lq.x, rim + 1.15, lq.y), Vector3(2.6, 0.75, 1.6), yaw + 5, 3, true, tint)
+	RockFactory.place(n, at.call(3.4, -1.2, -0.2), Vector3(2.3, 2.2, 2.1), yaw + 60, 1, true, tint)
+	RockFactory.place(n, at.call(3.6, 1.5, -0.2), Vector3(2.1, 2.0, 2.2), yaw - 10, 4, true, tint)
+	RockFactory.place(n, at.call(5.0, 0.0, -0.2), Vector3(2.6, 1.8, 2.4), yaw + 100, 0, true, tint)
+	RockFactory.place(n, at.call(2.6, -3.3, -0.2), Vector3(1.2, 1.2, 1.3), yaw + 40, 6, true, tint)
+	RockFactory.place(n, at.call(2.8, 3.4, -0.2), Vector3(1.1, 1.3, 1.2), yaw + 10, 7, true, tint)
+	# Rubble spilled down the hollow.
+	for i in 7:
+		var rr := RandomNumberGenerator.new()
+		rr.seed = 400 + i
+		var sz := rr.randf_range(0.18, 0.42)
+		RockFactory.place(n, at.call(rr.randf_range(-3.0, 0.2), rr.randf_range(-2.2, 2.2), -0.05), Vector3(sz, sz * 0.7, sz), rr.randf_range(0, 360), i, false, tint)
+	# The throat: a dark tube going down under the outcrop, lit only near its lip.
+	var mouth_w := 1.15 if opened else 0.28
+	var mouth_h := 1.25 if opened else 0.9
+	n.add_child(_cave_throat(at.call(0.7, 0.0), f, sd, mouth_w, mouth_h))
+	if not opened:
+		# Before the collapse: only a crack between fallen blocks.
+		RockFactory.place(n, at.call(0.9, -0.75, 0.0), Vector3(0.7, 0.9, 0.6), yaw, 2, true, tint)
+		RockFactory.place(n, at.call(0.9, 0.75, 0.0), Vector3(0.65, 0.85, 0.6), yaw + 50, 3, true, tint)
+	# Frost where the cold air spills out over the lip.
+	var frost := Mats.solid(Color(0.66, 0.72, 0.78), 0.5)
+	for i in 9:
+		var a := PI * (0.1 + 0.8 * float(i) / 8.0)
+		var fp: Vector3 = at.call(0.75, cos(a) * (mouth_w + 0.1))
+		fp.y += sin(a) * mouth_h * 0.9 + 0.05
+		Build.sphere(n, 0.08 + 0.03 * float(i % 3), frost, fp, Vector3(1.5, 0.3, 1.0), 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 5:
+		Build.sphere(n, 0.22, frost, at.call(0.3 - i * 0.35, (i % 2 - 0.5) * 0.7, 0.01), Vector3(1.3, 0.04, 0.9), 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if opened:
-		var frost := Build.dust_particles(14, Vector3(0.5, 0.4, 0.2), Color(0.85, 0.95, 1.0, 0.35), 0.4, 0.12)
-		frost.position = Vector3(0, 0.6, 0.8)
-		frost.direction = Vector3(0, 0.3, -1)
-		holder.add_child(frost)
-		Interactable.make(n, "cave_gap", "Cavity gap", p - Vector3(d.x, 0, d.y) * 0.6, 2.0,
-			"A gap beside the rockfall. Cold, still air breathes out of it. The drill beacon pings from somewhere below.")
+		var mist := Build.dust_particles(18, Vector3(0.7, 0.4, 0.3), Color(0.85, 0.95, 1.0, 0.3), 0.35, 0.3)
+		mist.position = at.call(0.4, 0.0, 0.6)
+		mist.direction = Vector3(f.x, -0.15, f.y)
+		n.add_child(mist)
+		Interactable.make(n, "cave_gap", "Cavity gap", at.call(-1.0, 0.0), 2.0,
+			"A low mouth in the rock beside the rockfall. Cold, still air breathes out of it and frost rims the lip. The drill beacon pings from somewhere below.")
+
+
+## Inward-facing tapered tube from the mouth down into the dark, with a black plug at the end.
+func _cave_throat(lip: Vector3, f: Vector2, sd: Vector2, w: float, hgt: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 9
+	var segs := 14
+	var into := Vector3(-f.x, 0, -f.y)
+	var side := Vector3(sd.x, 0, sd.y)
+	var rows := []
+	for k in rings:
+		var t := float(k) / (rings - 1)
+		var c := lip + into * (t * 4.2) + Vector3(0, hgt * 0.5 - t * 2.4, 0)
+		var sw := w * lerpf(1.0, 0.7, t)
+		var sh := hgt * 0.5 * lerpf(1.0, 0.75, t)
+		var col := Color(0.30, 0.24, 0.21).lerp(Color(0.015, 0.015, 0.02), smoothstep(0.0, 0.55, t))
+		var row := []
+		for si in segs + 1:
+			var a := TAU * si / segs
+			var jag := 1.0 + 0.12 * sin(a * 3.0 + k * 1.7)
+			row.append([c + side * cos(a) * sw * jag + Vector3(0, sin(a) * sh * jag, 0), col])
+		rows.append(row)
+	for k in rings - 1:
+		for si in segs:
+			var q := [rows[k][si], rows[k + 1][si], rows[k + 1][si + 1], rows[k][si + 1]]
+			for idx: int in [0, 2, 1, 0, 3, 2]:
+				st.set_color(q[idx][1])
+				st.add_vertex(q[idx][0])
+	# Black plug at the far end.
+	var endc := lip + into * 4.2 + Vector3(0, hgt * 0.5 - 2.4, 0)
+	for si in segs:
+		for v: Array in [[endc, Color.BLACK], rows[rings - 1][si], rows[rings - 1][si + 1]]:
+			st.set_color(Color.BLACK)
+			st.add_vertex(v[0])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = Mats.vertex_color(1.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 func _build_basin(n: Node3D) -> void:
@@ -509,12 +680,13 @@ func _build_basin(n: Node3D) -> void:
 		var sp := Chapter2.ground(q)
 		Build.cyl(n, 0.04, 0.04, 1.2, _steel, sp + Vector3(0, 0.6, 0), Vector3.ZERO, 6)
 		Build.box(n, Vector3(0.35, 0.22, 0.03), blue, sp + Vector3(0.19, 1.08, 0))
-	var basin_sign := Build.label3d(n, "FIRST LAKE" if Works.lake() > 40.0 else "DRY BASIN\nfuture lake", Vector3(b.x, base + 4.5, b.y), 56, Color(0.6, 0.85, 1.0), 0.01, true)
+	var basin_sign := Build.label3d(n, "FIRST LAKE" if Works.lake() > 40.0 else "DRY BASIN\nfuture lake", Vector3(b.x, base + 6.5, b.y), 56, Color(0.6, 0.85, 1.0), 0.01, true)
 	basin_sign.outline_size = 10
 	var mp := Chapter2.ground(b + Vector2(-8, -3))
-	if GameState.has_flag(Chapter2.BASIN_MARK):
+	if GameState.has_flag(Chapter2.BASIN_MARK) and not GameState.has_flag(Chapter2.BASIN_DUG):
 		_stake(n, mp, "EXCAVATE", _orange)
-	Interactable.make(n, "basin_marker", "Dry basin edge", mp, 2.0, "")
+	if not GameState.has_flag(Chapter2.BASIN_DUG):
+		Interactable.make(n, "basin_marker", "Dry basin edge", mp, 2.0, "")
 	var prog := float(Works.w()["basin_progress"])
 	if prog <= 0.0:
 		return
@@ -526,6 +698,65 @@ func _build_basin(n: Node3D) -> void:
 		var a := 0.7 + i * 1.5
 		var q := b + Vector2(cos(a), sin(a)) * 19.0
 		Build.sphere(n, 2.2 * prog, spoil, Chapter2.ground(q, -0.3), Vector3(1.4, 0.45, 1.0), 12)
+
+
+## Unit radial disc for the lake surface (fine enough for smooth ripples and the shore fade).
+static func _water_disc() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := 18
+	var segs := 72
+	for ri in rings:
+		var r0 := float(ri) / rings
+		var r1 := float(ri + 1) / rings
+		for si in segs:
+			var a0 := TAU * si / segs
+			var a1 := TAU * (si + 1) / segs
+			var v := [Vector3(cos(a0) * r0, 0, sin(a0) * r0), Vector3(cos(a0) * r1, 0, sin(a0) * r1),
+				Vector3(cos(a1) * r1, 0, sin(a1) * r1), Vector3(cos(a1) * r0, 0, sin(a1) * r0)]
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[k])
+	return st.commit()
+
+
+## Darker wet sand along the shoreline: hugs the ground, fades out up the bank.
+func _rebuild_wet(radius: float) -> void:
+	if _wet != null:
+		_wet.queue_free()
+		_wet = null
+	if radius <= 1.5:
+		return
+	var c := WorldLayout.basin_site()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs := 72
+	var inner := radius - 0.8
+	var outer := radius + 1.6
+	var rows := [[inner, 0.55], [radius, 0.5], [radius + 0.6, 0.3], [outer, 0.0]]
+	for ri in rows.size() - 1:
+		for si in segs:
+			var a0 := TAU * si / segs
+			var a1 := TAU * (si + 1) / segs
+			var quad := []
+			for pr: Array in [[ri, a0], [ri + 1, a0], [ri + 1, a1], [ri, a1]]:
+				var rad: float = rows[pr[0]][0]
+				var q := c + Vector2(cos(pr[1]), sin(pr[1])) * rad
+				quad.append([Vector3(q.x, Terrain.height(q.x, q.y) + 0.04, q.y), float(rows[pr[0]][1])])
+			for k: int in [0, 1, 2, 0, 2, 3]:
+				st.set_color(Color(0.22, 0.16, 0.12, quad[k][1]))
+				st.add_vertex(quad[k][0])
+	st.generate_normals()
+	_wet = MeshInstance3D.new()
+	_wet.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.6
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_wet.material_override = m
+	_wet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_wet)
 
 
 ## A flat-shaded disc that hugs the terrain, for dug ground.
@@ -566,6 +797,20 @@ func _ground_patch(c: Vector2, radius: float, col: Color) -> MeshInstance3D:
 	return mi
 
 
+## Collision for a laid pipe run: solid, but low enough that E-1 hops it (layer 32).
+func _pipe_body(parent: Node3D, a: Vector3, b: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1 | 32
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.34, 0.34, a.distance_to(b))
+	cs.shape = sh
+	sb.add_child(cs)
+	parent.add_child(sb)
+	sb.global_transform = Transform3D(Basis.looking_at(b - a, Vector3.UP), (a + b) * 0.5)
+
+
 func _route_anchor(parent: Node3D, p: Vector3, mat: Material) -> void:
 	Build.box(parent, Vector3(0.3, 0.5, 0.3), mat, p + Vector3(0, 0.25, 0))
 	Build.box(parent, Vector3(0.5, 0.06, 0.5), mat, p + Vector3(0, 0.02, 0))
@@ -596,6 +841,8 @@ func _build_route(n: Node3D) -> void:
 			var p1 := Chapter2.ground(a.lerp(b, float(k + 1) / steps), 0.22)
 			var s := Build.segment(n, p0, p1, 0.16 if solid else 0.12, mat)
 			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if solid else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if solid:
+				_pipe_body(n, p0, p1)
 		_route_anchor(n, Chapter2.ground(b), _steel if solid else mat)
 	# Outlet at the basin end.
 	if pts.size() > 1:
@@ -608,6 +855,7 @@ func _build_route(n: Node3D) -> void:
 		pump.position = ip
 		n.add_child(pump)
 		Build.box(pump, Vector3(1.6, 1.1, 1.2), Mats.solid(Color(0.3, 0.45, 0.55), 0.5, 0.3), Vector3(0, 0.55, 0))
+		Build.static_box(pump, Vector3(1.6, 1.1, 1.2), Vector3(0, 0.55, 0))
 		Build.cyl(pump, 0.35, 0.35, 0.3, _steel, Vector3(0, 1.25, 0), Vector3.ZERO, 12)
 		Build.label3d(pump, "PUMP", Vector3(0, 1.5, 0.62), 36, Color(0.85, 0.95, 1.0), 0.006)
 		var sp := Chapter2.ground(Chapter2._pump_switch_pos())

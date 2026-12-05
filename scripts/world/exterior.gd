@@ -16,6 +16,10 @@ var _dust: CPUParticles3D
 var _ravine: Node3D
 var _grace := 1.0
 var _nav_t := 0.0
+var _splash: CPUParticles3D
+var _wading := false
+var _short_cool := 0.0
+var _was_damp := false
 
 
 func _ready() -> void:
@@ -499,6 +503,7 @@ func _process(delta: float) -> void:
 	if camera != null:
 		_dust.global_position = camera.focus + Vector3(0, 3, 0)
 	_nav_t += delta
+	_water_hazard(delta)
 	var nav: OmniLight3D = ship["nav"]
 	nav.light_energy = 1.2 if (Settings.reduced_flashes or fmod(_nav_t, 2.0) < 0.3) else 0.1
 
@@ -547,3 +552,100 @@ func _on_effect(e: String) -> void:
 		antenna.burst()
 		if camera != null:
 			camera.shake = 0.6
+
+
+# ------------------------------------------------------------- water hazard
+
+const WADE_DEPTH := 0.12   # water over the treads: slow, splashing, a warning
+const SHORT_DEPTH := 0.55  # water at the drive bus: short circuit
+const DAMP_MINUTES := 45.0
+
+
+## E-1 is not sealed. Shallow water slows it; deep water shorts the drive motors.
+func _water_hazard(delta: float) -> void:
+	if player == null or not is_instance_valid(player) or not GameState.active:
+		return
+	if _splash == null:
+		_splash = _make_splash()
+	var p := player.global_position
+	var depth := Works.water_depth(Vector2(p.x, p.z))
+	if player.is_climbing():
+		depth = 0.0
+	_short_cool = maxf(_short_cool - delta, 0.0)
+	var damp := GameState.clock() < float(GameState.data.get("wet_until", -1.0))
+	if _was_damp and not damp:
+		Mission.toast.emit("E-1 drive motors dry again. Full speed back.", "good")
+	_was_damp = damp
+	var f := 1.0
+	if depth > WADE_DEPTH:
+		f = lerpf(0.7, 0.35, clampf((depth - WADE_DEPTH) / (SHORT_DEPTH - WADE_DEPTH), 0.0, 1.0))
+		GameState.drain(0.2 * delta)
+	if damp:
+		f *= 0.65
+	player.speed_factor = f
+	var wading := depth > WADE_DEPTH
+	_splash.emitting = wading and player.moving_speed > 0.2
+	_splash.global_position = Vector3(p.x, Works.lake_level() if wading else p.y, p.z)
+	if wading and not _wading:
+		Mission.toast.emit("Water over the treads. E-1 is not sealed: deep water will short the drive motors.", "warn")
+		Audio.play("beep")
+	_wading = wading
+	if depth > SHORT_DEPTH and _short_cool <= 0.0:
+		_short_circuit(p)
+
+
+func _short_circuit(p: Vector3) -> void:
+	_short_cool = 5.0
+	GameState.drain(8.0)
+	GameState.data["wet_until"] = GameState.clock() + DAMP_MINUTES
+	Audio.play("alarm")
+	_sparks(p + Vector3(0, 0.9, 0))
+	var b := WorldLayout.basin_site()
+	var out := Vector2(p.x - b.x, p.z - b.y)
+	out = out.normalized() if out.length() > 0.1 else Vector2(1, 0)
+	player.knock(Vector3(out.x, 0, out.y) * 3.2, 1.4)
+	Mission.say("VESTA", "Short circuit on E-1's drive bus: the water reached the motors. Charge lost, and the motors run slow until they dry out (about %d min). Keep out of deep water." % int(DAMP_MINUTES))
+
+
+func _make_splash() -> CPUParticles3D:
+	var sp := CPUParticles3D.new()
+	sp.amount = 24 if not Settings.reduced_motion else 8
+	sp.lifetime = 0.7
+	sp.local_coords = false
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sp.emission_sphere_radius = 0.5
+	sp.direction = Vector3(0, 1, 0)
+	sp.spread = 40.0
+	sp.gravity = Vector3(0, -7, 0)
+	sp.initial_velocity_min = 1.0
+	sp.initial_velocity_max = 2.2
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	q.material = Mats.particle(Color(0.75, 0.88, 1.0, 0.85))
+	sp.mesh = q
+	sp.color = Color(0.75, 0.88, 1.0, 0.85)
+	sp.emitting = false
+	add_child(sp)
+	return sp
+
+
+func _sparks(pos: Vector3) -> void:
+	var sp := CPUParticles3D.new()
+	sp.amount = 40 if not Settings.reduced_motion else 12
+	sp.lifetime = 0.8
+	sp.one_shot = true
+	sp.explosiveness = 0.9
+	sp.direction = Vector3(0, 1, 0)
+	sp.spread = 70.0
+	sp.gravity = Vector3(0, -9, 0)
+	sp.initial_velocity_min = 2.0
+	sp.initial_velocity_max = 4.5
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	q.material = Mats.particle(Color(1.0, 0.85, 0.4))
+	sp.mesh = q
+	sp.color = Color(1.0, 0.85, 0.4)
+	add_child(sp)
+	sp.global_position = pos
+	sp.emitting = true
+	get_tree().create_timer(1.5).timeout.connect(sp.queue_free)

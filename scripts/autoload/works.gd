@@ -303,11 +303,13 @@ func cancel(id: int) -> String:
 func phases(j: Dictionary) -> Array:
 	var kind := str(j["kind"])
 	if kind == "install_pipe":
+		# Pump first at the intake, then the unit drives the route laying pipe behind it.
 		var segs := int(j.get("segments", 1))
-		var out := []
+		var pts := route_points(w()["route"]["draft"])
+		var out := [["Installing the pump", 3.0]]
 		for i in segs:
-			out.append(["Laying segment %d of %d" % [i + 1, segs], 2.0])
-		out.append(["Installing the pump", 3.0])
+			var seg_len := pts[i].distance_to(pts[i + 1]) if i + 1 < pts.size() else 10.0
+			out.append(["Laying segment %d of %d" % [i + 1, segs], clampf(seg_len / 5.0, 2.0, 8.0)])
 		return out
 	if kind == "fab_pipe":
 		return [["Fabricating %d segments" % int(j.get("segments", 1)), 4.0 + int(j.get("segments", 1))]]
@@ -405,6 +407,34 @@ func step(minutes: float) -> void:
 		hab.step(minutes)
 
 
+## While laying pipe the heavy unit drives along the segment it is laying.
+func _follow_pipe(j: Dictionary, seg: int, t: float) -> void:
+	var pts := route_points(w()["route"]["draft"])
+	if seg + 1 >= pts.size():
+		return
+	var a := pts[seg]
+	var b := pts[seg + 1]
+	var p := a.lerp(b, t)
+	var r: Dictionary = w()["robot"]
+	r["x"] = p.x
+	r["z"] = p.y
+	var nv := (b - a).normalized()
+	if nv.length() > 0.0:
+		r["yaw"] = atan2(-nv.x, -nv.y)
+
+
+## How far the pipe currently being laid has got: {"seg": index, "t": 0..1}, or {} when none.
+func laying_progress() -> Dictionary:
+	var j := robot_job()
+	if j.is_empty() or str(j["kind"]) != "install_pipe" or str(j["state"]) != "working":
+		return {}
+	var pi := int(j["phase"])
+	if pi < 1 or pi > int(j.get("segments", 1)):
+		return {}
+	var ph := phases(j)
+	return {"seg": pi - 1, "t": clampf(float(j["t"]) / maxf(float(ph[pi][1]), 0.01), 0.0, 1.0)}
+
+
 func _robot_target(j: Dictionary) -> Vector2:
 	var t: Array = j["target"]
 	return Vector2(float(t[0]), float(t[1]))
@@ -477,7 +507,7 @@ func _move_robot(to: Vector2, dt: float) -> bool:
 	var r: Dictionary = w()["robot"]
 	var p := robot_pos()
 	var goal := to
-	var via := next_waypoint(p, to)
+	var via := _avoid(p, next_waypoint(p, to))
 	if via != to:
 		# Head for the corner; arriving there is not arriving at the goal.
 		var dv := via - p
@@ -573,6 +603,8 @@ func _step_robot(dt: float) -> bool:
 	r["phase"] = pname
 	r["energy"] = maxf(energy - float(KINDS[str(job["kind"])].get("drain", 1.0)) * dt, 0.0)
 	job["t"] = float(job["t"]) + dt
+	if str(job["kind"]) == "install_pipe" and pi >= 1:
+		_follow_pipe(job, pi - 1, clampf(float(job["t"]) / maxf(float(ph[pi][1]), 0.01), 0.0, 1.0))
 	_on_job_tick(job)
 	if float(job["t"]) >= float(ph[pi][1]):
 		job["t"] = 0.0
@@ -636,7 +668,10 @@ func _on_job_started(j: Dictionary) -> void:
 func _on_job_tick(j: Dictionary) -> void:
 	match str(j["kind"]):
 		"install_pipe":
-			var laid := mini(int(j["phase"]), int(j.get("segments", 1)))
+			if int(j["phase"]) >= 1 and not bool(w()["water"]["pump"]):
+				w()["water"]["pump"] = true  # the pump went in first, at the intake
+				changed.emit()
+			var laid := clampi(int(j["phase"]) - 1, 0, int(j.get("segments", 1)))
 			if laid != int(w()["route"]["laid"]):
 				w()["route"]["laid"] = laid
 				changed.emit()
@@ -754,6 +789,22 @@ func _step_water(dt: float) -> bool:
 	return changed_any
 
 
+## Height of the lake surface, or -INF when the basin is dry.
+func lake_level() -> float:
+	if lake() <= 0.5:
+		return -INF
+	var b := WorldLayout.basin_site()
+	return Terrain.height(b.x, b.y) + 0.08 + 1.8 * clampf(lake() / LAKE_CAPACITY, 0.0, 1.0)
+
+
+## Water depth over the ground at p (metres), 0 on dry ground.
+func water_depth(p: Vector2) -> float:
+	var lv := lake_level()
+	if lv == -INF or p.distance_to(WorldLayout.basin_site()) > 22.0:
+		return 0.0
+	return maxf(lv - Terrain.height(p.x, p.y), 0.0)
+
+
 ## Distinct, readable water/supply state (never colour alone).
 func water_status() -> Dictionary:
 	var wt: Dictionary = w()["water"]
@@ -799,6 +850,61 @@ func water_status() -> Dictionary:
 
 
 # ------------------------------------------------------------------ route
+
+## Keep-out circles for the heavy unit: boulders, landmarks and, once it holds water,
+## the lake (it may work in the shallows at the edge, never drive through deep water).
+func _circles() -> Array:
+	var out := obstacles().duplicate()
+	if lake_level() != -INF:
+		out.append({"pos": WorldLayout.basin_site(), "r": lake_keep_radius(), "name": "the lake"})
+	return out
+
+
+var _keep_cache := Vector2(-1.0, 0.0)  # (lake volume, radius)
+
+
+## Radius out to which the lake is deeper than the heavy unit's treads (0.35 m).
+func lake_keep_radius() -> float:
+	var vol := snappedf(lake(), 5.0)
+	if _keep_cache.x == vol:
+		return _keep_cache.y
+	var b := WorldLayout.basin_site()
+	var r := 0.0
+	while r < 17.0 and water_depth(b + Vector2(r, 0.0)) > 0.35:
+		r += 0.5
+	_keep_cache = Vector2(vol, r)
+	return r
+
+
+## Steer round the first keep-out circle that the straight run p→via would cross.
+func _avoid(p: Vector2, via: Vector2) -> Vector2:
+	var d := via - p
+	var length := d.length()
+	if length < 0.05:
+		return via
+	var n := d / length
+	var best_t := INF
+	var hit := {}
+	for c in _circles():
+		var cp: Vector2 = c["pos"]
+		var cr := float(c["r"]) + 1.4
+		if cr <= 1.5 or p.distance_to(cp) < cr or via.distance_to(cp) < cr:
+			continue
+		var t := clampf((cp - p).dot(n), 0.0, length)
+		if (p + n * t).distance_to(cp) < cr and t < best_t:
+			best_t = t
+			hit = c
+	if hit.is_empty():
+		return via
+	var hp: Vector2 = hit["pos"]
+	var hr := float(hit["r"]) + 2.4
+	var side := Vector2(-n.y, n.x)
+	var sgn := 1.0 if (p + n * best_t - hp).dot(side) >= 0.0 else -1.0
+	# Aim at the rim point a quarter turn ahead of where we stand, on the near side.
+	var out := (p - hp).normalized()
+	var w := hp + (out + side * sgn * 1.2).normalized() * hr
+	return w
+
 
 func obstacles() -> Array:
 	if _obstacles.is_empty():

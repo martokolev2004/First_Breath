@@ -596,6 +596,22 @@ func _chapter3() -> void:
 	Mission.complete_dialogue("ch3_verify")
 	check(GameState.has_flag(Chapter3.CH3) and done[0], "Chapter 3 completes")
 
+	print("-- heavy unit keeps out of the lake; E-1 and water")
+	var bsn := WorldLayout.basin_site()
+	check(Works.lake() > 300.0 and Works.lake_keep_radius() > 5.0, "the full lake has a keep-out radius (%.1f m)" % Works.lake_keep_radius())
+	Works.w()["robot"]["x"] = bsn.x - 20.0
+	Works.w()["robot"]["z"] = bsn.y
+	var deepest := 0.0
+	var arrived := false
+	for i in 400:
+		arrived = Works._move_robot(bsn + Vector2(20.0, 0.5), 0.05)
+		deepest = maxf(deepest, Works.water_depth(Works.robot_pos()))
+		if arrived:
+			break
+	check(arrived and deepest < 0.4, "heavy unit drives round the lake, not through it (deepest %.2f m)" % deepest)
+	check(Works.water_depth(bsn) > 1.0 and Works.water_depth(bsn + Vector2(30, 0)) == 0.0, "water depth: deep in the middle, none on dry ground")
+	check(Works.water_depth(Chapter3.lake_shore()) < 0.12, "the water point is at the edge, not in deep water")
+
 	print("-- version 2 saves load with Chapter 3 defaults")
 	var old := GameState.default_data("standard")
 	old["version"] = 2
