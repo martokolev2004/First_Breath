@@ -209,3 +209,38 @@
 - How placing anchors in the route view feels with a mouse.
 - How the lake looks as it fills, and the pipe's look along the valley.
 - Pacing: how long the jobs take with and without resting.
+
+### Playtest feedback (Chapter 2, round 1)
+- **Fixed: stuck on the entrance shelf after climbing the lip.** A guard along the shelf's south
+  edge also covered the corner above the lip, cutting it off from the exit. The guard now stops
+  where the corner joins the shelf. The rendered playthrough now drives from the lip to the exit
+  instead of teleporting.
+- **The test bores were redesigned.** Earth no longer hands over three fixed survey points.
+  - It marks a **prospect zone**: a staked, dashed ring, 10 m in radius.
+  - Inside it, the player drives around reading a live surface moisture index and picks **three
+    bore sites**: at least 6 m apart, on ground under 12°.
+  - Each site queues its own test bore. All three come up dry.
+  - Each core is collected from the tray beside its hole.
+  - The readings depend on how close a site is to the hidden hollow, which runs from the ravine
+    gap into the zone. The bore with the strongest echo is the one to scan.
+  - The probe goes to the closest point on the hollow's line, so where the player drilled shapes
+    where the drill head is lost.
+  - The seeded rock layout is unchanged. Rocks that fell inside the zone are dropped after their
+    random values are drawn, so every other rock stays where it was.
+- **New heavy unit model.**
+  - Tracks with turning road wheels.
+  - A yellow hull with an engine deck, exhaust and a sensor head with a spinning lidar.
+  - A folding lattice drill mast that stands up over the hole.
+  - A rotary head that slides down the mast, adding rods from a side rack.
+  - The bit at the foot of the string.
+  - Hydraulic outriggers, a rear dozer blade, a core tray, lamps, a beacon and a status strip.
+  - Effects: dust and cuttings while drilling, vapour while cooling, exhaust while working.
+  - The unit turns so the mast is over the hole.
+  - Folded, the unit still fits the cargo bay door.
+- **The cavity is sculpted rock instead of boxes.**
+  - The rock is one height-shaped surface: broken ledge drops, jagged walls rising from each
+    level, a crevasse between the ledges and the ramp, mineral banding and frost toward the ice.
+  - Added stalagmite clusters, stalactites under rock lips, ice crystals, frozen puddles, pebbles,
+    rubble and a few solid boulders.
+  - The walkable surfaces follow their unchanged collision within a few centimetres.
+  - Lighting: soft cold fill lights and a dim directional light, so the shapes read.

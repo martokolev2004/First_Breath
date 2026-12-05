@@ -115,17 +115,21 @@ or climbing, but it can still drive home.
 
 Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter 1 complete").
 
-**Part 4 — Mark the test site**
-1. **Main terminal**: Earth sends a test sector and the heavy unit's wake codes.
+**Part 4 — Choose the bore sites**
+1. **Main terminal**: Earth marks a prospect zone and sends the heavy unit's wake codes.
 2. **Cargo bay**: wake the heavy unit. It drives out and parks west of the ship (yellow pad).
-3. Outside, the sector is west of the ship, south of the ravine mouth. Read the **three survey
-   points** (E). Each plants a field marker with a reading.
-4. Press E on a marker to **queue the test bore**. The heavy unit travels, lowers its stabilizers,
-   drills (dust), handles the sample and cools the drill. The WORK panel (bottom right) shows each
-   state. Meanwhile you can tow cargo crates home (see Part 6).
+3. The **prospect zone** is the staked, dashed ring west of the ship, south of the ravine mouth.
+   Inside it, the prompt shows the live **surface moisture index** under E-1. Press **E** where you
+   want a bore. You choose **three sites**, at least 6 m apart, on level ground.
+4. Each site queues a test bore. The heavy unit goes to each in turn:
+   - it lowers its outriggers and raises its drill mast;
+   - the rotary head drives the drill string down, rod by rod (dust and cuttings);
+   - it pulls the core and cools the drill (vapour).
+   The WORK panel (bottom right) shows each state. Meanwhile you can tow cargo crates home (Part 6).
    To skip waiting: main terminal → **Rest until jobs finish** (time ×30; stops at any fault; Esc stops).
-5. The bore is **dry**. Take the **core sample** at the rig, then **scan (Q)** near the bore: a hollow.
-   The heavy unit probes for a new position and its **drill head falls into the cavity**.
+5. All three bores are **dry**. Take each **core** from the tray beside its hole. One bore echoed
+   strongest (the one nearest the hollow): **scan (Q)** there. A hollow runs under the valley.
+   The heavy unit probes above it, and its **drill head falls into the cavity**.
 
 **Part 5 — Down into the ravine**
 6. A **gap opens beside the ravine rockfall**. Squeeze in (E).
@@ -179,15 +183,16 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-`test_runner` runs 121 headless logic checks. Exit code 0 means they all passed. It covers:
+`test_runner` runs 125 headless logic checks. Exit code 0 means they all passed. It covers:
 - effects happen only once;
 - save/load round trips;
 - damaged saves;
 - terrain slopes;
 - antenna lock;
 - reserve mode;
-- Chapter 2: job states, invalid routes, a missing part, clog and power trips, a save during a
-  queued job (materials used once), reachable cargo, loading version-1 saves.
+- Chapter 2: bore sites (outside the zone, too close, a fourth one), job states, invalid routes,
+  a missing part, clog and power trips, a save during a queued job (materials used once),
+  reachable cargo, loading version-1 saves.
 
 ```bash
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough.tscn -- --shots=/tmp/shots

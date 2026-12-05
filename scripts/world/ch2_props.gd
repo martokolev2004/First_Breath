@@ -23,6 +23,7 @@ var _carry: Node3D
 var _t := 0.0
 var _robot_pos := Vector3.ZERO
 var _robot_init := false
+var _spot_it: Interactable
 
 var _orange: StandardMaterial3D
 var _steel: StandardMaterial3D
@@ -83,6 +84,11 @@ func _ready() -> void:
 	_outlet.gravity = Vector3(0, -6, 0)
 	_outlet.emitting = false
 	add_child(_outlet)
+	# Candidate bore site: follows the explorer inside the prospect zone.
+	_spot_it = Interactable.make(self, "bore_spot", "Bore site", Vector3.ZERO, 2.0,
+		"Possible bore site. The moisture index rises toward whatever lies underneath.")
+	_spot_it.focus_bias = 0.8
+	_spot_it.visible = false
 	_sync_all(true)
 
 
@@ -98,6 +104,7 @@ func _process(delta: float) -> void:
 	if not GameState.active:
 		return
 	_update_robot(delta)
+	_update_spot()
 	_update_water()
 	_update_tow()
 	_sync_all(false)
@@ -126,7 +133,7 @@ func _activity() -> String:
 				return "sample"
 			return "cool"
 		"probe":
-			return "travel" if ph.begins_with("Repos") else "drill"
+			return "stabilize" if ph.begins_with("Repos") else "drill"
 		"excavate_basin":
 			return "dig"
 		"clear_rockfall":
@@ -153,10 +160,30 @@ func _update_robot(delta: float) -> void:
 	robot.position = _robot_pos
 	robot.rotation.y = lerp_angle(robot.rotation.y, float(r["yaw"]), 1.0 - exp(-delta * 4.0))
 	robot.set_activity(_activity())
+	var j := Works.robot_job()
+	if not j.is_empty() and str(j["state"]) in ["working", "cooling"]:
+		var ph := Works.phases(j)
+		var pi := int(j["phase"])
+		if pi < ph.size():
+			robot.set_progress(float(j["t"]) / maxf(float(ph[pi][1]), 0.01))
 	robot.set_drill_head(bool(r["drill"]))
 	robot.set_awake(true)
 	var charging := str(r["state"]) in ["charging", "recharging"] and Works.robot_pos().distance_to(WorldLayout.HEAVY_HOME) < 0.5
 	_pad_lamp.emission_energy_multiplier = (1.2 + 0.6 * sin(_t * 4.0)) if charging else 0.4
+
+
+func _update_spot() -> void:
+	if player == null or not is_instance_valid(player):
+		Chapter2.spot = Vector2.INF
+		_spot_it.visible = false
+		return
+	var fwd := -player.global_basis.z
+	var p := Vector2(player.global_position.x + fwd.x * 1.2, player.global_position.z + fwd.z * 1.2)
+	Chapter2.spot = p
+	var show := GameState.has_flag(Chapter2.AWAKE) and Chapter2.bores_planted() < Chapter2.BORES and WorldLayout.in_prospect(p)
+	_spot_it.visible = show
+	if show:
+		_spot_it.global_position = Chapter2.ground(p)
 
 
 static func _shore_radius(level: float) -> float:
@@ -291,18 +318,19 @@ func _fl(flag: String) -> String:
 
 
 func _sync_all(force: bool) -> void:
-	# Survey points and field markers.
-	var sig := _fl(Chapter2.AWAKE)
-	for s in Chapter2.SURVEYS:
-		sig += _fl(s)
-	var n := _group("survey", sig, force)
+	# Prospect zone stakes.
+	var sig := _fl(Chapter2.SITE_TALK) + _fl(Chapter2.HOLLOW)
+	var n := _group("zone", sig, force)
 	if n != null:
-		_build_survey(n)
-	# Bore site.
-	sig = _fl(Chapter2.BORE_DONE) + _fl(Chapter2.CORE) + _fl(Chapter2.DRILL_LOST) + str(Works.w()["bore"]) + str(not Works.find_job("drill_test", true).is_empty())
+		_build_zone(n)
+	# Bore sites, their holes, spoil and core trays (spoil grows while drilling).
+	sig = str(Chapter2.bores()) + _fl(Chapter2.DRILL_LOST) + str(Works.w()["bore"])
+	var j := Works.robot_job()
+	if not j.is_empty() and str(j["kind"]) == "drill_test":
+		sig += "p%.1f" % Works.job_progress(j)
 	n = _group("bore", sig, force)
 	if n != null:
-		_build_bore(n)
+		_build_bores(n)
 	# Crates in the field.
 	sig = _fl(Chapter2.SITE_TALK) + str(Works.w()["crates"])
 	n = _group("crates", sig, force)
@@ -334,35 +362,80 @@ func _stake(parent: Node3D, pos: Vector3, label: String, mat: Material) -> void:
 		Build.label3d(parent, label, pos + Vector3(0, 2.0, 0), 34, Color(1.0, 0.85, 0.55), 0.006, true)
 
 
-func _build_survey(n: Node3D) -> void:
-	if not GameState.has_flag(Chapter2.AWAKE):
+func _build_zone(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter2.SITE_TALK) or GameState.has_flag(Chapter2.HOLLOW):
 		return
-	for s in Chapter2.SURVEYS:
-		var p := Chapter2.ground(WorldLayout.SURVEY[s])
-		var idx: int = Chapter2.SURVEYS.find(s) + 1
-		if GameState.has_flag(s):
-			_stake(n, p, "MARKER %d · %d" % [idx, int(WorldLayout.SURVEY_READING[s]["score"])], _orange)
-		else:
-			var ring := Build.torus(n, 0.9, 1.0, Mats.beam(Color(0.45, 0.95, 1.0), 0.5), p + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3(1, 0.1, 1))
+	var c := WorldLayout.PROSPECT_CENTER
+	var r := WorldLayout.PROSPECT_RADIUS
+	var flag := Mats.solid(Color(1.0, 0.55, 0.15), 0.6)
+	var white := Mats.solid(Color(0.92, 0.9, 0.85), 0.6)
+	# Dashed ground line and stakes with pennants around the ring.
+	var dash := Mats.emissive(Color(1.0, 0.7, 0.3), 0.5)
+	for k in 64:
+		if k % 2 == 1:
+			continue
+		var a0 := TAU * k / 64.0
+		var a1 := TAU * (k + 1) / 64.0
+		var p0 := c + Vector2(cos(a0), sin(a0)) * r
+		var p1 := c + Vector2(cos(a1), sin(a1)) * r
+		var d := Build.segment(n, Chapter2.ground(p0, 0.05), Chapter2.ground(p1, 0.05), 0.06, dash)
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for k in 12:
+		var a := TAU * k / 12.0
+		var p := Chapter2.ground(c + Vector2(cos(a), sin(a)) * r)
+		Build.cyl(n, 0.04, 0.04, 1.3, white, p + Vector3(0, 0.65, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.4, 0.22, 0.02), flag if k % 2 == 0 else white, p + Vector3(0.21, 1.18, 0))
+	var sign_pos := Chapter2.ground(c + Vector2(0, r + 1.5))
+	Build.label3d(n, "PROSPECT ZONE", sign_pos + Vector3(0, 2.4, 0), 40, Color(1.0, 0.8, 0.5), 0.007, true)
+	Build.label3d(n, "choose 3 bore sites", sign_pos + Vector3(0, 1.95, 0), 28, Color(1.0, 0.9, 0.75), 0.007, true)
+
+
+func _build_bores(n: Node3D) -> void:
+	var spoil_mat := Mats.solid(Color(0.48, 0.36, 0.28), 1.0)
+	var active := Works.robot_job()
+	for i in Chapter2.bores_planted():
+		var b: Dictionary = Chapter2.bores()[i]
+		var xy := Chapter2.bore_xy(i)
+		var p := Chapter2.ground(xy)
+		var done := Chapter2.bore_done(i)
+		var drilling := not active.is_empty() and str(active["kind"]) == "drill_test" and int(active.get("bore", -1)) == i and str(active["state"]) in ["working", "cooling"]
+		var prog := 1.0 if done else (Works.job_progress(active) if drilling else 0.0)
+		# Stake with a pennant beside the site (out of the mast's way).
+		var stake := p + Vector3(-1.4, 0, 0.4)
+		Build.cyl(n, 0.04, 0.04, 1.5, _steel, stake + Vector3(0, 0.75, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.45, 0.26, 0.02), _orange, stake + Vector3(0.24, 1.35, 0))
+		var label := "BORE %d · %d%%" % [i + 1, int(b["moist"])]
+		if done:
+			label = "BORE %d · DRY · echo %d" % [i + 1, int(b["echo"])]
+		Build.label3d(n, label, stake + Vector3(0, 1.9, 0), 30, Color(1.0, 0.85, 0.55), 0.006, true)
+		if prog <= 0.0:
+			var ring := Build.torus(n, 0.55, 0.62, Mats.beam(Color(1.0, 0.7, 0.3), 0.6), p + Vector3(0, 0.06, 0), Vector3.ZERO, Vector3(1, 0.1, 1))
 			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			Build.label3d(n, "SURVEY %d" % idx, p + Vector3(0, 1.0, 0), 30, Color(0.55, 0.95, 1.0), 0.006, true)
-		Interactable.make(n, s, "Field marker %d" % idx if GameState.has_flag(s) else "Survey point %d" % idx, p, 1.9,
-			"Earth's test sector, point %d. %s" % [idx, ("Reading: " + str(WorldLayout.SURVEY_READING[s]["text"])) if GameState.has_flag(s) else "Not read yet."])
-
-
-func _build_bore(n: Node3D) -> void:
-	if Works.find_job("drill_test", true).is_empty():
-		return
-	var p := Chapter2.ground(Chapter2.bore_pos())
-	if GameState.has_flag(Chapter2.BORE_DONE):
-		Build.cyl(n, 0.32, 0.32, 0.04, _dark, p + Vector3(0, 0.03, 0), Vector3.ZERO, 14)
-		var spoil := Mats.solid(Color(0.5, 0.38, 0.3), 1.0)
-		Build.sphere(n, 1.0, spoil, p + Vector3(1.2, 0.0, 0.4), Vector3(1.0, 0.25, 0.8), 10)
-		if not GameState.has_flag(Chapter2.CORE):
-			Build.box(n, Vector3(0.9, 0.2, 0.35), _steel, p + Vector3(-1.0, 0.1, 0.6))
-			Build.cyl(n, 0.08, 0.08, 0.8, Mats.solid(Color(0.6, 0.5, 0.42), 0.9), p + Vector3(-1.0, 0.25, 0.6), Vector3(0, 0, 90), 8)
-	Interactable.make(n, "bore_rig", "Test bore", p + Vector3(-1.0, 0, 0.6), 2.2,
-		"Test bore site. " + ("Depth 9.2 m, dry. Cold air seeps from the hole." if GameState.has_flag(Chapter2.BORE_DONE) else "Drilling in progress."))
+		else:
+			# Cuttings spread around the hole as the bit goes deeper.
+			var s := clampf(prog, 0.15, 1.0)
+			Build.sphere(n, 1.0, spoil_mat, p + Vector3(0.9, -0.05, 0.3), Vector3(1.1 * s, 0.35 * s, 0.9 * s), 10)
+			Build.sphere(n, 1.0, spoil_mat, p + Vector3(-0.6, -0.05, -0.5), Vector3(0.7 * s, 0.25 * s, 0.6 * s), 10)
+			Build.cyl(n, 0.3, 0.38, 0.06, _dark, p + Vector3(0, 0.02, 0), Vector3.ZERO, 14)
+		if done:
+			# Casing collar over the hole and a core tray beside it.
+			Build.cyl(n, 0.2, 0.2, 0.35, _steel, p + Vector3(0, 0.17, 0), Vector3.ZERO, 12)
+			Build.cyl(n, 0.14, 0.14, 0.37, _dark, p + Vector3(0, 0.18, 0), Vector3.ZERO, 12)
+			var tray := p + Vector3(1.2, 0, -1.0)
+			Build.box(n, Vector3(1.3, 0.16, 0.45), _steel, tray + Vector3(0, 0.08, 0))
+			if not bool(b.get("core", false)):
+				for k in 3:
+					Build.cyl(n, 0.07, 0.07, 0.38, Mats.solid(Color(0.58 - k * 0.05, 0.47, 0.38), 0.95), tray + Vector3(-0.42 + k * 0.42, 0.22, 0), Vector3(0, 0, 90), 8)
+		Interactable.make(n, "bore_%d" % (i + 1), "Bore %d" % (i + 1), p + Vector3(1.2, 0, -1.0), 2.2,
+			"Bore site %d. Surface moisture index %d.%s" % [i + 1, int(b["moist"]),
+				(" Depth 9.2 m, dry. Echo %s (%d)." % [WorldLayout.echo_word(int(b["echo"])), int(b["echo"])]) if done else ""])
+	# The probe hole (where the drill head was lost).
+	if GameState.has_flag(Chapter2.DRILL_LOST):
+		var pb: Array = Works.w()["bore"]
+		if pb.size() == 2:
+			var pp := Chapter2.ground(Vector2(float(pb[0]), float(pb[1])))
+			Build.cyl(n, 0.55, 0.7, 0.08, _dark, pp + Vector3(0, 0.02, 0), Vector3.ZERO, 14)
+			Build.sphere(n, 1.0, spoil_mat, pp + Vector3(0.9, -0.05, 0.4), Vector3(0.9, 0.3, 0.8), 10)
 
 
 func _crate_model(parent: Node3D, id: String) -> void:

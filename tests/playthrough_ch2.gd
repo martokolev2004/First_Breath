@@ -84,22 +84,38 @@ func _route() -> void:
 	main.camera.zoom = 16.0
 	await secs(0.8)
 	await shot("c2_03_heavy_outside")
-	for s in Chapter2.SURVEYS:
-		check(await use(s, g(WorldLayout.SURVEY[s], 0.0), Vector3(1, 0, 1)), "survey point %s highlighted" % s)
-	check(Chapter2.surveys_done() == 3, "three field markers planted")
-	await use("survey_2", g(WorldLayout.SURVEY["survey_2"], 0.0), Vector3(1, 0, 1))
-	check(Works.has_open("drill_test"), "test bore queued from the marker")
+	# The prospect zone: pick three sites inside it, kept apart.
+	var zc := WorldLayout.PROSPECT_CENTER
+	var sites := [zc + Vector2(-4.0, -3.5), zc + Vector2(5.0, 2.0), zc + Vector2(-2.0, 6.0)]
+	await tp(g(zc + Vector2(12.0, 0.0)), 0.0)
+	await secs(0.3)
+	check(focus_id() != "bore_spot", "no bore site offered outside the zone")
+	for k in sites.size():
+		var sp: Vector2 = sites[k]
+		await tp(g(sp + Vector2(0.0, 1.2)), 0.0)
+		await secs(0.3)
+		check(focus_id() == "bore_spot", "bore site %d offered here (focus %s)" % [k + 1, focus_id()])
+		await tap("interact")
+		await secs(0.4)
+		if k == 0:
+			await shot("c2_04a_site_marked")
+	check(Chapter2.bores_planted() == 3 and Works.has_open("drill_test"), "three bore sites marked, bores queued")
 	var t := 0.0
-	while str(Works.find_job("drill_test")["state"]) != "working" and t < 30.0:
+	while (Works.robot_job().is_empty() or str(Works.robot_job()["state"]) != "working") and t < 40.0:
 		await secs(0.5)
 		t += 0.5
-	await tp(g(WorldLayout.SURVEY["survey_2"] + Vector2(7, 7)), 0.8)
-	await secs(5.0)
+	await tp(g(sites[0] + Vector2(7, 7)), 0.8)
+	main.camera.zoom = 18.0
+	await secs(6.0)
 	await shot("c2_04_drilling")
 	check(str(Works.robot()["phase"]) != "", "heavy unit working on site (%s)" % Works.robot()["phase"])
-	check(await rest_until(func() -> bool: return flag(Chapter2.BORE_DONE)), "rest until the bore ends: dry")
-	await use("bore_rig", g(Chapter2.bore_pos() + Vector2(-1.0, 0.6), 0.0), Vector3(-1, 0, 1))
-	check(flag(Chapter2.CORE), "core sample collected")
+	check(await rest_until(func() -> bool: return flag(Chapter2.BORE_DONE), 90.0), "rest until all three bores end: dry")
+	for k in 3:
+		var bxy := Chapter2.bore_xy(k)
+		check(await use("bore_%d" % (k + 1), g(bxy + Vector2(1.2, -1.0), 0.0), Vector3(1, 0, 0), 1.3), "core tray %d highlighted" % (k + 1))
+	check(flag(Chapter2.CORE), "three cores collected")
+	await tp(g(Chapter2.bore_xy(Chapter2.strongest_bore()) + Vector2(3, 3)), 0.8)
+	await secs(0.3)
 	main.do_scan()
 	await secs(0.5)
 	check(flag(Chapter2.HOLLOW), "scan at the bore reveals the hollow")
@@ -152,7 +168,14 @@ func _route() -> void:
 	check(await use("cave_lip_up", Vector3(-4.0, CaveWorld.LANDING_Y, 6.9), Vector3(0, 0, 1), 0.8), "lip highlighted")
 	await secs(2.0)
 	check(main.player.global_position.y > -0.3, "climbed the lip to the entrance shelf")
-	check(await use("cave_exit", CaveWorld.EXIT, Vector3(1, 0, 0), 1.0), "exit highlighted")
+	# Drive to the exit for real (a guard once cut the shelf corner off from it).
+	await drive(Vector3(-0.08, 0, -1), 2.2)
+	await secs(0.3)
+	var ex: Vector3 = main.player.global_position
+	check(Vector2(ex.x - CaveWorld.EXIT.x, ex.z - CaveWorld.EXIT.z).length() < 2.6, "drove from the lip to the exit (%s)" % ex)
+	check(focus_id() == "cave_exit", "exit highlighted (focus %s)" % focus_id())
+	await tap("interact")
+	await secs(0.4)
 	await secs(1.6)
 	check(main.world_name == "exterior", "back in the valley")
 	var rp := props_robot()

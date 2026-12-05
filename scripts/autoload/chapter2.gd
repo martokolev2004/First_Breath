@@ -5,7 +5,7 @@ extends Node
 
 const SITE_TALK := "ch2_site_brief"
 const AWAKE := "ch2_heavy_awake"
-const SURVEYS := ["survey_1", "survey_2", "survey_3"]
+const BORES := 3
 const BORE_DONE := "ch2_bore_dry"
 const CORE := "ch2_core_sample"
 const HOLLOW := "ch2_hollow_found"
@@ -29,11 +29,11 @@ const CH2 := "chapter2_complete"
 
 var SITE_LINES := [
 	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Mission desk three."},
-	{"speaker": "ODUYA", "kind": "earth", "text": "E-1, Tomas. We re-ran the orbital pass. The strongest return under your valley sits west of the ship, south of the ravine mouth. I'm sending you the sector now."},
-	{"speaker": "ODUYA", "kind": "earth", "text": "Before we commit the drill, read the surface in three places. Plant a field marker at each one. Then you pick where we bore."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "E-1, Tomas. We re-ran the orbital pass. The strongest return under your valley sits west of the ship, south of the ravine mouth. I'm marking a prospect zone around it."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "Inside that zone, you pick three bore sites. Your sensor reads the surface moisture as you drive: use it. Keep the sites at least six metres apart, so the three cores tell us something."},
 	{"speaker": "VOSS", "kind": "earth", "text": "And your colleague in the bay finally gets to work. Wake codes for KT-0417-B are on their way. Wake it at the bay; it drives itself out."},
 	{"speaker": "VOSS", "kind": "earth", "text": "One more thing. The crash threw our cargo crates all over the valley. While the big one works, tow home what you can. Some of it we'll need."},
-	{"speaker": "E-1", "kind": "explorer", "text": "[happy whirr] Three readings. Three markers. One very large friend. Understood."},
+	{"speaker": "E-1", "kind": "explorer", "text": "[happy whirr] Three holes, my choice. One very large friend to dig them. Understood."},
 ]
 
 var WATER_LINES := [
@@ -71,12 +71,70 @@ func say(speaker: String, text: String, kind := "computer") -> void:
 	Mission.say(speaker, text, kind)
 
 
-func surveys_done() -> int:
+## Where the explorer would plant the next bore site (set every frame by the valley props).
+var spot := Vector2.INF
+
+
+func bores() -> Array:
+	return Works.w()["bores"]
+
+
+func bores_planted() -> int:
+	return bores().size()
+
+
+func bore_xy(i: int) -> Vector2:
+	var b: Dictionary = bores()[i]
+	return Vector2(float(b["x"]), float(b["z"]))
+
+
+func bore_done(i: int) -> bool:
+	return bool((bores()[i] as Dictionary).get("done", false))
+
+
+func bores_done() -> int:
 	var n := 0
-	for s in SURVEYS:
-		if f(s):
+	for i in bores_planted():
+		if bore_done(i):
 			n += 1
 	return n
+
+
+func cores_taken() -> int:
+	var n := 0
+	for b in bores():
+		if bool((b as Dictionary).get("core", false)):
+			n += 1
+	return n
+
+
+## The bore with the strongest echo (the one closest to the hollow), or -1.
+func strongest_bore() -> int:
+	var best := -1
+	var e := -1
+	for i in bores_planted():
+		var v := int((bores()[i] as Dictionary)["echo"])
+		if v > e:
+			e = v
+			best = i
+	return best
+
+
+## Why a bore site cannot go at p ("" when it can).
+func site_problem(p: Vector2) -> String:
+	if p == Vector2.INF or not WorldLayout.in_prospect(p):
+		return "Outside Earth's prospect zone. Drive into the staked ring."
+	for i in bores_planted():
+		var d := p.distance_to(bore_xy(i))
+		if d < WorldLayout.BORE_SPACING:
+			return "Too close to bore site %d (%.0f m). Keep %d m apart." % [i + 1, d, int(WorldLayout.BORE_SPACING)]
+	var slope := rad_to_deg(acos(clampf(Terrain.slope_at(p.x, p.y), -1.0, 1.0)))
+	if slope > WorldLayout.BORE_SLOPE_MAX:
+		return "Ground too steep for the drill rig here (%d°)." % int(slope)
+	var stand := p + Vector2(0, HeavyRobot.DRILL_REACH)
+	if rad_to_deg(acos(clampf(Terrain.slope_at(stand.x, stand.y), -1.0, 1.0))) > WorldLayout.BORE_SLOPE_MAX:
+		return "No level ground for the heavy unit beside this spot."
+	return ""
 
 
 func carrying_head() -> bool:
@@ -92,10 +150,8 @@ static func ground(p: Vector2, lift := 0.0) -> Vector3:
 
 
 func bore_pos() -> Vector2:
-	var b: Array = Works.w()["bore"]
-	if b.size() == 2:
-		return Vector2(float(b[0]), float(b[1]))
-	return WorldLayout.SURVEY["survey_2"]
+	var i := strongest_bore()
+	return bore_xy(i) if i >= 0 else WorldLayout.PROSPECT_CENTER
 
 
 func robot_world_pos() -> Vector3:
@@ -111,29 +167,29 @@ func objective() -> Dictionary:
 	if not f(AWAKE):
 		return {"title": "Wake the heavy unit", "scene": "interior", "target": ShipLayout.BAY_DOOR, "marker": true,
 			"hint": "The wake codes arrived. The heavy unit waits in the cargo bay."}
-	if surveys_done() < 3:
-		var nxt := ""
-		for s in SURVEYS:
-			if not f(s):
-				nxt = s
-				break
-		return {"title": "Survey the test site (%d of 3)" % surveys_done(), "scene": "exterior",
-			"target": ground(WorldLayout.SURVEY[nxt]), "marker": true,
-			"hint": "Earth's sector is west of the ship, south of the ravine mouth. Read each surface with [E] to plant a field marker. Cargo crates can be towed home at any time."}
-	var drill := Works.find_job("drill_test")
+	if bores_planted() < BORES:
+		return {"title": "Choose bore sites (%d of %d)" % [bores_planted(), BORES], "scene": "exterior",
+			"target": ground(WorldLayout.PROSPECT_CENTER), "marker": not WorldLayout.in_prospect(spot),
+			"hint": "Earth's prospect zone is the staked ring west of the ship. Inside it, drive around watching the moisture index and press [E] where you want a bore. Keep sites %d m apart. Crates can be towed home at any time." % int(WorldLayout.BORE_SPACING)}
 	if not f(BORE_DONE):
-		if drill.is_empty():
-			return {"title": "Order a test bore", "scene": "exterior", "target": ground(WorldLayout.SURVEY["survey_2"]), "marker": true,
-				"hint": "Pick a field marker and press [E] to queue the heavy unit. Earth favours the strongest reading (63)."}
-		return {"title": "Test bore in progress", "scene": "exterior", "target": ground(bore_pos()), "marker": true,
-			"hint": "%s: %s. Meanwhile, tow cargo crates home (%d of 6). At the ship terminal you can rest until the job ends." % [
-				Mission.HEAVY_SERIAL, Works.job_status(drill), Works.crates_home()]}
+		var j := Works.robot_job()
+		var st := Works.job_status(j) if not j.is_empty() and str(j["kind"]) == "drill_test" else "on the way"
+		return {"title": "Test bores in progress (%d of %d done)" % [bores_done(), BORES], "scene": "exterior", "target": robot_world_pos(), "marker": true,
+			"hint": "%s: %s. Meanwhile, tow cargo crates home (%d of 6). At the ship terminal you can rest until the jobs end." % [
+				Mission.HEAVY_SERIAL, st, Works.crates_home()]}
 	if not f(CORE):
-		return {"title": "Collect the core sample", "scene": "exterior", "target": ground(bore_pos()), "marker": true,
-			"hint": "The bore came up dry. Earth wants the core anyway: it is in the sample tray at the rig."}
+		var nxt := 0
+		for i in bores_planted():
+			if not bool((bores()[i] as Dictionary).get("core", false)):
+				nxt = i
+				break
+		return {"title": "Collect the cores (%d of %d)" % [cores_taken(), BORES], "scene": "exterior", "target": ground(bore_xy(nxt)), "marker": true,
+			"hint": "All three bores came up dry. Earth wants the cores anyway: each is in the tray beside its hole."}
 	if not f(HOLLOW):
-		return {"title": "Scan the bore site", "scene": "exterior", "target": ground(bore_pos()), "marker": true,
-			"hint": "Stand near the dry bore and press [Q]. The echo under this site was too strong for dry rock."}
+		var sb := strongest_bore()
+		return {"title": "Scan at bore %d" % (sb + 1), "scene": "exterior", "target": ground(bore_xy(sb)), "marker": true,
+			"hint": "Bore %d echoed %s (%d). Too strong for dry rock. Stand by it and press [Q]." % [sb + 1,
+				WorldLayout.echo_word(int(bores()[sb]["echo"])), int(bores()[sb]["echo"])]}
 	if not f(DRILL_LOST):
 		var pj := Works.find_job("probe")
 		return {"title": "Probing for a new position", "scene": "exterior", "target": robot_world_pos(), "marker": true,
@@ -247,8 +303,8 @@ func _gauge_pos() -> Vector2:
 
 # ------------------------------------------------------------------ prompts
 
-const IDS := ["terminal", "cargo_bay", "lab", "workbench", "rockfall", "survey_1", "survey_2", "survey_3",
-	"bore_rig", "cave_gap", "cave_exit", "cave_down_1", "cave_down_2", "cave_down_3", "cave_lip_up",
+const IDS := ["terminal", "cargo_bay", "lab", "workbench", "rockfall", "bore_spot", "bore_1", "bore_2", "bore_3",
+	"cave_gap", "cave_exit", "cave_down_1", "cave_down_2", "cave_down_3", "cave_lip_up",
 	"drill_head", "ice_sample", "heavy_robot", "basin_marker", "pump_switch", "strainer", "lake_gauge",
 	"crate_C1", "crate_C2", "crate_C3", "crate_C4", "crate_C5", "crate_C6"]
 
@@ -261,12 +317,15 @@ func prompt(id: String) -> String:
 	if id.begins_with("crate_"):
 		var c := id.substr(6)
 		return "Tow %s" % WorldLayout.CRATES[c]["label"]
-	if id.begins_with("survey_"):
-		if not f(id):
-			return "Read the surface and plant a field marker"
-		if Works.find_job("drill_test", true).is_empty():
-			return "Queue the test bore here (reading %d)" % int(WorldLayout.SURVEY_READING[id]["score"])
-		return "Field marker (reading %d)" % int(WorldLayout.SURVEY_READING[id]["score"])
+	if id == "bore_spot":
+		return "Mark bore site %d here (moisture %d)" % [bores_planted() + 1, WorldLayout.moisture_index(spot) if spot != Vector2.INF else 0]
+	if id.begins_with("bore_"):
+		var i := int(id.substr(5)) - 1
+		if i >= bores_planted():
+			return "Bore site"
+		if bore_done(i) and not bool(bores()[i].get("core", false)):
+			return "Take core %d" % (i + 1)
+		return "Bore %d" % (i + 1)
 	match id:
 		"terminal":
 			if _pending_dialogue() != "":
@@ -286,8 +345,6 @@ func prompt(id: String) -> String:
 			if f(WATER_TALK) and not f(ROCK_MARK):
 				return "Plant a clearing marker"
 			return "Ravine rockfall"
-		"bore_rig":
-			return "Take the core sample" if f(BORE_DONE) and not f(CORE) else "Test bore"
 		"cave_gap":
 			return "Squeeze into the cavity"
 		"cave_exit":
@@ -325,11 +382,15 @@ func availability(id: String) -> String:
 		if carrying_head():
 			return "My manipulator is holding the drill head."
 		return ""
-	if id.begins_with("survey_"):
+	if id == "bore_spot":
 		if not f(AWAKE):
-			return "Earth has not assigned a test site yet."
-		if f(id) and f(SURVEYS[0]) and surveys_done() < 3 and Works.find_job("drill_test", true).is_empty():
-			return "Read all three surfaces before choosing a bore site (%d of 3)." % surveys_done()
+			return "Wake the heavy unit first: it does the drilling."
+		if bores_planted() >= BORES:
+			return "All three bore sites are marked."
+		return site_problem(spot)
+	if id.begins_with("bore_"):
+		if int(id.substr(5)) - 1 >= bores_planted():
+			return "No bore here."
 		return ""
 	match id:
 		"cave_gap":
@@ -360,8 +421,10 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 		return {"ok": false, "reason": why}
 	if id.begins_with("crate_"):
 		return _tow(id.substr(6))
-	if id.begins_with("survey_"):
-		return _survey(id)
+	if id == "bore_spot":
+		return _plant_bore(spot)
+	if id.begins_with("bore_"):
+		return _bore(int(id.substr(5)) - 1)
 	match id:
 		"terminal":
 			var d := _pending_dialogue()
@@ -377,8 +440,6 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 			return _workbench()
 		"rockfall":
 			return _rockfall()
-		"bore_rig":
-			return _bore_rig()
 		"cave_gap":
 			return {"ok": true, "goto": ["cave", "entry"], "anim": "curious"}
 		"cave_exit":
@@ -487,36 +548,46 @@ func _wake() -> Dictionary:
 	return {"ok": true, "anim": "happy", "info": "Heavy unit %s awake. It drives out through the bay doors and parks west of the ship." % Mission.HEAVY_SERIAL}
 
 
-func _survey(id: String) -> Dictionary:
-	var reading: Dictionary = WorldLayout.SURVEY_READING[id]
-	if _raise(id):
-		GameState.drain(0.5)
-		GameState.add_journal("note_" + id, "reading", "Surface reading %d" % (SURVEYS.find(id) + 1), str(reading["text"]))
-		Mission.toast.emit("Field marker planted. %s" % reading["text"], "reading")
-		if surveys_done() == 3:
-			say("ODUYA", "Three readings in. The middle one, 63, is the strongest. Your call, E-1: pick a marker and queue the bore.", "earth")
-		Mission.autosave_requested.emit(id)
-		return {"ok": true, "anim": "tool", "info": str(reading["text"])}
-	if Works.find_job("drill_test", true).is_empty():
-		var p: Vector2 = WorldLayout.SURVEY[id]
-		Works.w()["bore"] = [p.x, p.y]
-		Works.queue("drill_test", p + Vector2(0.0, 3.2))
-		say("VESTA", "Work order queued: test bore at field marker %d. %s is on its way." % [SURVEYS.find(id) + 1, Mission.HEAVY_SERIAL])
-		Mission.autosave_requested.emit("bore_queued")
-		return {"ok": true, "anim": "tool", "info": "Test bore queued here. The heavy unit travels, stabilizes, drills, handles the sample and cools the drill."}
-	return {"ok": true, "info": str(reading["text"])}
+func _plant_bore(p: Vector2) -> Dictionary:
+	var why := site_problem(p)
+	if why != "":
+		return {"ok": false, "reason": why}
+	var idx := bores_planted()
+	var moist := WorldLayout.moisture_index(p)
+	var echo := WorldLayout.echo_index(p)
+	var j := Works.queue("drill_test", p + Vector2(0.0, HeavyRobot.DRILL_REACH), {}, {"face": 0.0, "bore": idx})
+	bores().append({"x": p.x, "z": p.y, "job": int(j["id"]), "done": false, "core": false, "moist": moist, "echo": echo})
+	Works.changed.emit()
+	GameState.drain(0.5)
+	say("VESTA", "Work order queued: test bore at site %d. %s will drill it in turn." % [idx + 1, Mission.HEAVY_SERIAL])
+	if bores_planted() == BORES:
+		say("ODUYA", "Three sites. Good spread. Now we wait for the drill.", "earth")
+	Mission.autosave_requested.emit("bore_%d" % (idx + 1))
+	return {"ok": true, "anim": "tool", "info": "Bore site %d staked. Surface moisture index %d." % [idx + 1, moist]}
 
 
-func _bore_rig() -> Dictionary:
-	if not f(BORE_DONE):
-		var j := Works.find_job("drill_test")
-		return {"ok": true, "info": "Test bore: %s." % (Works.job_status(j) if not j.is_empty() else "not started")}
-	if _raise(CORE):
-		GameState.add_journal("note_core", "reading", "Core sample: dry",
-			"Depth 9.2 m. Silt, then grit, then fractured basalt. No ice, no brine, no damp. A very dry core. Earth says keep it. I keep it.")
-		Mission.autosave_requested.emit("core")
-		return {"ok": true, "anim": "tool", "info": "Core sample collected: 9.2 m of silt, grit and fractured basalt. Dry. Stowed in my sample compartment."}
-	return {"ok": true, "info": "The dry bore hole. Cold air seeps up from it."}
+func _bore(i: int) -> Dictionary:
+	var b: Dictionary = bores()[i]
+	if not bore_done(i):
+		var j := Works.job_by_id(int(b["job"]))
+		return {"ok": true, "info": "Bore site %d (moisture %d): %s." % [i + 1, int(b["moist"]), Works.job_status(j) if not j.is_empty() else "waiting"]}
+	var text := core_text(i)
+	if not bool(b.get("core", false)):
+		b["core"] = true
+		Works.changed.emit()
+		GameState.add_journal("note_core_%d" % (i + 1), "reading", "Core %d: dry" % (i + 1), text)
+		if cores_taken() == BORES and _raise(CORE):
+			say("E-1", "Three cores, all dry. Stowed. They are heavier than they look. Like most dry things.", "explorer")
+		Mission.autosave_requested.emit("core_%d" % (i + 1))
+		return {"ok": true, "anim": "tool", "info": "Core %d collected. %s" % [i + 1, text]}
+	return {"ok": true, "info": "Bore %d, dry. %s Cold air seeps from the hole." % [i + 1, "Echo %s (%d)." % [WorldLayout.echo_word(int(b["echo"])), int(b["echo"])]]}
+
+
+func core_text(i: int) -> String:
+	var b: Dictionary = bores()[i]
+	var e := int(b["echo"])
+	return "9.2 m: silt, grit, fractured basalt. Dry. Moisture index %d. Acoustic echo %s (%d) at 6–9 m%s." % [
+		int(b["moist"]), WorldLayout.echo_word(e), e, ", far too strong for solid rock" if e >= 70 else ""]
 
 
 func _heavy() -> Dictionary:
@@ -545,7 +616,7 @@ func _lab() -> Dictionary:
 			"Ice: water, chloride salts, dust. Organics: inconclusive — flagged for later study." if f(ICE_STORED) else "Analysers waiting."]}
 	var got := []
 	if f(CORE) and _raise(CORE_STORED):
-		got.append("dry core")
+		got.append("three dry cores")
 	if f(ICE) and _raise(ICE_STORED):
 		got.append("ice sample")
 	if f(CORE_STORED) and f(ICE_STORED):
@@ -655,7 +726,7 @@ func job_block_reason(_j: Dictionary) -> String:
 func on_job_started(j: Dictionary) -> void:
 	match str(j["kind"]):
 		"drill_test":
-			say("VESTA", "%s on site. Deploying stabilizers." % Mission.HEAVY_SERIAL)
+			say("VESTA", "%s at bore site %d. Outriggers down, raising the mast." % [Mission.HEAVY_SERIAL, int(j.get("bore", 0)) + 1])
 		"excavate_basin":
 			say("VESTA", "Excavation started at the basin.")
 		"clear_rockfall":
@@ -667,11 +738,17 @@ func on_job_started(j: Dictionary) -> void:
 func on_job_done(j: Dictionary) -> void:
 	match str(j["kind"]):
 		"drill_test":
-			if _raise(BORE_DONE):
-				say("VESTA", "Test bore complete. Depth 9.2 metres. Core: dry. No ice, no brine.")
-				say("ODUYA", "Dry? ...Keep the sample anyway. And scan that hole — that echo was far too strong for dry rock.", "earth")
-				GameState.add_journal("note_dry", "note", "The dry bore",
-					"The big one drilled for a long time and made a lot of dust. Nine metres down: nothing. Dry. Tomas went quiet on the radio. Then he said 'scan it'. So I will scan it.")
+			var i := int(j.get("bore", 0))
+			if i < bores_planted() and not bore_done(i):
+				bores()[i]["done"] = true
+				var b: Dictionary = bores()[i]
+				say("VESTA", "Bore %d complete. Depth 9.2 metres. Dry. Echo %s (%d). The core is in the tray at the hole." % [
+					i + 1, WorldLayout.echo_word(int(b["echo"])), int(b["echo"])])
+			if bores_done() == BORES and _raise(BORE_DONE):
+				var sb := strongest_bore()
+				say("ODUYA", "Three holes, three dry cores. ...But bore %d. That echo is far too strong for solid rock. Collect the cores, then scan there." % (sb + 1), "earth")
+				GameState.add_journal("note_dry", "note", "The dry bores",
+					"Three holes. The big one drilled each one for a long time and made a lot of dust. Nine metres down: nothing, nothing, nothing. Dry. Tomas went quiet on the radio. Then he said 'scan it'. So I will scan it.")
 				Mission.autosave_requested.emit("bore")
 		"probe":
 			if _raise(DRILL_LOST):
@@ -719,14 +796,21 @@ func on_scan(origin: Vector3, scene: String) -> String:
 	if scene != "exterior" or not f(BORE_DONE) or f(HOLLOW):
 		return ""
 	var b := bore_pos()
-	if Vector2(origin.x, origin.z).distance_to(b) > 14.0:
+	if Vector2(origin.x, origin.z).distance_to(b) > 12.0:
+		for i in bores_planted():
+			if Vector2(origin.x, origin.z).distance_to(bore_xy(i)) < 8.0:
+				return "Bore %d: echo %s. The strongest return is at bore %d." % [i + 1, WorldLayout.echo_word(int(bores()[i]["echo"])), strongest_bore() + 1]
 		return ""
 	_raise(HOLLOW)
 	GameState.add_journal("reading_hollow", "reading", "A hollow",
 		"Ground-penetrating scan at the bore: a void 6 to 11 metres down, running north-west toward the ravine. Cold air in it. The bore missed it by a hand's width.")
 	say("VESTA", "Scan result: a hollow under the bore site, 6 to 11 metres down. %s will probe for a position above it." % Mission.HEAVY_SERIAL)
-	var dir := (WorldLayout.cave_gap() - b).normalized()
-	Works.queue("probe", b + dir * 4.0 + Vector2(0, 3.2), {}, {"fixed": true})
+	# Probe straight above the hollow, on its line; at least 3 m from the dry bore.
+	var hole := WorldLayout.hollow_point(b)
+	if hole.distance_to(b) < 3.0:
+		hole = b + (WorldLayout.cave_gap() - b).normalized() * 3.0
+	Works.w()["bore"] = [hole.x, hole.y]
+	Works.queue("probe", hole + Vector2(0, HeavyRobot.DRILL_REACH), {}, {"fixed": true, "face": 0.0})
 	Mission.autosave_requested.emit("hollow")
 	return "Hollow detected below the bore: 6–11 m down, running toward the ravine."
 
@@ -761,10 +845,12 @@ func map_markers() -> Array:
 	var m := []
 	if not f(SITE_TALK):
 		return m
-	for s in SURVEYS:
-		var p: Vector2 = WorldLayout.SURVEY[s]
-		m.append({"pos": Vector3(p.x, 0, p.y), "label": ("Marker %d (%d)" % [SURVEYS.find(s) + 1, int(WorldLayout.SURVEY_READING[s]["score"])]) if f(s) else "Survey point %d" % (SURVEYS.find(s) + 1),
-			"kind": "clue" if f(s) else "target", "exact": true})
+	if f(AWAKE) and bores_planted() < BORES:
+		var c := WorldLayout.PROSPECT_CENTER
+		m.append({"pos": Vector3(c.x, 0, c.y), "label": "Prospect zone", "kind": "zone", "exact": true, "radius": WorldLayout.PROSPECT_RADIUS})
+	for i in bores_planted():
+		var bp := bore_xy(i)
+		m.append({"pos": Vector3(bp.x, 0, bp.y), "label": "Bore %d%s" % [i + 1, " · dry" if bore_done(i) else ""], "kind": "clue", "exact": true})
 	if f(AWAKE):
 		var rp := Works.robot_pos()
 		m.append({"pos": Vector3(rp.x, 0, rp.y), "label": Mission.HEAVY_SERIAL, "kind": "robot", "exact": true})

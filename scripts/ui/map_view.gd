@@ -81,6 +81,13 @@ func _draw() -> void:
 				draw_circle(mp, rad, Color(UITheme.CYAN, 0.12))
 				draw_arc(mp, rad, 0, TAU, 40, Color(UITheme.CYAN, 0.8), 1.5)
 				draw_string(font, mp + Vector2(-rad, -rad - 6), "%s — approximate" % m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.CYAN)
+			"zone":
+				var zr := float(m.get("radius", 10.0)) * scale
+				draw_circle(mp, zr, Color(1.0, 0.6, 0.2, 0.12))
+				for k in 24:
+					if k % 2 == 0:
+						draw_arc(mp, zr, TAU * k / 24.0, TAU * (k + 1) / 24.0, 4, UITheme.AMBER, 2.0)
+				draw_string(font, mp + Vector2(-zr, -zr - 6), str(m["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.AMBER)
 			"target":
 				draw_circle(mp, 7, UITheme.CYAN)
 				draw_arc(mp, 11, 0, TAU, 20, UITheme.CYAN, 2.0)
@@ -123,7 +130,8 @@ func _draw() -> void:
 		["Pale line — where you have driven", Color(1.0, 0.85, 0.55)],
 		["Blue ring — approximate search area", UITheme.CYAN],
 		["Blue dot — located target", UITheme.CYAN],
-		["Small squares — clues, field markers", UITheme.AMBER],
+		["Small squares — clues, bore sites", UITheme.AMBER],
+		["Dashed ring — Earth's prospect zone", UITheme.AMBER],
 		["Orange square — heavy unit", Color(1.0, 0.75, 0.4)],
 		["Blue / green line — planned / laid pipe", UITheme.CYAN],
 		["", UITheme.DIM],

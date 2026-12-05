@@ -319,7 +319,7 @@ func _build_bay() -> void:
 	_heavy.position = ShipLayout.HEAVY_ROBOT
 	_heavy.rotation_degrees = Vector3(0, -90, 0)
 	add_child(_heavy)
-	_heavy_body = Build.static_box(self, Vector3(4.2, 3.0, 3.2), ShipLayout.HEAVY_ROBOT + Vector3(0.2, 1.5, 0))
+	_heavy_body = Build.static_box(self, Vector3(5.6, 3.0, 3.4), ShipLayout.HEAVY_ROBOT + Vector3(0.0, 1.5, 0))
 	_bay_door = Node3D.new()
 	_bay_door.position = Vector3(-15.1, 0, -1.0)
 	add_child(_bay_door)

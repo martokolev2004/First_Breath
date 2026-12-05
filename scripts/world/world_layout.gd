@@ -3,18 +3,14 @@ extends RefCounted
 ## Fixed places added in Chapter 2 and deterministic world dressing shared by the
 ## visuals and the gameplay rules (so route validation sees the same rocks you see).
 
-# Test site that Earth picks: three surfaces to read, above the cavity.
-const SURVEY := {
-	"survey_1": Vector2(-30.0, 31.0),
-	"survey_2": Vector2(-39.0, 38.0),
-	"survey_3": Vector2(-27.0, 42.0),
-}
-# What each surface reading reports (score = how promising for water).
-const SURVEY_READING := {
-	"survey_1": {"score": 41, "text": "Compacted silt over fractured basalt. Moisture index 41. Weak echo below 6 m."},
-	"survey_2": {"score": 63, "text": "Loose fill over a cooler layer. Moisture index 63. Strong reflection at 7–9 m."},
-	"survey_3": {"score": 52, "text": "Wind-packed grit. Moisture index 52. Faint layering below 5 m."},
-}
+## Earth's prospect zone for the test bores: the player picks three sites inside it.
+const PROSPECT_CENTER := Vector2(-37.0, 37.0)
+const PROSPECT_RADIUS := 10.0
+const BORE_SPACING := 6.0
+const BORE_SLOPE_MAX := 12.0
+## The hollow (ice cavity) runs under the valley from the ravine gap to this point,
+## which lies inside the zone. Sites closer to it read wetter and echo stronger.
+const HOLLOW_END := Vector2(-41.0, 33.5)
 
 # Where the heavy unit parks when it has nothing to do (and recharges).
 const HEAVY_HOME := Vector2(-18.0, 8.0)
@@ -93,8 +89,13 @@ static func rocks() -> Array:
 		var s := rng.randf_range(1.4, 3.2) if big else rng.randf_range(0.3, 0.9)
 		var scl := Vector3(s * rng.randf_range(0.8, 1.3), s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.3))
 		var y := Terrain.height(p.x, p.y) - scl.y * 0.25
-		_rocks.append({"pos": Vector3(p.x, y, p.y), "scl": scl, "yaw": rng.randf_range(0, 360),
-			"variant": rng.randi() % 8, "collide": s > 0.6})
+		var yaw := rng.randf_range(0, 360)
+		var variant := rng.randi() % 8
+		# Drawn before this check so the seeded sequence (and every other rock) is unchanged.
+		if p.distance_to(PROSPECT_CENTER) < PROSPECT_RADIUS + 3.0:
+			continue
+		_rocks.append({"pos": Vector3(p.x, y, p.y), "scl": scl, "yaw": yaw,
+			"variant": variant, "collide": s > 0.6})
 	return _rocks
 
 
@@ -115,8 +116,9 @@ static func clear_of_features(p: Vector2) -> bool:
 		return false
 	if p.distance_to(Vector2(Terrain.climb_base().x, Terrain.climb_base().z)) < 6.0:
 		return false
-	for k in SURVEY:
-		if p.distance_to(SURVEY[k]) < 6.0:
+	# Legacy survey spots: kept so the seeded rock layout stays the same.
+	for q in [Vector2(-30.0, 31.0), Vector2(-39.0, 38.0), Vector2(-27.0, 42.0)]:
+		if p.distance_to(q) < 6.0:
 			return false
 	for k in CRATES:
 		if p.distance_to(CRATES[k]["pos"]) < 3.0:
@@ -140,3 +142,44 @@ static func obstacles() -> Array:
 		out.append({"pos": p, "r": 3.0, "name": "the Three Fingers"})
 	out.append({"pos": Terrain.MESA, "r": Terrain.MESA_R + 2.0, "name": "the antenna rock step"})
 	return out
+
+
+# --------------------------------------------------------------- prospect zone
+
+static func in_prospect(p: Vector2) -> bool:
+	return p.distance_to(PROSPECT_CENTER) <= PROSPECT_RADIUS
+
+
+## Distance from a point to the hollow's centre line (m).
+static func hollow_distance(p: Vector2) -> float:
+	return Terrain.seg(p, cave_gap(), HOLLOW_END).x
+
+
+## The point on the hollow's line closest to p (where a probe would go).
+static func hollow_point(p: Vector2) -> Vector2:
+	var a := cave_gap()
+	var ab := HOLLOW_END - a
+	var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return a + ab * t
+
+
+## Surface moisture index (20–80) the explorer's sensor reads at a point.
+## Deterministic: rises toward the hollow, with small local variation.
+static func moisture_index(p: Vector2) -> int:
+	var d := hollow_distance(p)
+	var local := sin(p.x * 1.37 + p.y * 0.41) * cos(p.y * 1.13 - p.x * 0.29)
+	return clampi(int(round(30.0 + 42.0 * (1.0 - smoothstep(0.0, 16.0, d)) + local * 5.0)), 20, 80)
+
+
+## Acoustic echo from a bore (0–100): strong only close to the hollow.
+static func echo_index(p: Vector2) -> int:
+	var d := hollow_distance(p)
+	return clampi(int(round(12.0 + 85.0 * (1.0 - smoothstep(1.5, 12.0, d)))), 5, 100)
+
+
+static func echo_word(e: int) -> String:
+	if e >= 70:
+		return "strong"
+	if e >= 40:
+		return "moderate"
+	return "weak"

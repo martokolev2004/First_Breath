@@ -41,6 +41,45 @@ func _ready() -> void:
 			main.camera.snap()
 			await get_tree().create_timer(1.0).timeout
 			await _shot("out_%d" % i)
+	if part in ["ch2"]:
+		if not GameState.active:
+			GameState.new_campaign("standard")
+		main.ui.show_title(false)
+		main.dev_mode = true
+		await main.dev_jump(13)
+		for fl in [Chapter2.SITE_TALK, Chapter2.AWAKE]:
+			GameState.set_flag(fl)
+		Works.wake_robot()
+		await main.enter_world("exterior", "ramp")
+		await get_tree().create_timer(1.0).timeout
+		# Three posed units: folded (driving), drilling, cooling.
+		var c := WorldLayout.PROSPECT_CENTER
+		var poses := [["travel", 0.0, Vector2(-6, 0)], ["drill", 0.45, Vector2(0, 0)], ["cool", 0.5, Vector2(6, 0)]]
+		for ps in poses:
+			var r := HeavyRobot.new()
+			main.world.add_child(r)
+			var xy: Vector2 = c + ps[2]
+			r.position = Vector3(xy.x, Terrain.height(xy.x, xy.y), xy.y)
+			r.set_activity(ps[0])
+			r.set_progress(ps[1])
+		main.player.global_position = Vector3(c.x, Terrain.height(c.x, c.y + 7.0) + 0.5, c.y + 7.0)
+		main.camera.snap()
+		await get_tree().create_timer(6.0).timeout
+		await _shot("ch2_robots")
+		main.camera.zoom = 22.0
+		await get_tree().create_timer(1.5).timeout
+		await _shot("ch2_zone")
+		for fl in [Chapter2.HOLLOW, Chapter2.DRILL_LOST]:
+			GameState.set_flag(fl)
+		await main.enter_world("cave", "entry")
+		await get_tree().create_timer(1.5).timeout
+		await _shot("cave_entry")
+		var cspots := [Vector3(6.5, CaveWorld.LEDGE_A_Y, 0), Vector3(22, CaveWorld.FLOOR_Y, 2), Vector3(27, CaveWorld.FLOOR_Y, -3), Vector3(8, -3.9, 10.5), Vector3(-4, 0.0, 4.0)]
+		for i in cspots.size():
+			main.player.global_position = cspots[i] + Vector3(0, 0.3, 0)
+			main.camera.snap()
+			await get_tree().create_timer(1.2).timeout
+			await _shot("cave_%d" % i)
 	SaveSystem.delete_all_in_profile()
 	get_tree().quit()
 

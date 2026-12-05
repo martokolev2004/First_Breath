@@ -38,7 +38,7 @@ const SALVAGE := {"alloy": 2, "polymer": 2}
 ## Job kinds. unit: robot (heavy unit) or fab (ship fabricator). Phase lengths in game minutes.
 const KINDS := {
 	"drill_test": {"label": "Test bore", "unit": "robot", "drain": 1.5,
-		"phases": [["Stabilizing", 1.0], ["Drilling", 8.0], ["Handling sample", 2.0], ["Cooling the drill", 3.0]]},
+		"phases": [["Stabilizing", 1.0], ["Drilling", 6.0], ["Handling sample", 1.5], ["Cooling the drill", 2.0]]},
 	"probe": {"label": "Probe for a new bore position", "unit": "robot", "drain": 1.0,
 		"phases": [["Repositioning", 1.0], ["Probing", 3.0]]},
 	"excavate_basin": {"label": "Excavate the basin", "unit": "robot", "drain": 1.5,
@@ -89,6 +89,7 @@ func _defaults() -> Dictionary:
 		"crates": crates,
 		"towing": "",
 		"bore": [],
+		"bores": [],
 		"basin_progress": 0.0,
 		"rockfall_progress": 0.0,
 	}
@@ -541,6 +542,9 @@ func _step_fab(dt: float) -> bool:
 
 
 func _on_job_started(j: Dictionary) -> void:
+	# Drilling jobs turn the unit so its mast stands over the hole.
+	if j.has("face"):
+		w()["robot"]["yaw"] = float(j["face"])
 	var ch := get_node_or_null("/root/Chapter2")
 	if ch != null:
 		ch.on_job_started(j)

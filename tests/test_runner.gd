@@ -222,32 +222,52 @@ func _chapter2() -> void:
 	check(GameState.has_flag(Chapter2.SITE_TALK) and int(GameState.data["chapter"]) == 2, "site briefing done, chapter 2 recorded")
 	Mission.act("cargo_bay")
 	check(bool(Works.robot()["awake"]), "heavy unit wakes")
-	check(Mission.availability("survey_2") == "", "survey points available")
 
-	print("-- chapter 2: survey and dry bore")
-	for sid in Chapter2.SURVEYS:
-		Mission.act(sid)
-	check(Chapter2.surveys_done() == 3, "three surfaces read, three markers planted")
-	Mission.act("survey_2")
-	check(not Works.find_job("drill_test").is_empty(), "test bore queued at a marker")
-	var jc := GameState.journal_count()
-	Mission.act("survey_3")
-	check(GameState.journal_count() == jc, "re-reading a marker adds nothing")
+	print("-- chapter 2: prospect zone and three dry bores")
+	var zc := WorldLayout.PROSPECT_CENTER
+	Chapter2.spot = zc + Vector2(30, 0)
+	check(Mission.availability("bore_spot").contains("prospect zone"), "a bore site outside the zone is refused")
+	var sites := [zc + Vector2(-4.0, -3.5), zc + Vector2(5.0, 2.0), zc + Vector2(-2.0, 6.0)]
+	Chapter2.spot = sites[0]
+	check(Mission.availability("bore_spot") == "", "a site inside the zone is accepted (%s)" % Mission.availability("bore_spot"))
+	var m0 := WorldLayout.moisture_index(sites[0])
+	check(Mission.prompt("bore_spot").contains("moisture %d" % m0), "prompt shows the live moisture index")
+	Mission.act("bore_spot")
+	Chapter2.spot = sites[0] + Vector2(3.0, 0.0)
+	check(Mission.availability("bore_spot").contains("Too close"), "sites must be kept apart")
+	for k in [1, 2]:
+		Chapter2.spot = sites[k]
+		Mission.act("bore_spot")
+	check(Chapter2.bores_planted() == 3, "three bore sites marked")
+	Chapter2.spot = zc + Vector2(0, -7)
+	check(Mission.availability("bore_spot").contains("All three"), "no fourth site")
 	var drills := 0
 	for j in Works.jobs():
 		if str(j["kind"]) == "drill_test":
 			drills += 1
-	check(drills == 1, "only one test bore can be queued")
+	check(drills == 3, "three test bores queued, one per site")
+	var jc := GameState.journal_count()
+	Mission.act("bore_1")
+	check(GameState.journal_count() == jc, "looking at an undrilled site adds nothing")
 	var seen := {}
 	var ok := run_until(func() -> bool:
-		var j := Works.find_job("drill_test", true)
-		seen[str(j["state"])] = true
-		return GameState.has_flag(Chapter2.BORE_DONE), 120.0)
-	check(ok, "test bore completes from real job time")
+		var j := Works.robot_job()
+		if not j.is_empty():
+			seen[str(j["state"])] = true
+		return GameState.has_flag(Chapter2.BORE_DONE), 200.0)
+	check(ok, "all three bores complete from real job time")
 	check(seen.has("traveling") and seen.has("working") and seen.has("cooling"), "job passed through travel, work and cooling (%s)" % str(seen.keys()))
-	check(Mission.objective()["title"] == "Collect the core sample", "objective: collect the core sample")
-	Mission.act("bore_rig")
-	check(GameState.has_flag(Chapter2.CORE), "core sample kept")
+	check(Mission.objective()["title"].begins_with("Collect the cores"), "objective: collect the cores")
+	for k in 3:
+		Mission.act("bore_%d" % (k + 1))
+	check(GameState.has_flag(Chapter2.CORE) and Chapter2.cores_taken() == 3, "three cores kept")
+	var sb := Chapter2.strongest_bore()
+	var e_best := int(Chapter2.bores()[sb]["echo"])
+	var e_ok := true
+	for k in 3:
+		if int(Chapter2.bores()[k]["echo"]) > e_best:
+			e_ok = false
+	check(e_ok and Mission.objective()["title"] == "Scan at bore %d" % (sb + 1), "objective points at the strongest echo")
 	Mission.scan(Chapter2.ground(Chapter2.bore_pos()) + Vector3(3, 0, 0), "exterior", [])
 	check(GameState.has_flag(Chapter2.HOLLOW) and not Works.find_job("probe").is_empty(), "scan reveals the hollow and queues the probe")
 	check(Works.cancel(int(Works.find_job("probe")["id"])) != "", "the mission probe cannot be cancelled")

@@ -22,7 +22,7 @@ const RAMP_HIGH := Vector3(-2.0, LANDING_Y, 10.5)
 const COLD_DRAIN := 1.6
 const GLINTS := [Vector3(3.0, 0.05, 1.8), Vector3(7.5, LEDGE_A_Y + 0.05, -2.2), Vector3(13.0, LEDGE_B_Y + 0.05, 2.2),
 	Vector3(18.5, FLOOR_Y + 0.05, -1.5), Vector3(22.0, FLOOR_Y + 0.05, 4.2), Vector3(24.5, FLOOR_Y + 0.05, -0.5),
-	Vector3(10.0, FLOOR_Y + 0.4, 11.6), Vector3(2.0, -2.6, 11.6)]
+	Vector3(10.0, -3.9, 12.45), Vector3(2.0, -1.65, 12.45)]
 
 var camera: IsoCamera
 var player: Explorer
@@ -44,7 +44,9 @@ func _ready() -> void:
 	_rock_dark = Mats.solid(Color(0.2, 0.17, 0.16), 1.0)
 	_build_env()
 	_build_shelves()
+	_build_rock()
 	_build_walls()
+	_build_formations()
 	_build_ramp()
 	_build_marks()
 	_build_items()
@@ -91,17 +93,28 @@ func _build_env() -> void:
 	env.background_color = Color(0.01, 0.012, 0.018)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.35, 0.42, 0.55)
-	env.ambient_light_energy = 0.3
+	env.ambient_light_energy = 0.5
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.08, 0.1, 0.14)
-	env.fog_density = 0.02
+	env.fog_density = 0.01
 	we.environment = env
 	add_child(we)
 	# Daylight falling through the entrance gap.
 	Build.spot(self, Vector3(-3.5, 6.0, -1.0), Vector3(-75, -20, 0), Color(1.0, 0.85, 0.7), 2.4, 12.0, 30.0)
 	var beam := Build.cyl(self, 0.4, 1.6, 6.0, Mats.beam(Color(1.0, 0.88, 0.7), 0.06), Vector3(-3.8, 3.0, -1.2))
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Soft cold light pooling in the cavern (no shadows), so the rock shapes read.
+	for fp in [Vector3(4.0, 2.5, 0.0), Vector3(13.0, 0.0, 0.5), Vector3(24.0, -3.0, 2.0), Vector3(8.0, -1.0, 11.0), Vector3(30.0, -3.0, 9.0)]:
+		var fl := Build.omni(self, fp, Color(0.55, 0.68, 0.9), 1.1, 13.0)
+		fl.shadow_enabled = false
+	# Dim cold light from cracks high above: gives the rock its shape and shadows.
+	var sky := DirectionalLight3D.new()
+	sky.light_color = Color(0.6, 0.72, 0.95)
+	sky.light_energy = 0.45
+	sky.shadow_enabled = true
+	sky.rotation_degrees = Vector3(-58, -35, 0)
+	add_child(sky)
 	# Faint cold glow from the ice at the back.
 	Build.omni(self, ICE + Vector3(0, 1.5, 0.5), Color(0.5, 0.8, 1.0), 0.8, 7.0)
 	var motes := Build.dust_particles(30 if not Settings.reduced_motion else 12, Vector3(14, 3, 9), Color(0.8, 0.9, 1.0, 0.25), 0.1, 0.05)
@@ -109,11 +122,11 @@ func _build_env() -> void:
 	add_child(motes)
 
 
-## A solid block whose top surface is at `top`.
-func _block(x0: float, x1: float, z0: float, z1: float, top: float, bottom := -8.0, mat: Material = null) -> void:
+## A solid block whose top surface is at `top` (collision only: the rock you see is
+## the sculpted cave surface built in _build_rock()).
+func _block(x0: float, x1: float, z0: float, z1: float, top: float, bottom := -8.0, _mat: Material = null) -> void:
 	var size := Vector3(x1 - x0, top - bottom, z1 - z0)
 	var c := Vector3((x0 + x1) * 0.5, (top + bottom) * 0.5, (z0 + z1) * 0.5)
-	Build.box(self, size, mat if mat != null else _rock, c)
 	Build.static_box(self, size, c)
 
 
@@ -138,7 +151,9 @@ func _build_shelves() -> void:
 	_guard(Vector3(10.0, LEDGE_A_Y, -3.0), Vector3(10.0, LEDGE_A_Y, 3.0))
 	_guard(Vector3(16.0, LEDGE_B_Y, -3.0), Vector3(16.0, LEDGE_B_Y, 3.0))
 	for x in [[-6.0, 4.0, 0.0], [4.0, 10.0, LEDGE_A_Y], [10.0, 16.0, LEDGE_B_Y]]:
-		_guard(Vector3(x[0], x[2], 3.0), Vector3(x[1], x[2], 3.0))
+		# On the entrance shelf the south edge is open where the corner above the lip joins it.
+		var x0: float = maxf(float(x[0]), -2.0)
+		_guard(Vector3(x0, x[2], 3.0), Vector3(x[1], x[2], 3.0))
 		_guard(Vector3(x[0], x[2], -3.0), Vector3(x[1], x[2], -3.0))
 	_guard(Vector3(-6.0, 0.0, 6.0), Vector3(-2.0, 0.0, 6.0))  # shelf edge above the lip
 	_guard(Vector3(-2.0, 0.0, 3.0), Vector3(-2.0, 0.0, 6.0))
@@ -149,8 +164,6 @@ func _build_shelves() -> void:
 	_guard(Vector3(-6.0, LANDING_Y, 6.0), Vector3(-6.0, LANDING_Y, 13.0), 3.0)
 	_guard(Vector3(-6.0, LANDING_Y, 13.0), Vector3(-2.0, LANDING_Y, 13.0), 3.0)
 	_guard(Vector3(-2.0, LANDING_Y, 12.3), Vector3(-2.0, LANDING_Y, 13.0))
-	# Lip faces (visual edge between landing and shelf).
-	Build.box(self, Vector3(4.0, 1.0, 0.3), _rock_dark, Vector3(-4.0, -0.5, 6.0))
 
 
 func _build_walls() -> void:
@@ -185,7 +198,8 @@ func _build_walls() -> void:
 		var x := ICE.x - 3.0 + k * 1.0
 		var h := 1.2 + fmod(k * 0.73, 1.0) * 1.6
 		Build.box(self, Vector3(0.9, h, 0.9), _ice_mat, Vector3(x, FLOOR_Y + h * 0.5, ICE.z - 1.6 - fmod(k * 0.37, 0.8)), Vector3(0, k * 17.0, 4.0 - k))
-	Build.box(self, Vector3(8.0, 0.8, 3.0), _rock_dark, Vector3(ICE.x, FLOOR_Y + 3.4, ICE.z - 1.6), Vector3(-8, 0, 0))
+	for k in 4:
+		RockFactory.place(self, Vector3(ICE.x - 3.0 + k * 2.0, FLOOR_Y + 3.3 + fmod(k * 0.7, 0.6), ICE.z - 2.2), Vector3(2.6, 0.9, 2.4), k * 47.0, (k + 2) % 8, false, Color(0.5, 0.46, 0.46))
 	Build.static_box(self, Vector3(7.0, 3.0, 1.6), Vector3(ICE.x, FLOOR_Y + 1.5, ICE.z - 1.8))
 
 
@@ -196,10 +210,8 @@ func _build_ramp() -> void:
 	var pitch := rad_to_deg(atan2(b.y - a.y, a.x - b.x))
 	var mid := (a + b) * 0.5
 	var w := 3.6
-	Build.box(self, Vector3(length, 0.4, w), _rock, mid + Vector3(0, -0.2, 0), Vector3(0, 0, -pitch))
 	Build.static_box(self, Vector3(length, 0.4, w), mid + Vector3(0, -0.2, 0), Vector3(0, 0, -pitch))
 	# Side walls of the ramp (rock on the north side, guard on the south side).
-	Build.box(self, Vector3(length, 2.5, 0.6), _rock_dark, mid + Vector3(0, 1.0, w * 0.5 + 0.3), Vector3(0, 0, -pitch))
 	Build.static_box(self, Vector3(length, 3.0, 0.6), mid + Vector3(0, 1.2, w * 0.5 + 0.3), Vector3(0, 0, -pitch))
 	Build.static_box(self, Vector3(length, 3.0, 0.3), mid + Vector3(0, 1.2, -w * 0.5 - 0.15), Vector3(0, 0, -pitch))
 	# Pale chalk arrows on the ramp: "this way up".
@@ -268,6 +280,235 @@ func _build_items() -> void:
 	_head_node.visible = not GameState.has_flag(Chapter2.HEAD)
 	Interactable.make(self, "ice_sample", "Sheltered ice", ICE, 2.0,
 		"Old, cloudy ice under a rock overhang, out of the wind. Water ice with salts.")
+
+
+# ------------------------------------------------------------- sculpted rock
+
+const ROCK_X0 := -11.0
+const ROCK_X1 := 37.0
+const ROCK_Z0 := -14.0
+const ROCK_Z1 := 18.0
+const ROCK_STEP := 0.25
+
+var _noise: FastNoiseLite
+var _fine: FastNoiseLite
+
+
+func _ramp_h(x: float) -> float:
+	return lerpf(LANDING_Y, FLOOR_Y, clampf((x - RAMP_HIGH.x) / (RAMP_LOW.x - RAMP_HIGH.x), 0.0, 1.0))
+
+
+## Nominal level of the cave at (x, z): the walkable shelves match their collision
+## exactly; walls rise from the level beside them; the chasm drops below the floor.
+## Returns [height, kind] with kind 0 = walkable, 1 = wall, 2 = chasm.
+func _level(x: float, z: float) -> Array:
+	# Walkable places, in the same layout as the collision blocks.
+	if z >= -3.0 and z <= 3.0:
+		if x >= -6.0 and x < 4.0:
+			return [0.0, 0]
+		if x >= 4.0 and x < 10.0:
+			return [LEDGE_A_Y, 0]
+		if x >= 10.0 and x < 16.0:
+			return [LEDGE_B_Y, 0]
+	if x >= -6.0 and x < -2.0 and z > 3.0 and z < 6.0:
+		return [0.0, 0]
+	if x >= -6.0 and x < -2.0 and z >= 6.0 and z <= 13.0:
+		return [LANDING_Y, 0]
+	if z >= 8.7 and z <= 12.3 and x >= -2.0 and x <= 18.0:
+		return [_ramp_h(x), 0]
+	if x >= 16.0 and x <= 34.0 and z >= -10.0 and z <= 15.0:
+		return [FLOOR_Y, 0]
+	# The crevasse between the ledges and the ramp.
+	if x >= -2.0 and x < 16.0 and z > 3.0 and z < 8.7:
+		var edge := minf(minf(z - 3.0, 8.7 - z), x + 2.0)
+		return [FLOOR_Y - 1.6 + clampf(1.0 - edge, 0.0, 1.0) * 0.8, 2]
+	# Walls: rise from the level they border. Back walls (far from the camera) are tall,
+	# the front rims stay low so they never hide the explorer.
+	if x < -6.0:
+		var base := LANDING_Y if z >= 6.0 else 0.0
+		return [base + minf((-6.0 - x) * 2.6, 6.5), 1]
+	if z < -3.0 and x < 16.0:
+		var lvl := 0.0 if x < 4.0 else (LEDGE_A_Y if x < 10.0 else LEDGE_B_Y)
+		return [lvl + minf((-3.0 - z) * 2.6, 7.0 - lvl * 0.3), 1]
+	if z < -10.0:
+		return [FLOOR_Y + minf((-10.0 - z) * 2.6, 12.0), 1]
+	if x > 34.0:
+		return [FLOOR_Y + minf((x - 34.0) * 1.4, 2.2), 1]
+	if z > 15.0:
+		return [FLOOR_Y + minf((z - 15.0) * 1.4, 2.2), 1]
+	if z > 12.3 and x >= -2.0 and x < 18.0:
+		return [_ramp_h(x) + minf((z - 12.3) * 2.0, 2.0), 1]
+	if z > 13.0 and x < -2.0:
+		return [LANDING_Y + minf((z - 13.0) * 2.0, 2.0), 1]
+	return [FLOOR_Y, 0]
+
+
+func rock_height(x: float, z: float) -> float:
+	# Jag the borders between levels a little so the drops read as broken rock.
+	var jx := _noise.get_noise_2d(x * 3.0, z * 3.0 + 40.0) * 0.22
+	var jz := _noise.get_noise_2d(x * 3.0 + 70.0, z * 3.0) * 0.22
+	var l := _level(x + jx, z + jz)
+	var h: float = l[0]
+	match int(l[1]):
+		0:
+			# Walkable: only a fine texture, so wheels stay on the collision surface.
+			h += _fine.get_noise_2d(x * 4.0, z * 4.0) * 0.05 + _noise.get_noise_2d(x * 1.6 + 300.0, z * 1.6) * 0.12
+		1:
+			h += _noise.get_noise_2d(x * 0.9, z * 0.9) * 1.1 + _fine.get_noise_2d(x * 3.0, z * 3.0) * 0.35
+		2:
+			h += _noise.get_noise_2d(x * 1.3, z * 1.3) * 0.5
+	return h
+
+
+func _rock_color(x: float, z: float, h: float, ny: float) -> Color:
+	var n := _fine.get_noise_2d(x * 2.0, z * 2.0) * 0.5 + 0.5
+	var c := Color(0.58, 0.52, 0.5).lerp(Color(0.44, 0.39, 0.37), n)
+	# Steep faces: darker with pale mineral banding.
+	var steep := 1.0 - smoothstep(0.45, 0.85, ny)
+	var band := absf(sin(h * 5.5 + _noise.get_noise_2d(x, z) * 3.0))
+	c = c.lerp(Color(0.33, 0.29, 0.28), steep * 0.55)
+	c = c.lerp(Color(0.72, 0.7, 0.68), steep * smoothstep(0.9, 1.0, band) * 0.6)
+	# Frost toward the ice at the back of the cavern.
+	var di := Vector2(x - ICE.x, z - ICE.z).length()
+	c = c.lerp(Color(0.62, 0.72, 0.8), (1.0 - smoothstep(2.0, 9.0, di)) * 0.55)
+	# Frost on high back-wall tops (cold air pools there).
+	c = c.lerp(Color(0.55, 0.6, 0.66), smoothstep(2.0, 6.0, h) * 0.35)
+	# The crevasse bottom is darkest.
+	c = c.darkened(clampf((FLOOR_Y - h) * 0.4, 0.0, 0.5))
+	return c
+
+
+func _build_rock() -> void:
+	_noise = FastNoiseLite.new()
+	_noise.seed = 4242
+	_noise.frequency = 0.18
+	_noise.fractal_octaves = 3
+	_fine = FastNoiseLite.new()
+	_fine.seed = 99
+	_fine.frequency = 0.35
+	var nx := int((ROCK_X1 - ROCK_X0) / ROCK_STEP) + 1
+	var nz := int((ROCK_Z1 - ROCK_Z0) / ROCK_STEP) + 1
+	var hs := PackedFloat32Array()
+	hs.resize(nx * nz)
+	for iz in nz:
+		for ix in nx:
+			hs[iz * nx + ix] = rock_height(ROCK_X0 + ix * ROCK_STEP, ROCK_Z0 + iz * ROCK_STEP)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iz in nz:
+		for ix in nx:
+			var x := ROCK_X0 + ix * ROCK_STEP
+			var z := ROCK_Z0 + iz * ROCK_STEP
+			var h := hs[iz * nx + ix]
+			var hl := hs[iz * nx + maxi(ix - 1, 0)]
+			var hr := hs[iz * nx + mini(ix + 1, nx - 1)]
+			var hd := hs[maxi(iz - 1, 0) * nx + ix]
+			var hu := hs[mini(iz + 1, nz - 1) * nx + ix]
+			var nrm := Vector3(hl - hr, 2.0 * ROCK_STEP, hd - hu).normalized()
+			st.set_color(_rock_color(x, z, h, nrm.y))
+			st.set_normal(nrm)
+			st.add_vertex(Vector3(x, h, z))
+	for iz in nz - 1:
+		for ix in nx - 1:
+			var a := iz * nx + ix
+			var b := a + 1
+			var c := a + nx
+			var d := c + 1
+			st.add_index(a)
+			st.add_index(b)
+			st.add_index(c)
+			st.add_index(b)
+			st.add_index(d)
+			st.add_index(c)
+	var mi := MeshInstance3D.new()
+	mi.name = "CaveRock"
+	mi.mesh = st.commit()
+	mi.material_override = Mats.vertex_color(0.95)
+	add_child(mi)
+
+
+## Stalagmites, stalactites, ice crystals and rubble, kept off the drivable paths.
+func _build_formations() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2024
+	var stone := Mats.solid(Color(0.42, 0.37, 0.34), 0.9)
+	var pale := Mats.solid(Color(0.56, 0.52, 0.5), 0.85)
+	var ice := Mats.glass(Color(0.75, 0.92, 1.0), 0.6)
+	ice.emission_enabled = true
+	ice.emission = Color(0.35, 0.6, 0.85)
+	ice.emission_energy_multiplier = 0.35
+	# Stalagmite clusters along the cavern edges (never on the routes).
+	var clusters := [Vector3(32.5, 0, 10.0), Vector3(31.5, 0, -8.5), Vector3(20.0, 0, -9.0), Vector3(33.0, 0, 1.0),
+		Vector3(24.0, 0, 14.0), Vector3(29.5, 0, 13.5), Vector3(17.2, 0, -8.0), Vector3(33.0, 0, -4.0)]
+	for cpos in clusters:
+		var cp: Vector3 = cpos
+		for k in rng.randi_range(3, 6):
+			var off := Vector3(rng.randf_range(-1.4, 1.4), 0, rng.randf_range(-1.2, 1.2))
+			var h := rng.randf_range(0.8, 2.8)
+			var r := h * rng.randf_range(0.12, 0.2)
+			var p := cp + off
+			p.y = rock_height(p.x, p.z) + h * 0.5 - 0.1
+			Build.cyl(self, r * 0.08, r, h, stone if k % 3 else pale, p, Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)), 7)
+	# Small stalagmites at the back edge of the shelves and ledges.
+	for x in [-4.5, 1.5, 6.5, 8.8, 12.5, 14.8]:
+		var lvl := 0.0 if x < 4.0 else (LEDGE_A_Y if x < 10.0 else LEDGE_B_Y)
+		var h := rng.randf_range(0.5, 1.1)
+		Build.cyl(self, 0.02, h * 0.16, h, stone, Vector3(x, lvl + h * 0.5, -3.3), Vector3.ZERO, 7)
+	# Stalactites hanging from rock lips along the back walls.
+	for i in 22:
+		var t := float(i) / 21.0
+		var p: Vector3
+		if i < 6:
+			p = Vector3(-7.0, 0, lerpf(-8.0, 12.0, t * 3.5))
+			p.y = 4.2
+		else:
+			p = Vector3(lerpf(-5.0, 33.0, (t - 0.27) / 0.73), 0, -4.2 if lerpf(-5.0, 33.0, (t - 0.27) / 0.73) < 16.0 else -10.8)
+			p.y = (5.0 if p.x < 16.0 else FLOOR_Y + 6.0)
+		var lip := Vector3(rng.randf_range(1.6, 2.6), 0.6, rng.randf_range(1.2, 2.0))
+		RockFactory.place(self, p + Vector3(0, 0.3, 0), lip, rng.randf_range(0, 360), i % 8, false, Color(0.5, 0.46, 0.45))
+		for k in rng.randi_range(2, 4):
+			var h := rng.randf_range(0.6, 1.8)
+			var q := p + Vector3(rng.randf_range(-0.8, 0.8), -h * 0.5, rng.randf_range(-0.5, 0.5))
+			Build.cyl(self, h * 0.14, 0.015, h, pale if k == 0 else stone, q, Vector3.ZERO, 6)
+	# Ice: crystal clusters by the overhang and frozen puddles on the floor.
+	for k in 14:
+		var p := ICE + Vector3(rng.randf_range(-4.0, 4.0), 0, rng.randf_range(-2.4, -0.8))
+		var h := rng.randf_range(0.3, 1.0)
+		var b := Build.box(self, Vector3(0.18, h, 0.18), ice, p + Vector3(0, h * 0.4, 0), Vector3(rng.randf_range(-25, 25), rng.randf_range(0, 90), rng.randf_range(-25, 25)))
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var puddle := Mats.glass(Color(0.65, 0.82, 0.95), 0.45)
+	puddle.roughness = 0.02
+	for q in [Vector3(30.5, 0, -1.5), Vector3(23.0, 0, -5.5), Vector3(31.0, 0, 6.0)]:
+		var pq: Vector3 = q
+		pq.y = FLOOR_Y + 0.03
+		var d := Build.cyl(self, 1.0, 1.0, 0.02, puddle, pq, Vector3.ZERO, 18)
+		d.scale = Vector3(rng.randf_range(1.0, 1.8), 1, rng.randf_range(0.7, 1.2))
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Pebbles everywhere on the walkable rock (tiny, no collision).
+	for i in 160:
+		var p := Vector3(rng.randf_range(-6.0, 34.0), 0, rng.randf_range(-9.5, 14.5))
+		var lv: Array = _level(p.x, p.z)
+		if int(lv[1]) != 0:
+			continue
+		p.y = rock_height(p.x, p.z)
+		var sc := rng.randf_range(0.08, 0.26)
+		RockFactory.place(self, p, Vector3(sc, sc * 0.6, sc), rng.randf_range(0, 360), i % 8, false, Color(0.55, 0.5, 0.48))
+	# A few solid boulders on the cavern floor, beside the routes (they block).
+	for bp in [Vector3(24.0, FLOOR_Y, 11.8), Vector3(31.0, FLOOR_Y, 2.5), Vector3(24.5, FLOOR_Y, -7.5), Vector3(19.5, FLOOR_Y, -4.5)]:
+		var b: Vector3 = bp
+		RockFactory.place(self, b, Vector3(1.5, 1.1, 1.3), rng.randf_range(0, 360), rng.randi() % 8, true, Color(0.52, 0.47, 0.45))
+	# Rubble: in the crevasse and along wall feet (no collision; off the paths).
+	for i in 40:
+		var p := Vector3(rng.randf_range(-1.5, 15.5), 0, rng.randf_range(3.6, 8.2))
+		p.y = rock_height(p.x, p.z)
+		var sc := rng.randf_range(0.3, 1.0)
+		RockFactory.place(self, p, Vector3(sc, sc * 0.7, sc), rng.randf_range(0, 360), i % 8, false, Color(0.48, 0.43, 0.42))
+	for i in 26:
+		var p := Vector3(rng.randf_range(17.0, 33.5), 0, 0.0)
+		p.z = -9.6 + rng.randf_range(0.0, 1.0) if i % 2 == 0 else 14.6 - rng.randf_range(0.0, 1.0)
+		p.y = FLOOR_Y
+		var sc := rng.randf_range(0.25, 0.7)
+		RockFactory.place(self, p, Vector3(sc, sc * 0.7, sc), rng.randf_range(0, 360), i % 8, false, Color(0.48, 0.43, 0.42))
 
 
 # ------------------------------------------------------------------ climbs
