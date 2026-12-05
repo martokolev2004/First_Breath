@@ -194,6 +194,10 @@ func _build_ship() -> void:
 
 func _on_ramp_entered(body: Node3D) -> void:
 	if body is Explorer and _grace <= 0.0 and not (body as Explorer).controls_locked:
+		# A following rover pulls into its bay beside the ramp and waits there.
+		var rv := Habitat.rover()
+		if str(rv["state"]) == "active" and bool(rv["follow"]):
+			Habitat.set_rover_pos(Habitat.ROVER_PARK, PI)
 		transition_requested.emit("interior", "ramp_inside")
 
 

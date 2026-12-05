@@ -135,6 +135,11 @@ func _route() -> void:
 	await shot("c3_11_rover_follows")
 	await use("loader", g(Habitat.LOADER, 0.0), Vector3(1, 0, 1), 1.3)
 	check(flag(Chapter3.LOADED), "Veilbloom on the rover")
+	main.camera.zoom = 9.0
+	await secs(3.2)
+	await shot("c3_11b_arm_loading")
+	await secs(4.0)
+	check(props._job.is_empty() and props._rover_cargo.visible, "rover arm put the pot on its bed")
 	await tp(flag_pos("south") + Vector3(-1.0, 0.25, 1.0), 0.8)
 	await secs(5.0)
 	check(Habitat.rover_near(Habitat.patch_pos("south"), 8.0), "rover followed to South Bank")

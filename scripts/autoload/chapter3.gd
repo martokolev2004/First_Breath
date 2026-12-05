@@ -239,10 +239,10 @@ func objective() -> Dictionary:
 			"hint": "It needs about %d more hours under the grow lamps, and water in the ship tank. Rest at the terminal, or check the shore meanwhile." % int(ceil((1.0 - float(veil()["grow"])) * Habitat.VEIL_GROW_MINUTES / 60.0))}
 	if not f(POTTED):
 		return {"title": "Pot the Veilbloom for transplant", "scene": "interior", "target": ShipLayout.GROW_TRAY, "marker": true,
-			"hint": "It is ready. Pot it at the nursery tray; VESTA sends the pot to the loader pallet by the ramp."}
+			"hint": "It is ready. Pot it at the nursery tray; VESTA sends the pot to the cargo pad by the ramp."}
 	if not f(LOADED):
 		return {"title": "Load the Veilbloom onto the rover", "scene": "exterior", "target": ground(Habitat.LOADER), "marker": true,
-			"hint": "The pot and a sack of conditioned soil are too heavy for me. Bring the rover (it follows you) to the loader pallet by the ramp and press [E]."}
+			"hint": "The pot and a sack of conditioned soil are too heavy for me. Bring the rover (it follows you) to the cargo pad by the ramp and press [E]."}
 	if not f(RARE):
 		return {"title": "Choose a permanent site for the Veilbloom", "scene": "exterior", "target": ground(WorldLayout.basin_site()), "marker": false,
 			"hint": "Veilbloom needs moisture %.2f and wind no higher than %.2f: sheltered, damp ground. Drip water and Shelterbrush cover both help. Bring the rover to a survey flag and press [E]." % [
@@ -342,7 +342,7 @@ func prompt(id: String) -> String:
 		"loader":
 			if f(POTTED) and not f(LOADED):
 				return "Load the Veilbloom onto the rover"
-			return "Loader pallet"
+			return "Cargo pad"
 	return "Interact"
 
 
@@ -371,7 +371,7 @@ func availability(id: String) -> String:
 				return "Nothing planned here yet."
 		"loader":
 			if f(POTTED) and not f(LOADED) and not Habitat.rover_near(Habitat.LOADER, 7.0):
-				return "Bring the rover to the pallet first. It follows you; call it with [E] if it is waiting."
+				return "Bring the rover to the cargo pad first. It follows you; call it with [E] if it is waiting."
 	return ""
 
 
@@ -536,10 +536,10 @@ func _grow_tray() -> Dictionary:
 	if str(veil()["stage"]) == "ready":
 		veil()["stage"] = "potted"
 		_raise(POTTED)
-		say("VESTA", "Veilbloom potted with conditioned soil. Pot sent to the loader pallet by the ramp.")
+		say("VESTA", "Veilbloom potted with conditioned soil. Pot sent to the cargo pad by the ramp.")
 		Habitat.changed.emit()
 		Mission.autosave_requested.emit("potted")
-		return {"ok": true, "anim": "tool", "info": "Potted for transplant. The pot rides the ship's conveyor to the loader pallet outside the ramp."}
+		return {"ok": true, "anim": "tool", "info": "Potted for transplant. The pot rides the ship's conveyor to the cargo pad beside the ramp."}
 	return {"ok": true, "info": _veil_text()}
 
 
@@ -587,7 +587,7 @@ func _rover() -> Dictionary:
 		r["follow"] = true
 		_raise(ROVER_ACTIVE)
 		fx.emit("unpack", ground(Habitat.LANDING))
-		say("VESTA", "Rover R-2 unpacked. Follow mode on: it keeps a few metres behind you. It loads at the ramp pallet and unloads where you plant.")
+		say("VESTA", "Rover R-2 unpacked. Follow mode on: it keeps a few metres behind you. Its arm loads cargo at the pad by the ramp and sets it down where you plant.")
 		say("E-1", "Hello, rover. You are smaller than the big one and bigger than me. You can be the middle one.", "explorer")
 		GameState.add_journal("note_rover", "note", "Special delivery",
 			"A pod fell out of the morning sky on a big striped parachute and landed beside the ship. Inside: a rover with six fat wheels and a flat back for carrying things. It follows me. I keep turning round to check. It is still there.")
@@ -607,8 +607,8 @@ func _loader() -> Dictionary:
 		fx.emit("load", ground(Habitat.LOADER))
 		say("VESTA", "Veilbloom loaded on the rover. Choose its site: sheltered, damp ground.")
 		Mission.autosave_requested.emit("loaded")
-		return {"ok": true, "anim": "tool", "info": "Pot and soil sack strapped to the rover's bed."}
-	return {"ok": true, "info": "Loader pallet at the foot of the ramp. The ship's conveyor drops cargo here for the rover."}
+		return {"ok": true, "anim": "tool", "info": "The rover's arm lifts the pot onto its bed."}
+	return {"ok": true, "info": "Cargo pad beside the ramp. The ship's conveyor rolls cargo down to it; the rover's arm picks it up."}
 
 
 # ---------------------------------------------------------------- dialogue

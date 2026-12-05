@@ -33,7 +33,9 @@ const SPECIES := {
 
 const MANIFOLD := Vector2(17.5, 15.5)
 const LANDING := Vector2(19.0, 9.5)
-const LOADER := Vector2(8.0, 12.0)
+const LOADER := Vector2(6.6, 10.2)  # cargo pad beside the ramp foot
+## Where the rover parks, on the other side of the ramp, while E-1 is inside the ship.
+const ROVER_PARK := Vector2(-0.7, 9.8)
 const CAPACITY := 5.0  # L/min the drip manifold delivers
 const GREENHOUSE_DRAW := 0.5  # L/min to the ship tank
 const BRANCH_MAX := 34.0  # metres of drip tape from the manifold

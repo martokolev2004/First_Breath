@@ -26,6 +26,23 @@ var _drip: StandardMaterial3D
 var _flag: StandardMaterial3D
 var _orange: StandardMaterial3D
 var _pod_anim := false
+# Rover arm: shoulder yaw base, upper link, elbow, gripper fingers.
+var _arm_base: Node3D
+var _arm_upper: Node3D
+var _arm_elbow: Node3D
+var _arm_grip: Node3D
+var _fingers: Array[Node3D] = []
+var _arm_now := Vector3.ZERO  # current gripper target, rover-local
+var _arm_from := Vector3.ZERO
+var _job: Dictionary = {}  # rover errand: drive to a spot, then a list of arm moves
+var _carry: Node3D  # pot held by the gripper
+var _pad_pot: Node3D
+var _standin: Node3D  # the pot left on the pad until the arm takes it
+const ARM_SHOULDER := Vector3(-0.42, 1.02, -0.62)
+const ARM_L1 := 0.95
+const ARM_L2 := 0.9
+const ARM_STOW := Vector3(-0.42, 1.25, -0.1)
+const BED := Vector3(0.0, 0.9, 0.38)
 
 
 func _ready() -> void:
@@ -106,9 +123,12 @@ func _sync(force: bool) -> void:
 	n = _group("pod", rs, force)
 	if n != null:
 		_build_pod(n, rs)
+	n = _group("park", rs, force)
+	if n != null and rs == "active":
+		_build_park(n)
 	if rs == "active" and _rover == null:
 		_build_rover()
-	if _rover != null and _rover_cargo != null:
+	if _rover != null and _rover_cargo != null and _job.is_empty():
 		_rover_cargo.visible = str(Habitat.rover()["cargo"]) == "veil"
 
 
@@ -359,22 +379,63 @@ func _build_shore(n: Node3D) -> void:
 	Interactable.make(n, "lake_shore", "Lake edge", sp, 2.0, "")
 
 
+## Cargo pad beside the ramp foot: a roller conveyor runs down from the ship's hatch
+## along the ramp edge to a steel deck with a beacon. Cargo for the rover arrives here.
 func _build_loader(n: Node3D) -> void:
 	if not GameState.has_flag(Chapter3.IRR_TALK):
 		return
 	var lp := Chapter3.ground(Habitat.LOADER)
-	var wood := Mats.solid(Color(0.55, 0.42, 0.28), 0.9)
-	for i in 3:
-		Build.box(n, Vector3(1.6, 0.1, 0.3), wood, lp + Vector3(0, 0.15, -0.5 + i * 0.5))
-	for x in [-0.7, 0.0, 0.7]:
-		Build.box(n, Vector3(0.14, 0.12, 1.4), wood, lp + Vector3(x, 0.05, 0))
-	Build.label3d(n, "LOADER", lp + Vector3(0, 1.3, 0), 28, Color(1.0, 0.8, 0.45), 0.007, true)
-	if GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED):
-		var pot := Node3D.new()
-		pot.position = lp + Vector3(0, 0.2, 0)
-		n.add_child(pot)
-		_pot(pot)
-	Interactable.make(n, "loader", "Loader pallet", lp, 2.0, "")
+	var deck := Mats.solid(Color(0.42, 0.44, 0.47), 0.5, 0.5)
+	# Deck on four feet, hazard-striped rim.
+	Build.box(n, Vector3(1.9, 0.14, 1.9), deck, lp + Vector3(0, 0.22, 0))
+	for k in 8:
+		var col := _orange if k % 2 == 0 else _dark
+		var t := -0.83 + k * 0.237
+		Build.box(n, Vector3(0.24, 0.05, 0.1), col, lp + Vector3(t, 0.3, 0.92))
+		Build.box(n, Vector3(0.24, 0.05, 0.1), col, lp + Vector3(t, 0.3, -0.92))
+	for x in [-0.8, 0.8]:
+		for z in [-0.8, 0.8]:
+			Build.box(n, Vector3(0.16, 0.3, 0.16), _dark, lp + Vector3(x, 0.08, z))
+	# Conveyor from the hatch collar down along the ramp's east edge.
+	var top := Vector3(Terrain.RAMP_X + 1.95, 1.45, 4.3)
+	var bot := Vector3(lp.x - 0.2, lp.y + 0.36, lp.z - 0.95)
+	var frame := Mats.solid(Color(0.3, 0.31, 0.33), 0.5, 0.6)
+	var dir := (bot - top)
+	var len := dir.length()
+	for s2 in [-1.0, 1.0]:
+		var off := Vector3(0.3 * s2, 0, 0)
+		Build.segment(n, top + off, bot + off, 0.04, frame)
+	var slope := rad_to_deg(atan2(top.y - bot.y, bot.z - top.z))
+	Build.box(n, Vector3(0.5, 0.025, len), Mats.solid(Color(0.13, 0.13, 0.14), 0.9), top.lerp(bot, 0.5) + Vector3(0, 0.075, 0), Vector3(slope, 0, 0))
+	var rollers := int(len / 0.35)
+	for i in rollers + 1:
+		var q := top.lerp(bot, float(i) / rollers)
+		Build.cyl(n, 0.045, 0.045, 0.56, _steel, q + Vector3(0, 0.02, 0), Vector3(0, 0, 90), 8)
+	for i in 4:
+		var q := top.lerp(bot, 0.15 + i * 0.25)
+		Build.segment(n, q + Vector3(0, -0.04, 0), Vector3(q.x, Terrain.height(q.x, q.z), q.z), 0.035, frame)
+	Build.static_box(n, Vector3(0.7, 0.5, len), top.lerp(bot, 0.5) + Vector3(0, -0.1, 0), Vector3(slope, 0, 0))
+	# Beacon post.
+	Build.cyl(n, 0.04, 0.05, 1.3, _steel, lp + Vector3(0.85, 0.75, 0.85), Vector3.ZERO, 6)
+	var on := GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED)
+	Build.sphere(n, 0.09, Mats.emissive(Color(1.0, 0.65, 0.2), 2.5 if on else 0.3), lp + Vector3(0.85, 1.45, 0.85), Vector3.ONE, 8)
+	Build.label3d(n, "CARGO PAD", lp + Vector3(0, 1.6, 0), 26, Color(1.0, 0.8, 0.45), 0.007, true)
+	_pad_pot = null
+	if on:
+		_pad_pot = Node3D.new()
+		n.add_child(_pad_pot)
+		_pad_pot.position = lp + Vector3(0, 0.29, 0)
+		_pot(_pad_pot)
+		if not GameState.has_flag("ch3_pot_out") and not Settings.reduced_motion:
+			# First time E-1 sees it: the pot rolls out of the hatch and down the belt.
+			_pad_pot.position = top + Vector3(0, 0.05, 0)
+			var tw := _pad_pot.create_tween()
+			tw.tween_interval(0.8)
+			tw.tween_property(_pad_pot, "position", bot + Vector3(0, 0.05, 0), 3.2)
+			tw.tween_property(_pad_pot, "position", lp + Vector3(0, 0.29, 0), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_callback(func() -> void: Audio.play("clunk", -8.0, 1.3))
+		GameState.set_flag("ch3_pot_out")
+	Interactable.make(n, "loader", "Cargo pad", lp, 2.2, "")
 
 
 func _pot(n: Node3D) -> void:
@@ -436,41 +497,221 @@ func _build_rover() -> void:
 	_rover = Node3D.new()
 	_rover.name = "Rover"
 	add_child(_rover)
-	var body := Mats.solid(Color(0.88, 0.88, 0.86), 0.45, 0.2)
+	var body := Mats.solid(Color(0.9, 0.9, 0.87), 0.4, 0.2)
 	var dark := Mats.solid(Color(0.15, 0.15, 0.16), 0.8)
-	Build.box(_rover, Vector3(1.3, 0.35, 2.0), body, Vector3(0, 0.62, 0))
-	Build.box(_rover, Vector3(1.34, 0.08, 2.04), _orange, Vector3(0, 0.46, 0))
-	Build.box(_rover, Vector3(1.15, 0.06, 1.2), dark, Vector3(0, 0.83, 0.25))
-	for x in [-0.58, 0.58]:
-		Build.box(_rover, Vector3(0.05, 0.18, 1.2), _steel, Vector3(x, 0.92, 0.25))
-	# Mast with a camera head facing forward (-z).
-	Build.cyl(_rover, 0.04, 0.04, 0.8, _steel, Vector3(0.35, 1.2, -0.75), Vector3.ZERO, 6)
-	Build.box(_rover, Vector3(0.3, 0.16, 0.2), dark, Vector3(0.35, 1.65, -0.75))
-	_rover_light = Mats.emissive(Color(0.4, 0.95, 1.0), 1.8)
-	Build.sphere(_rover, 0.05, _rover_light, Vector3(0.28, 1.66, -0.86), Vector3.ONE, 6)
-	Build.sphere(_rover, 0.05, _rover_light, Vector3(0.42, 1.66, -0.86), Vector3.ONE, 6)
-	for z in [-0.75, 0.0, 0.75]:
+	var glass := Mats.solid(Color(0.08, 0.12, 0.16), 0.1, 0.7)
+	# Chassis: a rounded tub with a sloped nose, an orange belt line and a cargo bed.
+	Build.box(_rover, Vector3(1.2, 0.34, 1.9), body, Vector3(0, 0.66, 0.05))
+	Build.box(_rover, Vector3(1.1, 0.22, 0.5), body, Vector3(0, 0.62, -0.98), Vector3(-28, 0, 0))
+	Build.box(_rover, Vector3(1.24, 0.07, 1.94), _orange, Vector3(0, 0.5, 0.05))
+	Build.box(_rover, Vector3(1.05, 0.05, 1.15), dark, Vector3(0, 0.85, 0.38))
+	for x in [-0.55, 0.55]:
+		Build.box(_rover, Vector3(0.06, 0.16, 1.15), _steel, Vector3(x, 0.92, 0.38))
+	Build.box(_rover, Vector3(1.05, 0.16, 0.06), _steel, Vector3(0, 0.92, 0.95))
+	# Headlights and a dark sensor visor on the nose.
+	for x in [-0.36, 0.36]:
+		Build.box(_rover, Vector3(0.2, 0.08, 0.04), Mats.emissive(Color(1.0, 0.95, 0.8), 1.4), Vector3(x, 0.66, -1.2))
+	Build.box(_rover, Vector3(0.5, 0.1, 0.05), glass, Vector3(0, 0.78, -1.08), Vector3(-28, 0, 0))
+	# Rocker beams and six wheels under orange fenders.
+	for x in [-0.72, 0.72]:
+		Build.box(_rover, Vector3(0.08, 0.1, 1.7), _steel, Vector3(x, 0.45, 0.0))
+	for z in [-0.72, 0.0, 0.72]:
 		for x in [-0.78, 0.78]:
 			var w := Node3D.new()
-			w.position = Vector3(x, 0.3, z)
+			w.position = Vector3(x, 0.28, z)
 			_rover.add_child(w)
-			Build.cyl(w, 0.3, 0.3, 0.22, dark, Vector3.ZERO, Vector3(0, 0, 90), 12)
-			Build.cyl(w, 0.14, 0.14, 0.24, _steel, Vector3.ZERO, Vector3(0, 0, 90), 8)
+			Build.cyl(w, 0.28, 0.28, 0.24, dark, Vector3.ZERO, Vector3(0, 0, 90), 14)
+			Build.cyl(w, 0.13, 0.13, 0.26, _steel, Vector3.ZERO, Vector3(0, 0, 90), 8)
+			for k in 4:
+				Build.box(w, Vector3(0.25, 0.06, 0.06), Mats.solid(Color(0.22, 0.22, 0.23), 0.9), Vector3.ZERO, Vector3(k * 45.0, 0, 0))
 			_rover_wheels.append(w)
+			Build.box(_rover, Vector3(0.28, 0.05, 0.46), _orange, Vector3(x, 0.6, z))
+	# Mast with a camera head facing forward (-z), and a whip antenna.
+	Build.cyl(_rover, 0.035, 0.045, 0.75, _steel, Vector3(0.38, 1.2, -0.7), Vector3.ZERO, 6)
+	Build.box(_rover, Vector3(0.34, 0.18, 0.2), body, Vector3(0.38, 1.64, -0.72))
+	Build.box(_rover, Vector3(0.3, 0.1, 0.03), glass, Vector3(0.38, 1.64, -0.83))
+	_rover_light = Mats.emissive(Color(0.4, 0.95, 1.0), 1.8)
+	Build.sphere(_rover, 0.045, _rover_light, Vector3(0.3, 1.65, -0.85), Vector3.ONE, 6)
+	Build.sphere(_rover, 0.045, _rover_light, Vector3(0.46, 1.65, -0.85), Vector3.ONE, 6)
+	Build.cyl(_rover, 0.008, 0.012, 0.9, _dark, Vector3(0.48, 1.3, 0.85), Vector3.ZERO, 4)
+	Build.box(_rover, Vector3(0.28, 0.18, 0.3), Mats.solid(Color(0.75, 0.68, 0.5), 0.95), Vector3(0.32, 0.97, 0.7))
+	_build_arm(body, dark)
 	_rover_cargo = Node3D.new()
-	_rover_cargo.position = Vector3(0, 0.86, 0.35)
+	_rover_cargo.position = BED
 	_rover.add_child(_rover_cargo)
 	_pot(_rover_cargo)
 	_rover_cargo.visible = false
-	_rover_it = Interactable.make(_rover, "rover", "Rover R-2", Vector3.ZERO, 2.2, "Rover R-2: six wheels, a cargo bed, a follow camera.")
+	_rover_it = Interactable.make(_rover, "rover", "Rover R-2", Vector3.ZERO, 2.2, "Rover R-2: six wheels, a cargo bed, a folding arm, a follow camera.")
 	_rover_it.focus_bias = 1.0
 	var rp := Habitat.rover_pos()
 	_rover.position = Chapter3.ground(rp)
 	_rover.rotation.y = float(Habitat.rover().get("yaw", 0.0))
 
 
+## Painted bay beside the ramp where the rover waits while E-1 is inside.
+func _build_park(n: Node3D) -> void:
+	var c := Habitat.ROVER_PARK
+	var paint := Mats.solid(Color(0.95, 0.8, 0.35), 0.8)
+	for s2 in [-1.0, 1.0]:
+		_line_on_ground(n, [c + Vector2(1.05 * s2, -1.4), c + Vector2(1.05 * s2, 1.4)], 0.05, paint, 0.03)
+	_line_on_ground(n, [c + Vector2(-1.05, -1.4), c + Vector2(1.05, -1.4)], 0.05, paint, 0.03)
+	var lbl := Build.label3d(n, "R-2", Chapter3.ground(c + Vector2(0, 0.9), 0.06), 60, Color(0.95, 0.8, 0.35, 0.8), 0.01)
+	lbl.rotation_degrees = Vector3(-90, 0, 0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+
+
+## A two-link arm on a turret at the front-left corner; folded flat when idle.
+func _build_arm(body: Material, dark: Material) -> void:
+	Build.cyl(_rover, 0.16, 0.18, 0.12, dark, ARM_SHOULDER + Vector3(0, -0.1, 0), Vector3.ZERO, 12)
+	_arm_base = Node3D.new()
+	_arm_base.position = ARM_SHOULDER
+	_rover.add_child(_arm_base)
+	Build.box(_arm_base, Vector3(0.2, 0.16, 0.2), _orange, Vector3.ZERO)
+	_arm_upper = Node3D.new()
+	_arm_base.add_child(_arm_upper)
+	Build.box(_arm_upper, Vector3(0.1, 0.1, ARM_L1), body, Vector3(0, 0, -ARM_L1 * 0.5))
+	Build.cyl(_arm_upper, 0.07, 0.07, 0.16, dark, Vector3.ZERO, Vector3(0, 0, 90), 10)
+	_arm_elbow = Node3D.new()
+	_arm_elbow.position = Vector3(0, 0, -ARM_L1)
+	_arm_upper.add_child(_arm_elbow)
+	Build.cyl(_arm_elbow, 0.06, 0.06, 0.15, _orange, Vector3.ZERO, Vector3(0, 0, 90), 10)
+	Build.box(_arm_elbow, Vector3(0.08, 0.08, ARM_L2), _steel, Vector3(0, 0, -ARM_L2 * 0.5))
+	_arm_grip = Node3D.new()
+	_arm_grip.position = Vector3(0, 0, -ARM_L2)
+	_arm_elbow.add_child(_arm_grip)
+	Build.box(_arm_grip, Vector3(0.2, 0.08, 0.08), dark, Vector3.ZERO)
+	for s2 in [-1.0, 1.0]:
+		var fz := Node3D.new()
+		fz.position = Vector3(0.09 * s2, 0, 0)
+		_arm_grip.add_child(fz)
+		Build.box(fz, Vector3(0.03, 0.05, 0.2), _steel, Vector3(0, 0, -0.1))
+		_fingers.append(fz)
+	_arm_now = ARM_STOW
+	_arm_from = ARM_STOW
+	_arm_pose(ARM_STOW)
+
+
+## Two-link IK: point the gripper at a rover-local target, elbow up, gripper down.
+func _arm_pose(target: Vector3) -> void:
+	var d := target - ARM_SHOULDER
+	_arm_base.rotation.y = atan2(-d.x, -d.z)
+	var f := Vector2(d.x, d.z).length()
+	var h := d.y
+	var dist := clampf(Vector2(f, h).length(), 0.15, ARM_L1 + ARM_L2 - 0.02)
+	var c2 := clampf((dist * dist - ARM_L1 * ARM_L1 - ARM_L2 * ARM_L2) / (2.0 * ARM_L1 * ARM_L2), -1.0, 1.0)
+	var t2 := acos(c2)
+	var phi := atan2(h, f)
+	_arm_upper.rotation.x = phi + atan2(ARM_L2 * sin(t2), ARM_L1 + ARM_L2 * cos(t2))
+	_arm_elbow.rotation.x = -t2
+	_arm_grip.rotation.x = -(_arm_upper.rotation.x + _arm_elbow.rotation.x) - PI * 0.5
+
+
+func _set_fingers(open: bool) -> void:
+	for i in _fingers.size():
+		_fingers[i].position.x = (0.15 if open else 0.09) * (-1.0 if i == 0 else 1.0)
+
+
+## Rover errand: drive beside `at` (world), then run arm `moves`:
+## each is [rover-local target or Callable returning one, seconds, event].
+func _start_job(at: Vector3, moves: Array) -> void:
+	if _rover == null:
+		return
+	_job = {"at": Vector2(at.x, at.z), "moves": moves, "i": -1, "t": 0.0, "drive": true}
+
+
+func _world_to_rover(p: Vector3) -> Vector3:
+	return _rover.global_transform.affine_inverse() * p
+
+
+func _run_job(delta: float) -> bool:
+	if _job.is_empty():
+		return false
+	var cur := Vector2(_rover.position.x, _rover.position.z)
+	if bool(_job["drive"]):
+		# Stop so the target sits ~1.3 m off the arm's side of the nose.
+		var at: Vector2 = _job["at"]
+		var to := at - cur
+		var dist := to.length()
+		var want := atan2(-to.x, -to.y) - 0.55
+		_rover.rotation.y = lerp_angle(_rover.rotation.y, want, clampf(delta * 4.0, 0.0, 1.0))
+		if dist > 1.9:
+			var stepv := to.normalized() * minf(2.5 * delta, dist - 1.9)
+			_rover.position = Chapter3.ground(cur + stepv)
+			for w in _rover_wheels:
+				w.rotation.x -= 2.5 * delta / 0.28
+		elif absf(angle_difference(_rover.rotation.y, want)) < 0.05:
+			_job["drive"] = false
+		Habitat.set_rover_pos(Vector2(_rover.position.x, _rover.position.z), _rover.rotation.y)
+		return true
+	var moves: Array = _job["moves"]
+	var i := int(_job["i"])
+	if i >= 0:
+		var mv: Array = moves[i]
+		_job["t"] = float(_job["t"]) + delta
+		var k := clampf(float(_job["t"]) / float(mv[1]), 0.0, 1.0)
+		var tgt: Vector3 = (mv[0] as Callable).call() if mv[0] is Callable else mv[0]
+		_arm_now = _arm_from.lerp(tgt, k * k * (3.0 - 2.0 * k))
+		_arm_pose(_arm_now)
+		if k < 1.0:
+			return true
+		_arm_event(str(mv[2]))
+	i += 1
+	if i >= moves.size():
+		_job = {}
+		_sync(true)
+		return false
+	_job["i"] = i
+	_job["t"] = 0.0
+	_arm_from = _arm_now
+	return true
+
+
+func _arm_event(e: String) -> void:
+	match e:
+		"open":
+			_set_fingers(true)
+		"grip_pad":
+			_set_fingers(false)
+			if _standin != null:
+				_standin.queue_free()
+				_standin = null
+			_carry = Node3D.new()
+			add_child(_carry)
+			_pot(_carry)
+			Audio.play("clunk", -10.0, 1.5)
+		"grip_bed":
+			_set_fingers(false)
+			_rover_cargo.visible = false
+			_carry = Node3D.new()
+			add_child(_carry)
+			_pot(_carry)
+		"drop_bed":
+			_set_fingers(true)
+			if _carry != null:
+				_carry.queue_free()
+				_carry = null
+			_rover_cargo.visible = true
+			Audio.play("clunk", -8.0, 1.2)
+		"drop_ground":
+			_set_fingers(true)
+			if _carry != null:
+				var c := _carry
+				_carry = null
+				var tw := c.create_tween()
+				tw.tween_property(c, "scale", Vector3.ONE * 0.05, 0.6).set_delay(0.3)
+				tw.tween_callback(c.queue_free)
+				_burst(c.global_position, Color(0.5, 0.4, 0.3, 0.9), 24, 1.4, 0.1)
+		"stow":
+			_set_fingers(false)
+
+
 func _update_rover(delta: float) -> void:
 	if _rover == null:
+		return
+	if _carry != null:
+		_carry.global_position = _arm_grip.global_position - Vector3(0, 0.5, 0)
+		_carry.rotation.y = _rover.rotation.y
+	if _run_job(delta):
 		return
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
@@ -517,12 +758,46 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				_sync(true)
 		"plant", "sample", "unload":
 			_burst(pos + Vector3(0, 0.2, 0), Color(0.5, 0.4, 0.3, 0.9), 30, 1.6, 0.1)
+			if kind == "unload" and _rover != null and not Settings.reduced_motion:
+				var spot := Chapter3.ground(Vector2(pos.x, pos.z))
+				var above := func() -> Vector3: return _world_to_rover(spot + Vector3(0, 1.1, 0))
+				var down := func() -> Vector3: return _world_to_rover(spot + Vector3(0, 0.55, 0))
+				_start_job(spot, [
+					[BED + Vector3(0, 1.0, 0), 0.8, "open"],
+					[BED + Vector3(0, 0.5, 0), 0.5, "grip_bed"],
+					[BED + Vector3(0, 1.0, 0), 0.5, ""],
+					[above, 1.0, ""],
+					[down, 0.6, "drop_ground"],
+					[above, 0.5, ""],
+					[ARM_STOW, 0.8, "stow"],
+				])
 			if kind != "sample":
 				var near2: Array = Habitat.nearest_patch(Vector2(pos.x, pos.z))
 				_unfold[str(near2[0])] = Time.get_ticks_msec() / 1000.0
 		"bleed":
 			_burst(pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 0.95, 0.7), 50, 3.0, 0.14)
-		"unpack", "load", "branch":
+		"load":
+			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 16, 1.2, 0.1)
+			if _rover != null and not Settings.reduced_motion:
+				var pad := pos + Vector3(0, 0.29, 0)
+				_rover_cargo.visible = false
+				var stand := func() -> Vector3: return _world_to_rover(pad + Vector3(0, 1.0, 0))
+				var grab := func() -> Vector3: return _world_to_rover(pad + Vector3(0, 0.5, 0))
+				_start_job(pos, [
+					[ARM_STOW + Vector3(0, 0.5, -0.3), 0.6, "open"],
+					[stand, 0.9, ""],
+					[grab, 0.6, "grip_pad"],
+					[stand, 0.6, ""],
+					[BED + Vector3(0, 1.0, 0), 1.0, ""],
+					[BED + Vector3(0, 0.5, 0), 0.5, "drop_bed"],
+					[BED + Vector3(0, 1.0, 0), 0.4, ""],
+					[ARM_STOW, 0.8, "stow"],
+				])
+				_standin = Node3D.new()
+				add_child(_standin)
+				_standin.position = pad
+				_pot(_standin)
+		"unpack", "branch":
 			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 30, 2.0, 0.12)
 
 

@@ -538,7 +538,7 @@ func _chapter3() -> void:
 	Mission.act("grow_tray")
 	check(GameState.has_flag(Chapter3.POTTED), "Veilbloom potted")
 	Habitat.set_rover_pos(Vector2(60, 60))
-	check(Mission.availability("loader").contains("rover"), "loading needs the rover at the pallet")
+	check(Mission.availability("loader").contains("rover"), "loading needs the rover at the cargo pad")
 	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2, 1))
 	Mission.act("loader")
 	check(GameState.has_flag(Chapter3.LOADED) and str(Habitat.rover()["cargo"]) == "veil", "Veilbloom loaded on the rover")
