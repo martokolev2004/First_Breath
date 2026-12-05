@@ -297,3 +297,9 @@
   - The unit is parked nose-first toward that door, so it drives out forwards.
   - Outside, its path goes round a corner of a keep-out box around the ship instead of straight
     through the hull (`Works.next_waypoint`).
+- Verification after this round:
+  - `test_runner`: 128 checks pass. New checks: the heavy unit's path round the ship.
+  - `playthrough`: 51 checks pass.
+  - `playthrough_ch2`: 74 checks pass.
+  - `preview --part=intro` and the new `--part=ship` render the landing, the console, the cradle,
+    the biology hall, the unit leaving the bay, the terminal monitor and the comms screen.
