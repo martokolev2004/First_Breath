@@ -1,0 +1,379 @@
+class_name ScienceWing
+extends Node3D
+## The east wing of the deck, through a powered door in the main room's east wall:
+## - the science hall: the laboratory (bench, microscope, centrifuge, spectrometer, fume
+##   hood, robot arm, sample fridge, analysis screen), a hologram table, three aquariums
+##   and three terrariums;
+## - the grow room behind a glass partition: hydroponic racks with seed trays, grow lamps,
+##   a water tank and the seed bank. It stays locked until there is water.
+## The door opens once auxiliary power is on.
+
+const X0 := 8.3
+const X1 := 16.3
+const Z0 := -5.0
+const PART_Z := 0.8
+const Z1 := 5.0
+
+var _powered := false
+var _door_l: Node3D
+var _door_r: Node3D
+var _door_body: StaticBody3D
+var _door_lamp: StandardMaterial3D
+var _lights: Array[OmniLight3D] = []
+var _glow: Array = []  # [material, energy when powered]
+var _lab_screen: StandardMaterial3D
+var _lab_text: Label3D
+var _rotor: Node3D
+var _holo: Node3D
+var _holo_mat: StandardMaterial3D
+var _arm: Node3D
+var _arm_fore: Node3D
+var _core_vials: Array[MeshInstance3D] = []
+var _ice_vial: MeshInstance3D
+var _grow_leds: Array[StandardMaterial3D] = []
+var _t := 0.0
+
+
+func _ready() -> void:
+	name = "ScienceWing"
+	_build_shell()
+	_build_door()
+	_build_lab()
+	_build_holo()
+	_build_tanks()
+	_build_grow_room()
+	set_power(GameState.has_flag(Mission.AUX), false)
+
+
+# ------------------------------------------------------------------ building
+
+func _build_shell() -> void:
+	var floor_mat := Mats.solid(Color(0.34, 0.37, 0.38), 0.75, 0.2)
+	var wall_mat := Mats.solid(Color(0.78, 0.8, 0.8), 0.55, 0.1)
+	var line_mat := Mats.solid(Color(0.24, 0.27, 0.28), 0.9)
+	var cx := (X0 + X1) * 0.5
+	var cz := (Z0 + Z1) * 0.5
+	Build.box(self, Vector3(X1 - X0 + 0.2, 0.2, Z1 - Z0 + 0.3), floor_mat, Vector3(cx, -0.1, cz))
+	Build.static_box(self, Vector3(X1 - X0 + 1.0, 0.2, Z1 - Z0 + 0.6), Vector3(cx, -0.1, cz))
+	for x in range(9, 17):
+		Build.box(self, Vector3(0.04, 0.01, Z1 - Z0), line_mat, Vector3(x, 0.005, cz))
+	# North wall full height; east and south low, the same cutaway as the main deck.
+	Build.box(self, Vector3(X1 - X0 + 0.45, 4.0, 0.3), wall_mat, Vector3(cx + 0.07, 2.0, Z0 - 0.15))
+	Build.box(self, Vector3(0.3, 0.7, Z1 - Z0 + 0.3), wall_mat, Vector3(X1 + 0.15, 0.35, cz))
+	Build.box(self, Vector3(X1 - X0 + 0.45, 0.7, 0.3), wall_mat, Vector3(cx + 0.07, 0.35, Z1 + 0.15))
+	Build.static_box(self, Vector3(X1 - X0 + 0.6, 5, 0.4), Vector3(cx, 2.5, Z0 - 0.2))
+	Build.static_box(self, Vector3(0.4, 5, Z1 - Z0 + 0.6), Vector3(X1 + 0.2, 2.5, cz))
+	Build.static_box(self, Vector3(X1 - X0 + 0.6, 5, 0.4), Vector3(cx, 2.5, Z1 + 0.2))
+	Build.box(self, Vector3(X1 - X0, 0.12, 0.2), Mats.solid(Color(0.3, 0.75, 0.55), 0.5), Vector3(cx, 0.75, Z0 + 0.02))
+	Build.label3d(self, "SCIENCE HALL", Vector3(14.2, 3.5, Z0 + 0.02), 46, Color(0.7, 1.0, 0.85))
+	for p in [Vector3(10.5, 3.3, -2.6), Vector3(14.2, 3.3, -2.6)]:
+		_lights.append(Build.omni(self, p, Color(0.85, 0.95, 1.0), 0.0, 8.0))
+	# Glass partition to the grow room, with a locked door at x 9.5–11.
+	var glass := Mats.glass(Color(0.6, 0.9, 0.8), 0.2)
+	var frame := Mats.solid(Color(0.2, 0.22, 0.23), 0.5, 0.4)
+	Build.box(self, Vector3(X1 - 11.1, 3.0, 0.06), glass, Vector3((11.1 + X1) * 0.5, 1.5, PART_Z))
+	Build.box(self, Vector3(9.4 - X0, 3.0, 0.06), glass, Vector3((X0 + 9.4) * 0.5, 1.5, PART_Z))
+	for x in [X0 + 0.05, 9.4, 11.1, 13.0, 14.7, X1 - 0.05]:
+		Build.box(self, Vector3(0.12, 3.1, 0.12), frame, Vector3(x, 1.55, PART_Z))
+	Build.box(self, Vector3(X1 - X0, 0.14, 0.14), frame, Vector3(cx, 3.1, PART_Z))
+	Build.box(self, Vector3(X1 - X0, 0.1, 0.12), frame, Vector3(cx, 0.05, PART_Z))
+	Build.box(self, Vector3(1.6, 2.6, 0.08), Mats.glass(Color(0.55, 0.85, 1.0), 0.32), Vector3(10.25, 1.3, PART_Z))
+	for k in 4:
+		Build.box(self, Vector3(1.6, 0.1, 0.1), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(10.25, 0.3 + k * 0.7, PART_Z + 0.02))
+	var lock := Mats.emissive(Color(1.0, 0.25, 0.15), 2.0)
+	Build.box(self, Vector3(0.2, 0.2, 0.14), lock, Vector3(11.3, 1.5, PART_Z - 0.06))
+	Build.static_box(self, Vector3(X1 - X0, 4.0, 0.2), Vector3(cx, 2.0, PART_Z))
+	Build.label3d(self, "GROW ROOM · LOCKED — NEEDS WATER", Vector3(12.3, 3.45, PART_Z + 0.08), 30, Color(0.85, 1.0, 0.6))
+	Interactable.make(self, "grow_room", "Grow room door", Vector3(10.25, 0, PART_Z - 0.8), 1.4,
+		"Grow room: hydroponic racks, seed trays and grow lamps. Locked until there is water.")
+
+
+func _build_door() -> void:
+	var d := ShipLayout.SCI_DOOR
+	var frame := Mats.solid(Color(0.2, 0.22, 0.23), 0.5, 0.4)
+	for s in [-1.0, 1.0]:
+		Build.box(self, Vector3(0.4, 2.9, 0.25), frame, d + Vector3(0, 1.45, 1.13 * s))
+	Build.box(self, Vector3(0.4, 0.35, 2.5), frame, d + Vector3(0, 2.95, 0))
+	var leaf := Mats.solid(Color(0.62, 0.66, 0.66), 0.4, 0.4)
+	var stripe := Mats.solid(Color(0.3, 0.75, 0.55), 0.5)
+	_door_l = Node3D.new()
+	_door_l.position = d + Vector3(0, 0, -0.5)
+	add_child(_door_l)
+	_door_r = Node3D.new()
+	_door_r.position = d + Vector3(0, 0, 0.5)
+	add_child(_door_r)
+	for leaf_node: Node3D in [_door_l, _door_r]:
+		Build.box(leaf_node, Vector3(0.12, 2.7, 1.0), leaf, Vector3(0, 1.35, 0))
+		Build.box(leaf_node, Vector3(0.14, 0.12, 1.0), stripe, Vector3(0, 1.3, 0))
+		Build.box(leaf_node, Vector3(0.14, 0.6, 0.5), Mats.glass(Color(0.6, 0.9, 1.0), 0.35), Vector3(0, 1.9, 0))
+	_door_lamp = Mats.emissive(Color(1.0, 0.25, 0.15), 2.0)
+	Build.box(self, Vector3(0.1, 0.14, 0.3), _door_lamp, d + Vector3(0.22, 2.6, 0))
+	_door_body = Build.static_box(self, Vector3(0.4, 4.0, 2.0), d + Vector3(0, 2.0, 0))
+	var door_sign := Build.label3d(self, "SCIENCE HALL", d + Vector3(0.25, 3.35, 0), 30, Color(0.7, 1.0, 0.85))
+	door_sign.rotation_degrees = Vector3(0, 90, 0)
+
+
+func _build_lab() -> void:
+	var cab := Mats.solid(Color(0.82, 0.84, 0.85), 0.45, 0.1)
+	var top := Mats.solid(Color(0.93, 0.94, 0.95), 0.25, 0.1)
+	var dark := Mats.solid(Color(0.14, 0.15, 0.16), 0.5, 0.3)
+	var steel := Mats.solid(Color(0.6, 0.62, 0.64), 0.3, 0.7)
+	var copper := Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6)
+	var glass := Mats.glass(Color(0.75, 0.92, 1.0), 0.22)
+	var bz := Z0 + 0.5
+	var y := 0.95
+	# Bench along the north wall.
+	Build.box(self, Vector3(4.2, 0.85, 0.85), cab, Vector3(11.0, 0.45, bz))
+	Build.box(self, Vector3(4.2, 0.1, 0.8), dark, Vector3(11.0, 0.05, bz + 0.05))
+	Build.box(self, Vector3(4.3, 0.07, 0.95), top, Vector3(11.0, 0.91, bz + 0.03))
+	Build.box(self, Vector3(4.3, 0.03, 0.04), copper, Vector3(11.0, 0.93, bz + 0.5))
+	for k in 5:
+		Build.box(self, Vector3(0.03, 0.6, 0.02), Mats.solid(Color(0.6, 0.62, 0.63), 0.5), Vector3(9.3 + k * 0.85, 0.5, bz + 0.43))
+	Build.static_box(self, Vector3(4.2, 1.0, 0.95), Vector3(11.0, 0.5, bz))
+	# Microscope.
+	var mx := 9.4
+	Build.box(self, Vector3(0.3, 0.06, 0.35), dark, Vector3(mx, y + 0.03, bz))
+	Build.box(self, Vector3(0.08, 0.45, 0.1), dark, Vector3(mx, y + 0.27, bz - 0.12))
+	Build.box(self, Vector3(0.22, 0.03, 0.2), steel, Vector3(mx, y + 0.2, bz + 0.02))
+	Build.segment(self, Vector3(mx, y + 0.45, bz - 0.1), Vector3(mx, y + 0.3, bz + 0.05), 0.04, Mats.solid(Color(0.9, 0.9, 0.92), 0.3))
+	Build.segment(self, Vector3(mx, y + 0.45, bz - 0.1), Vector3(mx, y + 0.6, bz - 0.02), 0.03, dark)
+	# Centrifuge with a spinning rotor under a glass dome.
+	var cx := 10.3
+	Build.cyl(self, 0.28, 0.3, 0.25, Mats.solid(Color(0.95, 0.95, 0.96), 0.3), Vector3(cx, y + 0.12, bz), Vector3.ZERO, 20)
+	_rotor = Node3D.new()
+	_rotor.position = Vector3(cx, y + 0.3, bz)
+	add_child(_rotor)
+	for k in 6:
+		var a := TAU * k / 6.0
+		Build.cyl(_rotor, 0.03, 0.03, 0.12, Mats.solid(Color(0.4, 0.75, 1.0), 0.3), Vector3(cos(a) * 0.15, 0, sin(a) * 0.15), Vector3(0, 0, 35), 8)
+	Build.cyl(_rotor, 0.05, 0.05, 0.06, steel, Vector3.ZERO, Vector3.ZERO, 10)
+	Build.sphere(self, 0.27, glass, Vector3(cx, y + 0.25, bz), Vector3(1, 0.55, 1), 16)
+	_glow_add(_emit(Vector3(0.18, 0.03, 0.01), Color(0.4, 1.0, 0.6), Vector3(cx, y + 0.12, bz + 0.3)), 1.5)
+	# Spectrometer with a glowing slit and a small readout.
+	var sx := 11.2
+	Build.box(self, Vector3(0.65, 0.35, 0.45), dark, Vector3(sx, y + 0.18, bz))
+	_glow_add(_emit(Vector3(0.4, 0.03, 0.02), Color(0.7, 0.4, 1.0), Vector3(sx, y + 0.26, bz + 0.23)), 3.0)
+	_glow_add(_emit(Vector3(0.18, 0.1, 0.02), Color(0.4, 0.9, 1.0), Vector3(sx + 0.18, y + 0.12, bz + 0.23)), 1.2)
+	# Robot arm on a turntable: base, upper arm, forearm and gripper.
+	_arm = Node3D.new()
+	_arm.position = Vector3(12.0, y, bz + 0.1)
+	add_child(_arm)
+	Build.cyl(_arm, 0.12, 0.14, 0.1, dark, Vector3(0, 0.05, 0), Vector3.ZERO, 16)
+	Build.segment(_arm, Vector3(0, 0.1, 0), Vector3(0, 0.45, 0.12), 0.04, Mats.solid(Color(0.95, 0.6, 0.2), 0.4))
+	_arm_fore = Node3D.new()
+	_arm_fore.position = Vector3(0, 0.45, 0.12)
+	_arm.add_child(_arm_fore)
+	Build.sphere(_arm_fore, 0.05, dark, Vector3.ZERO, Vector3.ONE, 8)
+	Build.segment(_arm_fore, Vector3.ZERO, Vector3(0, -0.12, 0.28), 0.03, Mats.solid(Color(0.95, 0.6, 0.2), 0.4))
+	for s in [-1.0, 1.0]:
+		Build.box(_arm_fore, Vector3(0.015, 0.07, 0.02), steel, Vector3(0.03 * s, -0.17, 0.3))
+	# Fume hood: a glass box with a dark frame and a lit interior.
+	var hx := 12.65
+	Build.box(self, Vector3(0.95, 0.08, 0.7), dark, Vector3(hx, y + 0.85, bz - 0.02))
+	Build.box(self, Vector3(0.9, 0.8, 0.65), glass, Vector3(hx, y + 0.42, bz - 0.02))
+	Build.cyl(self, 0.12, 0.12, 0.25, steel, Vector3(hx, y + 1.0, bz - 0.15), Vector3.ZERO, 12)
+	Build.segment(self, Vector3(hx, y + 1.1, bz - 0.15), Vector3(hx, 3.9, Z0 + 0.1), 0.08, steel)
+	_glow_add(_emit(Vector3(0.8, 0.03, 0.04), Color(0.9, 1.0, 0.95), Vector3(hx, y + 0.8, bz + 0.25)), 2.0)
+	for k in 3:
+		Build.cyl(self, 0.04, 0.05, 0.16, Mats.glass(Color(0.6, 1.0, 0.7), 0.5), Vector3(hx - 0.2 + k * 0.2, y + 0.08, bz), Vector3.ZERO, 8)
+	# Analysis screen and a reagent shelf on the wall.
+	Build.box(self, Vector3(2.3, 1.15, 0.08), dark, Vector3(10.5, 2.15, Z0 + 0.05))
+	_lab_screen = Mats.emissive(Color(0.3, 0.9, 0.6), 0.0)
+	_lab_screen.albedo_color = Color(0.03, 0.05, 0.04)
+	Build.box(self, Vector3(2.15, 1.0, 0.04), _lab_screen, Vector3(10.5, 2.15, Z0 + 0.1))
+	_lab_text = Build.label3d(self, "", Vector3(10.5, 2.15, Z0 + 0.14), 32, Color(0.75, 1.0, 0.85), 0.0045)
+	Build.box(self, Vector3(1.4, 0.05, 0.25), steel, Vector3(12.6, 2.0, Z0 + 0.14))
+	var reagent := [Color(0.9, 0.3, 0.3), Color(0.3, 0.6, 1.0), Color(1.0, 0.85, 0.3), Color(0.5, 1.0, 0.6), Color(0.85, 0.5, 1.0)]
+	for k in 5:
+		Build.cyl(self, 0.06, 0.07, 0.22, Mats.glass(reagent[k], 0.65), Vector3(12.05 + k * 0.27, 2.14, Z0 + 0.14), Vector3.ZERO, 10)
+	Build.label3d(self, "LAB", Vector3(9.1, 2.85, Z0 + 0.12), 40, Color(0.8, 1.0, 0.85))
+	# Sample fridge: tall white cabinet with a lit glass door and the stored samples.
+	var fx := 13.75
+	Build.box(self, Vector3(0.8, 2.0, 0.7), cab, Vector3(fx, 1.0, Z0 + 0.4))
+	Build.static_box(self, Vector3(0.8, 2.0, 0.7), Vector3(fx, 1.0, Z0 + 0.4))
+	Build.box(self, Vector3(0.66, 1.6, 0.03), Mats.glass(Color(0.6, 0.85, 1.0), 0.3), Vector3(fx, 1.1, Z0 + 0.76))
+	_glow_add(_emit(Vector3(0.6, 0.02, 0.02), Color(0.5, 0.8, 1.0), Vector3(fx, 1.86, Z0 + 0.74)), 2.0)
+	for shelf in 3:
+		Build.box(self, Vector3(0.62, 0.02, 0.5), steel, Vector3(fx, 0.55 + shelf * 0.5, Z0 + 0.45))
+	for k in 3:
+		var v := Build.cyl(self, 0.05, 0.05, 0.3, Mats.solid(Color(0.5, 0.36, 0.26), 0.9), Vector3(fx - 0.18 + k * 0.18, 1.22, Z0 + 0.5), Vector3.ZERO, 10)
+		_core_vials.append(v)
+	_ice_vial = Build.cyl(self, 0.07, 0.07, 0.22, Mats.emissive(Color(0.6, 0.9, 1.0), 1.2), Vector3(fx, 0.7, Z0 + 0.5), Vector3.ZERO, 12)
+	Build.label3d(self, "SAMPLES", Vector3(fx, 2.15, Z0 + 0.78), 24, Color(0.75, 0.9, 1.0))
+	Interactable.make(self, "lab", "Laboratory", ShipLayout.LAB, 1.5, "Laboratory: analysers, sample fridge and the analysis screen.")
+
+
+func _build_holo() -> void:
+	var p := Vector3(13.2, 0, -2.2)
+	var dark := Mats.solid(Color(0.14, 0.15, 0.16), 0.5, 0.3)
+	Build.cyl(self, 0.45, 0.55, 0.85, dark, p + Vector3(0, 0.42, 0), Vector3.ZERO, 24)
+	Build.torus(self, 0.5, 0.56, Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6), p + Vector3(0, 0.86, 0))
+	Build.static_box(self, Vector3(1.0, 1.0, 1.0), p + Vector3(0, 0.5, 0))
+	var disc := Mats.emissive(Color(0.4, 0.9, 1.0), 0.0)
+	Build.cyl(self, 0.42, 0.42, 0.03, disc, p + Vector3(0, 0.88, 0), Vector3.ZERO, 24)
+	_glow_add(disc, 0.8)
+	_holo = Node3D.new()
+	_holo.position = p + Vector3(0, 1.45, 0)
+	add_child(_holo)
+	_holo_mat = Mats.beam(Color(0.45, 0.95, 1.0), 0.0)
+	Build.cyl(self, 0.05, 0.4, 0.55, _holo_mat, p + Vector3(0, 1.17, 0), Vector3.ZERO, 20)
+	# The hologram: the valley's globe with a ring and a core-sample column.
+	Build.sphere(_holo, 0.32, _holo_mat, Vector3.ZERO, Vector3.ONE, 12)
+	Build.torus(_holo, 0.42, 0.45, _holo_mat, Vector3.ZERO, Vector3(20, 0, 0))
+	Build.cyl(_holo, 0.06, 0.06, 0.9, _holo_mat, Vector3(0.55, 0, 0), Vector3.ZERO, 10)
+	for mi in _holo.get_children():
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_tanks() -> void:
+	var dark := Mats.solid(Color(0.16, 0.17, 0.18), 0.6, 0.3)
+	var copper := Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6)
+	var glass := Mats.glass(Color(0.6, 0.85, 1.0), 0.26)
+	var sand := Mats.solid(Color(0.62, 0.52, 0.4), 1.0)
+	var soil := Mats.solid(Color(0.3, 0.22, 0.16), 1.0)
+	# Aquariums along the east wall: a tall column, a long tank and a cube.
+	var col := Vector3(15.55, 0, -4.2)
+	Build.cyl(self, 0.5, 0.55, 0.3, dark, col + Vector3(0, 0.15, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.46, 0.46, 2.3, glass, col + Vector3(0, 1.45, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.5, 0.5, 0.1, copper, col + Vector3(0, 2.65, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.44, 0.44, 0.08, sand, col + Vector3(0, 0.34, 0), Vector3.ZERO, 20)
+	Build.static_box(self, Vector3(1.0, 2.0, 1.0), col + Vector3(0, 1.0, 0))
+	_tank(Vector3(15.6, 0.0, -2.5), Vector3(0.9, 1.0, 1.9), glass, dark, copper, sand, 0.0)
+	_tank(Vector3(15.6, 0.0, -0.95), Vector3(0.8, 0.8, 0.8), glass, dark, copper, sand, 0.0)
+	Build.label3d(self, "AQUARIUMS · DRY", Vector3(15.9, 2.3, -2.5), 26, Color(0.75, 0.9, 1.0), 0.006, true)
+	Interactable.make(self, "aquarium", "Aquariums and terrariums", Vector3(14.5, 0, -1.6), 1.4,
+		"Three aquariums and three terrariums, dry and on standby.")
+	# Terrariums on a bench along the glass partition.
+	Build.box(self, Vector3(3.6, 0.7, 0.75), dark, Vector3(13.6, 0.35, 0.25))
+	Build.static_box(self, Vector3(3.6, 1.0, 0.75), Vector3(13.6, 0.5, 0.25))
+	for k in 3:
+		var p := Vector3(12.45 + k * 1.15, 0.7, 0.25)
+		_tank(p, Vector3(1.0, 0.65, 0.65), glass, dark, copper, soil, 0.0)
+		for st in 2:
+			Build.sphere(self, 0.06 + 0.03 * st, Mats.solid(Color(0.5, 0.46, 0.42), 0.9), p + Vector3(-0.25 + st * 0.4, 0.3, 0.05 * st), Vector3(1.3, 0.7, 1.0), 8)
+		Build.segment(self, p + Vector3(0.3, 0.27, 0.1), p + Vector3(0.38, 0.55, 0.05), 0.012, Mats.solid(Color(0.4, 0.32, 0.22), 0.9))
+	Build.label3d(self, "TERRARIUMS · EMPTY", Vector3(13.6, 1.85, 0.25), 24, Color(0.8, 1.0, 0.75), 0.006, true)
+
+
+func _tank(p: Vector3, sz: Vector3, glass: Material, dark: Material, copper: Material, bed: Material, _unused: float) -> void:
+	Build.box(self, Vector3(sz.x + 0.08, 0.18, sz.z + 0.08), dark, p + Vector3(0, 0.09, 0))
+	Build.box(self, sz, glass, p + Vector3(0, 0.18 + sz.y * 0.5, 0))
+	Build.box(self, Vector3(sz.x - 0.06, 0.08, sz.z - 0.06), bed, p + Vector3(0, 0.22, 0))
+	# Thin rim at the top instead of a lid, so the tank reads as open glass.
+	var ty := 0.2 + sz.y
+	for s in [-1.0, 1.0]:
+		Build.box(self, Vector3(sz.x + 0.08, 0.05, 0.05), copper, p + Vector3(0, ty, (sz.z * 0.5 + 0.02) * s))
+		Build.box(self, Vector3(0.05, 0.05, sz.z + 0.08), copper, p + Vector3((sz.x * 0.5 + 0.02) * s, ty, 0))
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			Build.box(self, Vector3(0.04, sz.y, 0.04), dark, p + Vector3((sz.x * 0.5) * cx, 0.18 + sz.y * 0.5, (sz.z * 0.5) * cz))
+	if p.y < 0.1:
+		Build.static_box(self, Vector3(sz.x + 0.1, 1.2, sz.z + 0.1), p + Vector3(0, 0.6, 0))
+
+
+func _build_grow_room() -> void:
+	var post := Mats.solid(Color(0.85, 0.87, 0.88), 0.4, 0.3)
+	var tray := Mats.solid(Color(0.22, 0.28, 0.25), 0.7)
+	var pod := Mats.solid(Color(0.86, 0.8, 0.68), 0.9)
+	var dark := Mats.solid(Color(0.16, 0.17, 0.18), 0.6, 0.3)
+	# Two three-tier hydroponic racks with seed trays and grow lamp bars.
+	for rz in [2.0, 3.85]:
+		var x0 := 9.0
+		var x1 := 14.4
+		for x in [x0, (x0 + x1) * 0.5, x1]:
+			for dz in [-0.28, 0.28]:
+				Build.box(self, Vector3(0.06, 2.4, 0.06), post, Vector3(x, 1.2, rz + dz))
+		for tier in 3:
+			var ty := 0.45 + tier * 0.75
+			Build.box(self, Vector3(x1 - x0 + 0.1, 0.08, 0.6), tray, Vector3((x0 + x1) * 0.5, ty, rz))
+			for k in 16:
+				Build.cyl(self, 0.05, 0.05, 0.06, pod, Vector3(x0 + 0.2 + k * 0.33, ty + 0.07, rz + (0.12 if k % 2 == 0 else -0.12)), Vector3.ZERO, 8)
+			var led := Mats.emissive(Color(0.95, 0.35, 0.9), 0.0)
+			Build.box(self, Vector3(x1 - x0 - 0.1, 0.04, 0.1), led, Vector3((x0 + x1) * 0.5, ty + 0.6, rz))
+			_grow_leds.append(led)
+		Build.static_box(self, Vector3(x1 - x0 + 0.3, 2.5, 0.7), Vector3((x0 + x1) * 0.5, 1.25, rz))
+	# Water tank (empty) feeding the racks.
+	var tank := Vector3(15.5, 0, 2.2)
+	Build.cyl(self, 0.55, 0.6, 0.2, dark, tank + Vector3(0, 0.1, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.52, 0.52, 1.8, Mats.glass(Color(0.5, 0.8, 1.0), 0.25), tank + Vector3(0, 1.1, 0), Vector3.ZERO, 20)
+	Build.cyl(self, 0.55, 0.55, 0.08, Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6), tank + Vector3(0, 2.02, 0), Vector3.ZERO, 20)
+	Build.label3d(self, "WATER · 0 L", tank + Vector3(0, 2.35, 0), 24, Color(0.7, 0.9, 1.0), 0.006, true)
+	var pipe := Mats.solid(Color(0.6, 0.62, 0.64), 0.3, 0.7)
+	for rz in [2.0, 3.85]:
+		Build.segment(self, tank + Vector3(-0.5, 0.3, 0), Vector3(14.5, 0.3, rz), 0.04, pipe)
+	# Seed bank cabinet.
+	var sb := Vector3(15.55, 0, 4.25)
+	Build.box(self, Vector3(0.9, 1.6, 0.8), Mats.solid(Color(0.82, 0.84, 0.85), 0.45), sb + Vector3(0, 0.8, 0))
+	for k in 4:
+		Build.box(self, Vector3(0.04, 0.3, 0.7), dark, sb + Vector3(-0.46, 0.3 + k * 0.37, 0))
+	Build.label3d(self, "SEED BANK", sb + Vector3(0, 1.85, 0), 24, Color(0.9, 1.0, 0.7), 0.006, true)
+	_lights.append(Build.omni(self, Vector3(12.0, 2.8, 3.0), Color(0.9, 0.55, 1.0), 0.0, 7.0))
+
+
+func _emit(sz: Vector3, c: Color, pos: Vector3) -> StandardMaterial3D:
+	var m := Mats.emissive(c, 0.0)
+	Build.box(self, sz, m, pos)
+	return m
+
+
+func _glow_add(m: StandardMaterial3D, energy: float) -> void:
+	_glow.append([m, energy])
+
+
+# ------------------------------------------------------------------ state
+
+func set_power(on: bool, animate: bool) -> void:
+	_powered = on
+	for l in _lights:
+		l.light_energy = 1.0 if on else 0.0
+	for g in _glow:
+		(g[0] as StandardMaterial3D).emission_energy_multiplier = float(g[1]) if on else 0.0
+	for m in _grow_leds:
+		m.emission_energy_multiplier = 0.35 if on else 0.0
+	_holo_mat.albedo_color.a = 0.08 if on else 0.0
+	_door_lamp.albedo_color = Color(0.3, 1.0, 0.5) if on else Color(1.0, 0.25, 0.15)
+	_door_lamp.emission = _door_lamp.albedo_color
+	_door_body.collision_layer = 0 if on else 1
+	var d := ShipLayout.SCI_DOOR
+	var zl := d.z - (1.45 if on else 0.5)
+	var zr := d.z + (1.45 if on else 0.5)
+	if animate:
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(_door_l, "position:z", zl, 1.2).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(_door_r, "position:z", zr, 1.2).set_trans(Tween.TRANS_SINE)
+	else:
+		_door_l.position.z = zl
+		_door_r.position.z = zr
+	refresh()
+
+
+## Analysis screen and fridge follow the stored samples.
+func refresh() -> void:
+	var core := GameState.has_flag(Chapter2.CORE_STORED)
+	var ice := GameState.has_flag(Chapter2.ICE_STORED)
+	for v in _core_vials:
+		v.visible = core
+	_ice_vial.visible = ice
+	_lab_screen.emission_energy_multiplier = 0.7 if _powered else 0.0
+	if not _powered:
+		_lab_text.text = ""
+		return
+	var lines := ["SAMPLE ANALYSIS"]
+	lines.append("CORES: 3 · DRY · BASALT, CLAY" if core else "CORES: —")
+	lines.append("ICE: H2O + CHLORIDE SALTS" if ice else "ICE: —")
+	lines.append("ORGANICS: INCONCLUSIVE" if ice else ("AWAITING SAMPLES" if not core else "ANALYSERS RUNNING"))
+	_lab_text.text = "\n".join(lines)
+
+
+func _process(delta: float) -> void:
+	if not _powered:
+		return
+	_t += delta
+	var busy := GameState.has_flag(Chapter2.CORE_STORED) or GameState.has_flag(Chapter2.ICE_STORED)
+	if Settings.reduced_motion:
+		return
+	_rotor.rotation.y += delta * (25.0 if busy else 1.5)
+	_holo.rotation.y = _t * 0.5
+	_holo_mat.albedo_color.a = 0.08 + 0.025 * sin(_t * 3.0)
+	_arm.rotation.y = sin(_t * 0.6) * 0.9
+	_arm_fore.rotation.x = 0.3 + sin(_t * 0.9) * 0.35

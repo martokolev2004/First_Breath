@@ -88,7 +88,9 @@ func _ready() -> void:
 		await main.dev_jump(13)
 		await get_tree().create_timer(1.0).timeout
 		var views := [["ship_terminal", Vector3(2.0, 0.05, -2.6)], ["ship_cradle", Vector3(-6.2, 0.05, 3.0)],
-			["ship_bio", Vector3(6.6, 0.05, 0.6)], ["ship_bay", Vector3(-6.5, 0.05, -1.0)]]
+			["ship_door", Vector3(6.6, 0.05, -1.5)], ["ship_lab", Vector3(11.0, 0.05, -2.4)],
+			["ship_tanks", Vector3(13.5, 0.05, -1.0)], ["ship_grow", Vector3(10.2, 0.05, -0.2)],
+			["ship_bay", Vector3(-6.5, 0.05, -1.0)]]
 		GameState.drain(30.0)
 		for vw in views:
 			main.player.global_position = vw[1]

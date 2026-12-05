@@ -303,3 +303,25 @@
   - `playthrough_ch2`: 74 checks pass.
   - `preview --part=intro` and the new `--part=ship` render the landing, the console, the cradle,
     the biology hall, the unit leaving the bay, the terminal monitor and the comms screen.
+
+### Playtest feedback (Chapter 2, round 3)
+- **Science wing replaces the locked biology hall.**
+  - A powered door in the main deck's east wall opens once auxiliary power is on (`ShipLayout.SCI_DOOR`).
+  - **Science hall:**
+    - The laboratory moved here (`ShipLayout.LAB`). It has a bench with a microscope, a
+      centrifuge whose rotor spins faster while samples are analysed, a spectrometer, a moving
+      robot arm and a fume hood.
+    - On the wall: the analysis screen and a reagent shelf. The screen lists the stored cores
+      and ice.
+    - A sample fridge shows those samples as vials.
+  - **Hologram table:** a turning globe, a ring and a core column.
+  - **Tanks:** three aquariums along the east wall, and three terrariums on a bench along the
+    glass partition.
+  - **Grow room** behind the glass partition, for growing plants inside the ship at first:
+    - two three-tier hydroponic racks of seed trays;
+    - grow lamp bars, on standby;
+    - an empty water tank piped to the racks;
+    - the seed bank.
+  - The grow room stays locked ("needs water") for a later chapter. Its door interaction is
+    `grow_room`.
+  - Save positions inside the hall are valid once power is on.

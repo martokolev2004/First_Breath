@@ -141,7 +141,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 8. On the floor: pick up the **drill head**, then take an **ice sample** under the overhang
    (organics: "inconclusive").
 9. The way back is the **ramp along the north wall** (chalk arrows), then a short **lip** (E), then the exit.
-10. Give the drill head to the heavy unit (E on it), store the samples in the **lab**, and report to
+10. Give the drill head to the heavy unit (E on it), store the samples in the **lab** (science hall, through the east door), and report to
     Earth at the terminal.
 
 **Part 6 — Bring water home**

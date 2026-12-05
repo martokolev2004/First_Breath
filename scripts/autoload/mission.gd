@@ -154,9 +154,11 @@ func prompt(id: String) -> String:
 		"cargo_bay":
 			return "Inspect the heavy robot" if f(BAY) else "Cargo bay shutter"
 		"lab":
-			return "Laboratory bench"
+			return "Laboratory"
 		"aquarium":
-			return "Biology hall (locked)"
+			return "Aquariums and terrariums"
+		"grow_room":
+			return "Grow room (locked)"
 		"workbench":
 			return "Work area"
 		"rockfall":
@@ -215,9 +217,11 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 		"cargo_bay":
 			return _heavy_robot()
 		"lab":
-			return {"ok": true, "info": "Laboratory bench. Analysers on standby. No samples on board yet — the sample compartment on my back is empty."}
+			return {"ok": true, "info": "Laboratory. Analysers on standby. No samples on board yet — the sample compartment on my back is empty."}
 		"aquarium":
-			return {"ok": true, "info": "Biology hall: sealed by VESTA. Through the glass: four dry aquariums and six empty terrariums, grow lamps dark. Mission notes call it \"for later, hopefully\". It opens once there is water to keep something alive."}
+			return {"ok": true, "info": "Three aquariums and three terrariums: dry, life-support loops on standby. Mission notes call them \"for later, hopefully\"."}
+		"grow_room":
+			return {"ok": true, "info": "Grow room: two hydroponic racks of seed trays under dim grow lamps, an empty water tank and the seed bank. VESTA keeps it sealed until there is water to grow anything with.", "anim": "curious"}
 		"workbench":
 			return {"ok": true, "info": "Work area. Tool rack intact. Two spare grippers, one cracked lens cover, a lot of dust."}
 		"rockfall":

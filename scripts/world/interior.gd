@@ -22,7 +22,6 @@ var _term_emblem: Node3D
 var _term_core: StandardMaterial3D
 var _term_strip: StandardMaterial3D
 var _term_glow: OmniLight3D
-var _lab_mat: StandardMaterial3D
 var _ramp_btn_mat: StandardMaterial3D
 var _ramp_label: Label3D
 var _lever: Node3D
@@ -44,7 +43,7 @@ var _bay_door: Node3D
 var _crates: Node3D
 var _crates_sig := ""
 var _cradle_mat: StandardMaterial3D
-var _bio_lock: StandardMaterial3D
+var _wing: ScienceWing
 var _cradle_meter: Node3D
 var _cradle_light: SpotLight3D
 var _cradle_sparks: CPUParticles3D
@@ -92,7 +91,8 @@ func validate_position(pos: Vector3) -> Vector3:
 		return get_spawn("start")["pos"]
 	var in_room := pos.x > -7.6 and pos.x < 7.6 and pos.z > -4.6 and pos.z < 4.6
 	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > -14.6 and pos.x <= -7.6 and pos.z > -3.6 and pos.z < 1.6
-	if not (in_room or in_bay):
+	var in_wing := GameState.has_flag(Mission.AUX) and pos.x >= 7.6 and pos.x < 15.9 and pos.z > -4.6 and pos.z < 0.3
+	if not (in_room or in_bay or in_wing):
 		return get_spawn("ramp_inside" if GameState.has_flag(Mission.RAMP) else "start")["pos"]
 	pos.y = 0.05
 	return pos
@@ -133,7 +133,9 @@ func _build_room() -> void:
 	Build.box(self, Vector3(0.3, 0.8, 4.0), wall_mat, Vector3(-8.15, 3.6, -1.0))
 	Build.box(self, Vector3(10.2, 0.7, 0.3), wall_mat, Vector3(-2.9, 0.35, 5.15))
 	Build.box(self, Vector3(3.2, 0.7, 0.3), wall_mat, Vector3(6.4, 0.35, 5.15))
-	Build.box(self, Vector3(0.3, 0.7, 10.4), wall_mat, Vector3(8.15, 0.35, 0))
+	# East wall, with the doorway to the science hall at z -2.5..-0.5.
+	Build.box(self, Vector3(0.3, 0.7, 2.7), wall_mat, Vector3(8.15, 0.35, -3.85))
+	Build.box(self, Vector3(0.3, 0.7, 5.7), wall_mat, Vector3(8.15, 0.35, 2.35))
 	for x in [-6.0, -2.0, 2.0, 6.0]:
 		Build.box(self, Vector3(0.35, 4.0, 0.15), rib_mat, Vector3(x, 2.0, -4.95))
 	Build.box(self, Vector3(16.4, 0.15, 0.2), copper, Vector3(0, 0.75, -4.95))
@@ -144,7 +146,8 @@ func _build_room() -> void:
 	Build.static_box(self, Vector3(0.4, 5, 4.0), Vector3(-8.2, 2.5, 3.0))
 	Build.static_box(self, Vector3(10.2, 5, 0.4), Vector3(-2.9, 2.5, 5.2))
 	Build.static_box(self, Vector3(3.2, 5, 0.4), Vector3(6.4, 2.5, 5.2))
-	Build.static_box(self, Vector3(0.4, 5, 10.6), Vector3(8.2, 2.5, 0))
+	Build.static_box(self, Vector3(0.4, 5, 2.8), Vector3(8.2, 2.5, -3.9))
+	Build.static_box(self, Vector3(0.4, 5, 5.8), Vector3(8.2, 2.5, 2.4))
 	# Emergency lighting.
 	for p in [Vector3(-6.5, 3.2, -4.3), Vector3(5.5, 3.2, -4.3), Vector3(-1.0, 3.2, 4.0)]:
 		_emergency.append(Build.omni(self, p, Color(1.0, 0.2, 0.12), 0.9, 9.0))
@@ -304,17 +307,8 @@ func _build_terminal() -> void:
 
 func _build_lab_and_aquarium() -> void:
 	var steel := Mats.solid(Color(0.6, 0.6, 0.62), 0.35, 0.5)
-	var dark := Mats.solid(Color(0.2, 0.2, 0.22), 0.6)
-	# Lab bench along the north-east corner.
-	Build.box(self, Vector3(2.6, 0.9, 1.0), steel, ShipLayout.LAB + Vector3(0, 0.45, -0.9))
-	Build.static_box(self, Vector3(2.6, 1.0, 1.0), ShipLayout.LAB + Vector3(0, 0.5, -0.9))
-	Build.cyl(self, 0.15, 0.18, 0.4, dark, ShipLayout.LAB + Vector3(-0.8, 1.1, -0.9))
-	Build.box(self, Vector3(0.5, 0.3, 0.4), dark, ShipLayout.LAB + Vector3(0.6, 1.05, -1.0))
-	_lab_mat = Mats.emissive(Color(0.3, 0.9, 0.6), 0.0)
-	Build.box(self, Vector3(0.7, 0.45, 0.05), _lab_mat, ShipLayout.LAB + Vector3(0.1, 1.5, -1.35), Vector3(-10, 0, 0))
-	Build.label3d(self, "LAB", ShipLayout.LAB + Vector3(0, 2.0, -1.38), 30, Color(0.8, 1.0, 0.85))
-	Interactable.make(self, "lab", "Laboratory bench", ShipLayout.LAB, 1.5, "Sample analysers on standby. No samples on board.")
-	_build_bio_hall()
+	_wing = ScienceWing.new()
+	add_child(_wing)
 	# Work area.
 	var w := ShipLayout.WORKBENCH
 	Build.box(self, Vector3(2.4, 0.85, 0.9), Mats.solid(Color(0.45, 0.36, 0.28), 0.8), w + Vector3(0, 0.42, 0.45))
@@ -322,79 +316,6 @@ func _build_lab_and_aquarium() -> void:
 	for i in 4:
 		Build.box(self, Vector3(0.06, 0.35, 0.06), steel, w + Vector3(-0.8 + i * 0.5, 1.03, 0.7), Vector3(0, 0, 15 * (i - 1.5)))
 	Interactable.make(self, "workbench", "Work area", w + Vector3(0, 0, -0.7), 1.5, "Tool rack and spare parts.")
-
-
-## The biology hall behind a sealed door in the east wall: rows of dry aquariums and
-## empty terrariums, ready for later chapters. It stays locked for now; the player sees
-## inside through the cutaway and the door's window.
-func _build_bio_hall() -> void:
-	var d := ShipLayout.BIO_DOOR
-	var x0 := 8.3
-	var x1 := 15.0
-	var z0 := -3.6
-	var z1 := 3.4
-	var cx := (x0 + x1) * 0.5
-	var cz := (z0 + z1) * 0.5
-	var floor_mat := Mats.solid(Color(0.3, 0.33, 0.33), 0.8, 0.2)
-	var wall_mat := Mats.solid(Color(0.7, 0.72, 0.7), 0.6, 0.1)
-	var dark := Mats.solid(Color(0.18, 0.19, 0.2), 0.6, 0.3)
-	var copper := Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6)
-	var glass := Mats.glass(Color(0.7, 0.9, 1.0), 0.16)
-	var sand := Mats.solid(Color(0.62, 0.52, 0.4), 1.0)
-	var soil := Mats.solid(Color(0.3, 0.22, 0.16), 1.0)
-	Build.box(self, Vector3(x1 - x0, 0.2, z1 - z0), floor_mat, Vector3(cx, -0.1, cz))
-	for x in range(9, 15):
-		Build.box(self, Vector3(0.04, 0.01, z1 - z0 - 0.2), Mats.solid(Color(0.22, 0.25, 0.25), 0.9), Vector3(x, 0.005, cz))
-	# Back wall (north) full height; east and south walls low, like the main deck.
-	Build.box(self, Vector3(x1 - x0 + 0.3, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, z0 - 0.15))
-	Build.box(self, Vector3(0.3, 0.7, z1 - z0), wall_mat, Vector3(x1 + 0.15, 0.35, cz))
-	Build.box(self, Vector3(x1 - x0 + 0.3, 0.7, 0.3), wall_mat, Vector3(cx, 0.35, z1 + 0.15))
-	Build.label3d(self, "BIOLOGY HALL", Vector3(cx, 3.3, z0 + 0.02), 44, Color(0.7, 1.0, 0.85))
-	# Aquariums along the north wall: a tall column, a long tank and two cubes.
-	Build.cyl(self, 0.55, 0.6, 0.3, dark, Vector3(9.4, 0.15, -2.6), Vector3.ZERO, 20)
-	Build.cyl(self, 0.52, 0.52, 2.3, glass, Vector3(9.4, 1.45, -2.6), Vector3.ZERO, 20)
-	Build.cyl(self, 0.55, 0.55, 0.1, copper, Vector3(9.4, 2.65, -2.6), Vector3.ZERO, 20)
-	Build.cyl(self, 0.5, 0.5, 0.08, sand, Vector3(9.4, 0.34, -2.6), Vector3.ZERO, 20)
-	_bio_tank(Vector3(11.6, 0, -2.75), Vector3(2.6, 1.1, 0.9), glass, dark, copper, sand)
-	_bio_tank(Vector3(13.6, 0, -2.85), Vector3(0.9, 0.9, 0.8), glass, dark, copper, sand)
-	_bio_tank(Vector3(14.5, 0, -2.85), Vector3(0.7, 0.7, 0.7), glass, dark, copper, sand)
-	Build.label3d(self, "AQUA 1–4 · DRY", Vector3(11.6, 2.4, -3.42), 26, Color(0.75, 0.9, 1.0))
-	# Terrariums on two benches in the middle: soil, a few dry stones, dark grow lamps.
-	for bz in [-0.3, 1.9]:
-		Build.box(self, Vector3(4.8, 0.75, 1.0), dark, Vector3(11.8, 0.375, bz))
-		for k in 3:
-			var p := Vector3(10.2 + k * 1.6, 0.75, bz)
-			_bio_tank(p, Vector3(1.3, 0.75, 0.85), glass, dark, copper, soil)
-			for st in 2:
-				Build.sphere(self, 0.07 + 0.03 * st, Mats.solid(Color(0.5, 0.46, 0.42), 0.9), p + Vector3(-0.3 + st * 0.5, 0.2, 0.1 * st), Vector3(1.3, 0.7, 1.0), 8)
-			Build.box(self, Vector3(1.1, 0.06, 0.18), Mats.solid(Color(0.15, 0.15, 0.17), 0.5), p + Vector3(0, 1.0, -0.25))
-	Build.label3d(self, "TERRA 1–6 · EMPTY", Vector3(11.8, 1.6, 2.5), 24, Color(0.8, 1.0, 0.75), 0.006, true)
-	# Dim standby light so the room reads through the cutaway.
-	Build.omni(self, Vector3(cx, 3.0, cz), Color(0.45, 0.75, 1.0), 0.6, 9.0)
-	# Collision: the whole hall is closed off, including the low walls.
-	Build.static_box(self, Vector3(x1 - x0 + 0.6, 5, 0.4), Vector3(cx, 2.5, z0 - 0.2))
-	Build.static_box(self, Vector3(0.4, 5, z1 - z0), Vector3(x1 + 0.2, 2.5, cz))
-	Build.static_box(self, Vector3(x1 - x0 + 0.6, 5, 0.4), Vector3(cx, 2.5, z1 + 0.2))
-	# Sealed door in the main deck's east wall: frame, lit glass leaf, red lock light.
-	for s in [-1.0, 1.0]:
-		Build.box(self, Vector3(0.35, 2.7, 0.25), dark, d + Vector3(0.05, 1.35, 1.1 * s))
-	Build.box(self, Vector3(0.35, 0.3, 2.45), dark, d + Vector3(0.05, 2.75, 0))
-	Build.box(self, Vector3(0.1, 2.55, 1.95), Mats.glass(Color(0.55, 0.85, 1.0), 0.3), d + Vector3(0.05, 1.3, 0))
-	for k in 5:
-		Build.box(self, Vector3(0.12, 0.12, 1.95), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), d + Vector3(0.06, 0.2 + k * 0.6, 0), Vector3(0, 0, 0))
-	_bio_lock = Mats.emissive(Color(1.0, 0.25, 0.15), 2.0)
-	Build.box(self, Vector3(0.14, 0.22, 0.22), _bio_lock, d + Vector3(-0.1, 1.5, 1.35))
-	var door_sign := Build.label3d(self, "BIOLOGY HALL\nLOCKED", d + Vector3(0.25, 3.25, 0), 30, Color(1.0, 0.55, 0.4))
-	door_sign.rotation_degrees = Vector3(0, 90, 0)
-	Interactable.make(self, "aquarium", "Biology hall door", d + Vector3(-0.9, 0, 0), 1.5,
-		"Biology hall: sealed. Aquariums and terrariums on standby, all dry.")
-
-
-func _bio_tank(p: Vector3, sz: Vector3, glass: Material, dark: Material, copper: Material, bed: Material) -> void:
-	Build.box(self, Vector3(sz.x + 0.08, 0.18, sz.z + 0.08), dark, p + Vector3(0, 0.09, 0))
-	Build.box(self, Vector3(sz.x, sz.y, sz.z), glass, p + Vector3(0, 0.18 + sz.y * 0.5, 0))
-	Build.box(self, Vector3(sz.x - 0.06, 0.08, sz.z - 0.06), bed, p + Vector3(0, 0.22, 0))
-	Build.box(self, Vector3(sz.x + 0.08, 0.05, sz.z + 0.08), copper, p + Vector3(0, 0.2 + sz.y, 0))
 
 
 func _build_ramp() -> void:
@@ -528,7 +449,7 @@ func _apply_power(animate: bool) -> void:
 	env.ambient_light_color = Color(0.7, 0.68, 0.66) if on else Color(0.5, 0.3, 0.28)
 	_panel_lamp.albedo_color = Color(0.3, 1.0, 0.5) if on else Color(1.0, 0.3, 0.15)
 	_panel_lamp.emission = _panel_lamp.albedo_color
-	_lab_mat.emission_energy_multiplier = 0.8 if on else 0.0
+	_wing.set_power(on, animate)
 	_cradle_mat.emission_energy_multiplier = 0.9 if on else 0.0
 	for m in _markers:
 		m.emission_energy_multiplier = 0.25 if on else 1.5
@@ -680,6 +601,8 @@ func _on_flag(flag: String) -> void:
 			_apply_bay(true)
 		"ch2_heavy_awake":
 			_heavy_leaves()
+		Chapter2.CORE_STORED, Chapter2.ICE_STORED:
+			_wing.refresh()
 
 
 # ------------------------------------------------------------------- update

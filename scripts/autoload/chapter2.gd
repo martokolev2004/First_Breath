@@ -334,7 +334,7 @@ func prompt(id: String) -> String:
 		"cargo_bay":
 			return "Wake the heavy unit" if f(SITE_TALK) and not f(AWAKE) else "Cargo bay"
 		"lab":
-			return "Store samples in the analysers" if _has_unstored_sample() else "Laboratory bench"
+			return "Store samples in the analysers" if _has_unstored_sample() else "Laboratory"
 		"workbench":
 			if _delivered_unreclaimed() > 0:
 				return "Reclaim parts from %d recovered crate%s" % [_delivered_unreclaimed(), "" if _delivered_unreclaimed() == 1 else "s"]
@@ -612,7 +612,7 @@ func _has_unstored_sample() -> bool:
 func _lab() -> Dictionary:
 	if not _has_unstored_sample():
 		var n := int(f(CORE_STORED)) + int(f(ICE_STORED))
-		return {"ok": true, "info": "Laboratory bench. Samples stored: %d. %s" % [n,
+		return {"ok": true, "info": "Laboratory. Samples stored: %d. %s" % [n,
 			"Ice: water, chloride salts, dust. Organics: inconclusive — flagged for later study." if f(ICE_STORED) else "Analysers waiting."]}
 	var got := []
 	if f(CORE) and _raise(CORE_STORED):
