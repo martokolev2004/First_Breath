@@ -51,6 +51,15 @@ func _run_all() -> void:
 	check(Mission.availability("terminal") != "", "terminal unavailable without power (reason: %s)" % Mission.availability("terminal"))
 	check(Mission.availability("ramp_control").contains("power"), "ramp gives a readable power reason")
 
+	print("-- map: explored ground")
+	check(GameState.is_seen(Terrain.SHIP.x, Terrain.SHIP.y) and not GameState.is_seen(-90.0, -90.0), "map starts with only the ship's surroundings explored")
+	GameState.add_trail_point(Vector3(-60.0, 0.0, -60.0))
+	check(GameState.is_seen(-60.0, -60.0) and GameState.is_seen(-45.0, -60.0) and not GameState.is_seen(-90.0, -90.0), "driving somewhere reveals the ground around it")
+	var saved_seen := str(GameState.data["seen"])
+	GameState.data["seen"] = ""
+	check(GameState.is_seen(-60.0, -60.0), "an old save without the explored map rebuilds it from the tracks")
+	check(str(GameState.data["seen"]) == saved_seen, "rebuilt map matches the saved one")
+
 	print("-- aux power happens once")
 	var j0 := GameState.journal_count()
 	var r := Mission.act("aux_power")

@@ -44,6 +44,7 @@ func default_data(difficulty: String) -> Dictionary:
 		"reserve_mode": false,
 		"journal": [],
 		"trail": [],
+		"seen": "",
 		"antenna": {"tilt": 38.0, "azimuth": 205.0, "elevation": 4.0},
 		"inventory": {},
 		"camera_zoom": 0.0,
@@ -213,7 +214,69 @@ func journal_count() -> int:
 
 # ------------------------------------------------------------------ trail
 
+## Explored ground for the map: a SEEN_N × SEEN_N grid over the valley, 1 = seen.
+## Saved as base64 in data["seen"]; older saves rebuild it from the trail.
+const SEEN_N := 64
+const SEEN_RADIUS := 24.0
+var _seen_cache := PackedByteArray()
+var _seen_src := "\u0000"
+
+
+func seen_grid() -> PackedByteArray:
+	var s := str(data.get("seen", ""))
+	if s == _seen_src and _seen_cache.size() == SEEN_N * SEEN_N:
+		return _seen_cache
+	_seen_cache = Marshalls.base64_to_raw(s) if s != "" else PackedByteArray()
+	_seen_src = s
+	if _seen_cache.size() != SEEN_N * SEEN_N:
+		_seen_cache = PackedByteArray()
+		_seen_cache.resize(SEEN_N * SEEN_N)
+		_stamp(Terrain.SHIP.x, Terrain.SHIP.y, 26.0)
+		for t: Array in data.get("trail", []):
+			_stamp(float(t[0]), float(t[1]), SEEN_RADIUS)
+		_store_seen()
+	return _seen_cache
+
+
+func reveal(x: float, z: float, radius := SEEN_RADIUS) -> void:
+	seen_grid()
+	if _stamp(x, z, radius):
+		_store_seen()
+
+
+func is_seen(x: float, z: float) -> bool:
+	var g := seen_grid()
+	var c := _cell(x, z)
+	return g[c.y * SEEN_N + c.x] > 0
+
+
+func _cell(x: float, z: float) -> Vector2i:
+	var cs := 2.0 * Terrain.HALF / SEEN_N
+	return Vector2i(clampi(int((x + Terrain.HALF) / cs), 0, SEEN_N - 1), clampi(int((z + Terrain.HALF) / cs), 0, SEEN_N - 1))
+
+
+func _stamp(x: float, z: float, radius: float) -> bool:
+	var cs := 2.0 * Terrain.HALF / SEEN_N
+	var c := _cell(x, z)
+	var rc := int(ceil(radius / cs))
+	var changed := false
+	for j in range(maxi(c.y - rc, 0), mini(c.y + rc, SEEN_N - 1) + 1):
+		for i in range(maxi(c.x - rc, 0), mini(c.x + rc, SEEN_N - 1) + 1):
+			var cx := -Terrain.HALF + (i + 0.5) * cs
+			var cz := -Terrain.HALF + (j + 0.5) * cs
+			if Vector2(cx - x, cz - z).length() <= radius and _seen_cache[j * SEEN_N + i] == 0:
+				_seen_cache[j * SEEN_N + i] = 1
+				changed = true
+	return changed
+
+
+func _store_seen() -> void:
+	data["seen"] = Marshalls.raw_to_base64(_seen_cache)
+	_seen_src = data["seen"]
+
+
 func add_trail_point(p: Vector3) -> void:
+	reveal(p.x, p.z)
 	var trail: Array = data["trail"]
 	if trail.size() > 0:
 		var last: Array = trail[trail.size() - 1]
