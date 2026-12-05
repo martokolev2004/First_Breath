@@ -325,3 +325,7 @@
   - The grow room stays locked ("needs water") for a later chapter. Its door interaction is
     `grow_room`.
   - Save positions inside the hall are valid once power is on.
+- Verification after this round:
+  - `test_runner`: 128 checks pass.
+  - `playthrough`: 51 checks pass.
+  - `playthrough_ch2`: 74 checks pass. It stores the samples at the lab in the science hall.
