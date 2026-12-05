@@ -219,7 +219,7 @@ func journal_count() -> int:
 const SEEN_N := 64
 const SEEN_RADIUS := 24.0
 var _seen_cache := PackedByteArray()
-var _seen_src := "\u0000"
+var _seen_src := "?"  # never a valid base64 string
 
 
 func seen_grid() -> PackedByteArray:

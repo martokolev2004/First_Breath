@@ -26,6 +26,8 @@ var _drip: StandardMaterial3D
 var _flag: StandardMaterial3D
 var _orange: StandardMaterial3D
 var _pod_anim := false
+var _sway: Array = []  # [plant node, phase, amplitude]
+var _moss: StandardMaterial3D
 # Rover arm: shoulder yaw base, upper link, elbow, gripper fingers.
 var _arm_base: Node3D
 var _arm_upper: Node3D
@@ -52,6 +54,11 @@ func _ready() -> void:
 	_drip = Mats.solid(Color(0.08, 0.09, 0.1), 0.6)
 	_flag = Mats.solid(Color(0.35, 0.85, 0.45), 0.6)
 	_orange = Mats.solid(Color(1.0, 0.5, 0.12), 0.6)
+	_moss = StandardMaterial3D.new()
+	_moss.vertex_color_use_as_albedo = true
+	_moss.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_moss.roughness = 1.0
+	_moss.render_priority = -1
 	Chapter3.fx.connect(_on_fx)
 	Mission.effect.connect(_on_effect)
 	_sync(true)
@@ -68,6 +75,7 @@ func _process(delta: float) -> void:
 		return
 	_update_rover(delta)
 	_sync(false)
+	_update_sway()
 
 
 # ----------------------------------------------------------- state groups
@@ -162,9 +170,8 @@ func _build_patch(n: Node3D, p: String, folded: bool) -> void:
 	var c := Habitat.patch_pos(p)
 	var pr := float(Habitat.PATCHES[p]["r"])
 	var tot := Habitat.total_cov(p)
-	if tot > 0.04:
-		var tint := Color(0.36, 0.42, 0.26).lerp(Color(0.3, 0.5, 0.28), clampf(tot * 1.5, 0.0, 1.0))
-		n.add_child(_ground_patch(c, pr * (0.4 + 0.75 * sqrt(tot)), tint))
+	if tot > 0.02:
+		n.add_child(_ground_patch(c, pr * (0.55 + 0.7 * sqrt(tot)), clampf(0.35 + tot * 1.4, 0.0, 1.0)))
 	var grow := Time.get_ticks_msec() / 1000.0 - float(_unfold.get(p, -100.0)) < 3.0
 	for k in plants:
 		var pl: Dictionary = plants[k]
@@ -190,10 +197,11 @@ func _build_patch(n: Node3D, p: String, folded: bool) -> void:
 				"veil":
 					_veil(node, st)
 			node.scale = Vector3.ONE * scl
+			_sway.append([node, rng.randf() * TAU, {"dewfan": 0.07, "brush": 0.025, "veil": 0.1}.get(k, 0.05)])
 			if grow and not Settings.reduced_motion:
 				node.scale = Vector3.ONE * scl * 0.35
 				var tw := node.create_tween()
-				tw.tween_property(node, "scale", Vector3.ONE * scl, 1.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				tw.tween_property(node, "scale", Vector3.ONE * scl, 1.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT).set_delay(rng.randf() * 0.5)
 
 
 func _tint(base: Color, st: String) -> Color:
@@ -209,69 +217,130 @@ func _tint(base: Color, st: String) -> Color:
 	return base
 
 
-## Dewfan: a fan of flat grey-green leaves. In harsh light the fan folds shut.
+## Plants lean and nod in the wind; stronger on windy patches, never with reduced motion.
+func _update_sway() -> void:
+	if _sway.is_empty():
+		return
+	var live: Array = []
+	var w := 0.0 if Settings.reduced_motion else 1.0
+	for e in _sway:
+		var nd: Node3D = e[0]
+		if not is_instance_valid(nd):
+			continue
+		live.append(e)
+		var ph := float(e[1])
+		var amp := float(e[2]) * w
+		nd.rotation.z = (sin(_t * 1.6 + ph) + 0.4 * sin(_t * 3.7 + ph * 2.0)) * amp
+		nd.rotation.x = sin(_t * 1.1 + ph * 1.3) * amp * 0.6
+	_sway = live
+
+
+## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
+func _leaf(parent: Node3D, length: float, width: float, col: Color) -> void:
+	Build.sphere(parent, 0.5, Mats.solid(col, 0.7), Vector3(0, length * 0.5, 0), Vector3(width, length, width * 0.18), 10)
+	Build.box(parent, Vector3(0.012, length * 0.9, 0.012), Mats.solid(col.darkened(0.3), 0.8), Vector3(0, length * 0.48, width * 0.05))
+
+
+## Dewfan: a rosette of broad, arching grey-green leaves. In harsh light it folds shut.
 func _dewfan(n: Node3D, st: String, folded: bool, rng: RandomNumberGenerator) -> void:
 	var col := _tint(DEWFAN, st)
-	var leaf := Mats.solid(col, 0.75)
-	var vein := Mats.solid(col.darkened(0.25), 0.8)
-	var leaves := 5 + rng.randi() % 3
+	var leaves := 7 + rng.randi() % 3
 	for i in leaves:
-		var a := (float(i) / float(leaves - 1) - 0.5) * (40.0 if folded else 150.0)
-		var tilt := 12.0 if folded else (55.0 if st != "dry" else 80.0)
-		var pivot := Node3D.new()
-		pivot.rotation_degrees = Vector3(0, 0, a)
-		n.add_child(pivot)
+		var a := TAU * float(i) / leaves + rng.randf_range(-0.2, 0.2)
+		var tilt := 14.0 if folded else (rng.randf_range(48.0, 62.0) if st != "dry" else 80.0)
+		var yaw := Node3D.new()
+		yaw.rotation.y = a
+		n.add_child(yaw)
 		var arm := Node3D.new()
-		arm.rotation_degrees = Vector3(-tilt * 0.3, 0, 0)
-		pivot.add_child(arm)
-		Build.box(arm, Vector3(0.16, 0.5, 0.02), leaf, Vector3(0, 0.27, 0))
-		Build.box(arm, Vector3(0.025, 0.48, 0.03), vein, Vector3(0, 0.26, 0.005))
-	Build.cyl(n, 0.05, 0.07, 0.08, Mats.solid(Color(0.35, 0.3, 0.22), 0.9), Vector3(0, 0.04, 0), Vector3.ZERO, 8)
+		arm.rotation_degrees = Vector3(tilt, 0, 0)
+		yaw.add_child(arm)
+		var c := col.lightened(rng.randf_range(-0.05, 0.12))
+		_leaf(arm, rng.randf_range(0.42, 0.56), 0.2, c)
+	# A short inner whorl of young leaves.
+	for i in 3:
+		var yaw2 := Node3D.new()
+		yaw2.rotation.y = TAU * i / 3.0 + 0.5
+		n.add_child(yaw2)
+		var arm2 := Node3D.new()
+		arm2.rotation_degrees = Vector3(18.0, 0, 0)
+		yaw2.add_child(arm2)
+		_leaf(arm2, 0.26, 0.13, col.lightened(0.18))
+	Build.sphere(n, 0.07, Mats.solid(Color(0.36, 0.3, 0.22), 0.9), Vector3(0, 0.02, 0), Vector3(1, 0.5, 1), 8)
 
 
-## Shelterbrush: low layered domes of tiny stems; denser layers block the wind.
+## Shelterbrush: a low, dense mound of small rounded clumps with wiry twigs poking out.
 func _brush(n: Node3D, st: String, rng: RandomNumberGenerator) -> void:
 	var col := _tint(BRUSH, st)
-	var layers := 3
-	for i in layers:
-		var r := 0.42 - i * 0.11
-		var m := Mats.solid(col.lightened(i * 0.08), 0.95)
-		Build.sphere(n, r, m, Vector3(rng.randf_range(-0.05, 0.05), 0.12 + i * 0.16, rng.randf_range(-0.05, 0.05)), Vector3(1.0, 0.45, 1.0), 10)
-	for i in 4:
-		var a := TAU * i / 4.0 + rng.randf()
-		Build.segment(n, Vector3(0, 0.05, 0), Vector3(cos(a) * 0.5, 0.35, sin(a) * 0.5), 0.012, Mats.solid(col.darkened(0.3), 0.9))
+	var blobs := 9 + rng.randi() % 4
+	for i in blobs:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * 0.38
+		var r := rng.randf_range(0.13, 0.22) * (1.0 - d * 0.6)
+		var y := 0.1 + (0.38 - d) * 0.55 + rng.randf() * 0.05
+		var c := col.lightened(rng.randf_range(-0.06, 0.16) + (y - 0.1) * 0.25)
+		Build.sphere(n, r, Mats.solid(c, 0.95), Vector3(cos(a) * d, y, sin(a) * d), Vector3(1.0, 0.8, 1.0), 8)
+	var twig := Mats.solid(col.darkened(0.45).lerp(Color(0.4, 0.32, 0.22), 0.4), 0.9)
+	for i in 7:
+		var a := TAU * i / 7.0 + rng.randf()
+		var tip := Vector3(cos(a) * rng.randf_range(0.35, 0.55), rng.randf_range(0.3, 0.55), sin(a) * rng.randf_range(0.35, 0.55))
+		Build.segment(n, Vector3(cos(a) * 0.12, 0.12, sin(a) * 0.12), tip, 0.01, twig)
+		Build.sphere(n, 0.025, Mats.solid(Color(0.85, 0.78, 0.45), 0.8), tip, Vector3.ONE, 5)
 
 
-## Veilbloom: a slender stem with a pale bell that glows faintly.
+## Veilbloom: a slender curved stem, two leaves and a pale drooping bell that glows faintly.
 func _veil(n: Node3D, st: String) -> void:
 	var stem := Mats.solid(_tint(Color(0.42, 0.58, 0.48), st), 0.7)
-	Build.cyl(n, 0.025, 0.035, 0.9, stem, Vector3(0, 0.45, 0), Vector3.ZERO, 6)
-	for s in [-1.0, 1.0]:
-		Build.box(n, Vector3(0.3, 0.02, 0.1), stem, Vector3(0.15 * s, 0.3, 0), Vector3(0, 0, 25.0 * s))
-	var bell := Mats.emissive(Color(0.88, 0.94, 1.0), 0.5 if st == "thriving" else 0.15)
-	Build.sphere(n, 0.17, bell, Vector3(0.06, 0.84, 0), Vector3(1.0, 1.3, 1.0), 12)
-	Build.omni(n, Vector3(0.06, 0.9, 0), Color(0.75, 0.9, 1.0), 0.25, 2.5)
+	var p0 := Vector3(0, 0, 0)
+	var p1 := Vector3(0.03, 0.45, 0)
+	var p2 := Vector3(0.12, 0.82, 0)
+	var p3 := Vector3(0.2, 0.88, 0)
+	Build.segment(n, p0, p1, 0.03, stem)
+	Build.segment(n, p1, p2, 0.025, stem)
+	Build.segment(n, p2, p3, 0.02, stem)
+	for s2 in [-1.0, 1.0]:
+		var lf := Node3D.new()
+		lf.position = Vector3(0.0, 0.18 + (0.1 if s2 > 0 else 0.0), 0)
+		lf.rotation_degrees = Vector3(0, 90.0 * s2, 55.0 * s2)
+		n.add_child(lf)
+		_leaf(lf, 0.34, 0.14, _tint(Color(0.4, 0.6, 0.45), st))
+	var glow := 0.55 if st == "thriving" else 0.18
+	var bell := Mats.emissive(Color(0.9, 0.95, 1.0), glow)
+	Build.sphere(n, 0.15, bell, p3 + Vector3(0.02, -0.1, 0), Vector3(1.0, 1.25, 1.0), 12)
+	Build.sphere(n, 0.1, Mats.emissive(Color(0.7, 0.9, 1.0), glow * 1.6), p3 + Vector3(0.02, -0.2, 0), Vector3(1.0, 0.5, 1.0), 10)
+	Build.omni(n, p3 + Vector3(0, -0.1, 0), Color(0.75, 0.9, 1.0), 0.25, 2.5)
 
 
-func _ground_patch(c: Vector2, radius: float, col: Color) -> MeshInstance3D:
+## Moss and seedling carpet under a patch: muted greens speckled with sand, fading softly
+## into the ground at a patchy edge (no hard rim).
+func _ground_patch(c: Vector2, radius: float, density_or_tint: Variant) -> MeshInstance3D:
+	var density := 1.0 if density_or_tint is Color else float(density_or_tint)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := maxi(int(radius / 1.0), 2)
-	var segs := 32
+	var rings := maxi(int(radius / 0.4), 4)
+	var segs := 56
 	var noise := FastNoiseLite.new()
-	noise.seed = 23
-	noise.frequency = 0.45
+	noise.seed = int(c.x * 13.0 + c.y * 7.0)
+	noise.frequency = 0.9
+	var moss_a := Color(0.36, 0.43, 0.24)
+	var moss_b := Color(0.28, 0.38, 0.22)
+	var sand := Color(0.6, 0.48, 0.36)
+	if density_or_tint is Color:  # plain dug earth
+		moss_a = density_or_tint
+		moss_b = (density_or_tint as Color).darkened(0.15)
+		sand = moss_a
 	var pts := []
 	for ri in rings + 1:
 		var row := []
 		var r := radius * float(ri) / rings
 		for si in segs:
 			var a := TAU * si / segs
-			var wob := 1.0 + noise.get_noise_2d(cos(a) * 4.0 + c.x, sin(a) * 4.0 + c.y) * 0.35 * (float(ri) / rings)
-			var q := c + Vector2(cos(a), sin(a)) * r * wob
-			var edge := smoothstep(radius * 0.6, radius, r)
-			var shade := col.lerp(Color(0.52, 0.42, 0.33), edge * 0.85) * (1.0 + noise.get_noise_2dv(q * 3.0) * 0.2)
-			row.append([Vector3(q.x, Terrain.height(q.x, q.y) + 0.05, q.y), shade])
+			var q := c + Vector2(cos(a), sin(a)) * r
+			var n1 := noise.get_noise_2dv(q)
+			var n2 := noise.get_noise_2dv(q * 3.1 + Vector2(40, 40))
+			var edge := 1.0 - smoothstep(radius * 0.35, radius * (1.0 + 0.25 * n1), r)
+			var col := moss_a.lerp(moss_b, 0.5 + 0.5 * n2).lerp(sand, clampf(0.25 - n2 * 0.5, 0.0, 0.6) * (1.0 - density * 0.5))
+			col.a = clampf(edge * (0.75 + 0.35 * n1) * (0.55 + 0.45 * density), 0.0, 0.92)
+			row.append([Vector3(q.x, Terrain.height(q.x, q.y) + 0.04, q.y), col])
 		pts.append(row)
 	for ri in rings:
 		for si in segs:
@@ -282,11 +351,11 @@ func _ground_patch(c: Vector2, radius: float, col: Color) -> MeshInstance3D:
 			var b1: Array = pts[ri + 1][s2]
 			for v: Array in [a0, b0, b1, a0, b1, a1]:
 				st.set_color(v[1])
+				st.set_normal(Vector3.UP)
 				st.add_vertex(v[0])
-	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = Mats.vertex_color(0.95)
+	mi.material_override = _moss
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
