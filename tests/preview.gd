@@ -116,6 +116,25 @@ func _ready() -> void:
 			main.ui.dialogue.advance()
 			await get_tree().create_timer(0.7).timeout
 			await _shot("comms_%d" % (k + 1))
+	if part in ["basin"]:
+		if not GameState.active:
+			GameState.new_campaign("standard")
+		main.ui.show_title(false)
+		main.dev_mode = true
+		await main.dev_jump(13)
+		for fl in [Chapter2.SITE_TALK, Chapter2.AWAKE, Chapter2.WATER_TALK, Chapter2.BASIN_MARK]:
+			GameState.set_flag(fl)
+		Works.wake_robot()
+		Works.w()["basin_progress"] = 0.6
+		await main.enter_world("exterior", "ramp")
+		var b := WorldLayout.basin_site()
+		main.player.global_position = Vector3(b.x - 4, Terrain.height(b.x - 4, b.y + 9) + 0.5, b.y + 9)
+		main.camera.snap()
+		await get_tree().create_timer(2.0).timeout
+		await _shot("basin_near")
+		main.camera.zoom = 30.0
+		await get_tree().create_timer(1.5).timeout
+		await _shot("basin_far")
 	SaveSystem.delete_all_in_profile()
 	get_tree().quit()
 

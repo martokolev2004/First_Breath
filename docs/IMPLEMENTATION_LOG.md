@@ -329,3 +329,11 @@
   - `test_runner`: 128 checks pass.
   - `playthrough`: 51 checks pass.
   - `playthrough_ch2`: 74 checks pass. It stores the samples at the lab in the science hall.
+
+### Playtest feedback (Chapter 2, round 4)
+- **The dry basin was not readable.** Players saw a big flat patch with an "EXCAVATE" flag and
+  did not know what it was.
+  - From the water briefing on, the basin now has a ring of blue-pennant stakes where the shore
+    will be, and a large "DRY BASIN — future lake" sign over it.
+  - The dug floor is a dark soil patch that hugs the ground and grows with excavation, instead
+    of a flat disc that was hidden under the bowl.

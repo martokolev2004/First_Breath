@@ -498,27 +498,72 @@ func _build_gap(n: Node3D) -> void:
 func _build_basin(n: Node3D) -> void:
 	if not GameState.has_flag(Chapter2.WATER_TALK):
 		return
-	var mp := Chapter2.ground(WorldLayout.basin_site() + Vector2(-8, -3))
+	var b := WorldLayout.basin_site()
+	var base := Terrain.height(b.x, b.y)
+	# Make the dry basin read as "the future lake": a ring of blue-pennant stakes where
+	# the shore will be, and a sign over the middle you can see from across the valley.
+	var blue := Mats.solid(Color(0.25, 0.6, 1.0), 0.6)
+	for i in 14:
+		var a := TAU * i / 14.0
+		var q := b + Vector2(cos(a), sin(a)) * 13.0
+		var sp := Chapter2.ground(q)
+		Build.cyl(n, 0.04, 0.04, 1.2, _steel, sp + Vector3(0, 0.6, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.35, 0.22, 0.03), blue, sp + Vector3(0.19, 1.08, 0))
+	var basin_sign := Build.label3d(n, "DRY BASIN\nfuture lake", Vector3(b.x, base + 4.5, b.y), 56, Color(0.6, 0.85, 1.0), 0.01, true)
+	basin_sign.outline_size = 10
+	var mp := Chapter2.ground(b + Vector2(-8, -3))
 	if GameState.has_flag(Chapter2.BASIN_MARK):
 		_stake(n, mp, "EXCAVATE", _orange)
 	Interactable.make(n, "basin_marker", "Dry basin edge", mp, 2.0, "")
 	var prog := float(Works.w()["basin_progress"])
 	if prog <= 0.0:
 		return
-	var b := WorldLayout.basin_site()
-	var base := Terrain.height(b.x, b.y)
-	var lining := Mats.solid(Color(0.32, 0.3, 0.3), 0.85)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 11.0 * prog
-	disc.bottom_radius = 11.0 * prog
-	disc.height = 0.03
-	disc.radial_segments = 40
-	Build.mesh_instance(n, disc, lining, Vector3(b.x, base + 0.05, b.y)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Freshly dug floor: dark disturbed soil that follows the ground, growing as the
+	# heavy unit works, with spoil heaps pushed up around the rim.
+	n.add_child(_ground_patch(b, 11.0 * prog, Color(0.36, 0.28, 0.23)))
 	var spoil := Mats.solid(Color(0.55, 0.42, 0.33), 1.0)
 	for i in 4:
 		var a := 0.7 + i * 1.5
 		var q := b + Vector2(cos(a), sin(a)) * 19.0
 		Build.sphere(n, 2.2 * prog, spoil, Chapter2.ground(q, -0.3), Vector3(1.4, 0.45, 1.0), 12)
+
+
+## A flat-shaded disc that hugs the terrain, for dug ground.
+func _ground_patch(c: Vector2, radius: float, col: Color) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := maxi(int(radius / 1.0), 2)
+	var segs := 40
+	var noise := FastNoiseLite.new()
+	noise.seed = 17
+	noise.frequency = 0.35
+	var pts := []
+	for ri in rings + 1:
+		var row := []
+		var r := radius * float(ri) / rings
+		for si in segs:
+			var a := TAU * si / segs
+			var q := c + Vector2(cos(a), sin(a)) * r
+			var edge := smoothstep(radius * 0.75, radius, r)
+			var shade := col.lerp(Color(0.5, 0.4, 0.32), edge * 0.6) * (1.0 + noise.get_noise_2dv(q) * 0.18)
+			row.append([Vector3(q.x, Terrain.height(q.x, q.y) + 0.06, q.y), shade])
+		pts.append(row)
+	for ri in rings:
+		for si in segs:
+			var s2 := (si + 1) % segs
+			var a0: Array = pts[ri][si]
+			var a1: Array = pts[ri][s2]
+			var b0: Array = pts[ri + 1][si]
+			var b1: Array = pts[ri + 1][s2]
+			for v: Array in [a0, b0, b1, a0, b1, a1]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = Mats.vertex_color(0.95)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 func _route_anchor(parent: Node3D, p: Vector3, mat: Material) -> void:
