@@ -17,6 +17,7 @@ var _prompt: Label
 var _sub_panel: PanelContainer
 var _sub_speaker: Label
 var _sub_text: Label
+var _sub_face: Portrait
 var _sub_queue: Array = []
 var _sub_time := 0.0
 var _toasts: VBoxContainer
@@ -158,11 +159,18 @@ func _ready() -> void:
 	_sub_panel.add_theme_stylebox_override("panel", UITheme.panel_style(0.8, Color(0.4, 0.4, 0.45)))
 	_sub_panel.visible = false
 	add_child(_sub_panel)
+	var subh := HBoxContainer.new()
+	subh.add_theme_constant_override("separation", 10)
+	_sub_panel.add_child(subh)
+	_sub_face = Portrait.new()
+	_sub_face.custom_minimum_size = Vector2(56, 56)
+	_sub_face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	subh.add_child(_sub_face)
 	var subv := VBoxContainer.new()
-	_sub_panel.add_child(subv)
+	subh.add_child(subv)
 	_sub_speaker = UITheme.label("", 14, UITheme.CYAN)
 	subv.add_child(_sub_speaker)
-	_sub_text = UITheme.wrap_label("", 17, UITheme.IVORY, 670)
+	_sub_text = UITheme.wrap_label("", 17, UITheme.IVORY, 610)
 	subv.add_child(_sub_text)
 
 	_prompt_panel = PanelContainer.new()
@@ -319,7 +327,12 @@ func _next_subtitle() -> void:
 	var s: Dictionary = _sub_queue.pop_front()
 	var who := str(Mission.NAMES.get(s["speaker"], s["speaker"]))
 	_sub_speaker.text = ("RADIO · " if s["kind"] == "earth" else "") + who.to_upper()
-	_sub_speaker.add_theme_color_override("font_color", UITheme.AMBER if s["kind"] == "explorer" else UITheme.CYAN)
+	var inf := Portrait.info(str(s["speaker"]))
+	_sub_speaker.text = ("RADIO · " if s["kind"] == "earth" else "") + "%s — %s" % [str(inf["name"]).to_upper(), inf["role"]]
+	_sub_speaker.add_theme_color_override("font_color", inf["color"])
+	_sub_face.who = str(s["speaker"])
+	_sub_face.speaking = true
+	(_sub_panel.get_theme_stylebox("panel") as StyleBoxFlat).border_color = inf["color"]
 	_sub_text.text = str(s["text"])
 	_sub_time = clampf(2.2 + str(s["text"]).length() * 0.055, 3.0, 9.0)
 	_sub_panel.visible = true

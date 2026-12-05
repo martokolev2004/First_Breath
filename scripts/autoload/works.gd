@@ -408,10 +408,83 @@ func robot_pos() -> Vector2:
 	return Vector2(float(r["x"]), float(r["z"]))
 
 
+## The landed ship (hull, fins, engines) plus the heavy unit's half width: the unit
+## never drives through it, it goes round a corner of this box instead.
+const SHIP_KEEP_OUT := Rect2(-15.0, -7.6, 33.0, 15.2)
+
+
+func _seg_hits_rect(a: Vector2, b: Vector2, rc: Rect2) -> bool:
+	# Liang–Barsky clip of segment a-b against the rectangle.
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := b - a
+	var ps := [-d.x, d.x, -d.y, d.y]
+	var qs := [a.x - rc.position.x, rc.end.x - a.x, a.y - rc.position.y, rc.end.y - a.y]
+	for i in 4:
+		var pp: float = ps[i]
+		var qq: float = qs[i]
+		if absf(pp) < 0.00001:
+			if qq < 0.0:
+				return false
+			continue
+		var t := qq / pp
+		if pp < 0.0:
+			t0 = maxf(t0, t)
+		else:
+			t1 = minf(t1, t)
+		if t0 > t1:
+			return false
+	return t1 - t0 > 0.0001
+
+
+## Next point to drive at on the way from p to `to`: `to` itself when the straight line
+## is clear of the ship, otherwise the best corner of the keep-out box.
+func next_waypoint(p: Vector2, to: Vector2) -> Vector2:
+	var rc := SHIP_KEEP_OUT
+	if rc.has_point(p) or rc.has_point(to) or not _seg_hits_rect(p, to, rc):
+		return to
+	var m := 0.6
+	var corners := [Vector2(rc.position.x - m, rc.position.y - m), Vector2(rc.end.x + m, rc.position.y - m),
+		Vector2(rc.end.x + m, rc.end.y + m), Vector2(rc.position.x - m, rc.end.y + m)]
+	var best := to
+	var best_cost := INF
+	for i in 4:
+		var c: Vector2 = corners[i]
+		if p.distance_to(c) < 0.05 or _seg_hits_rect(p, c, rc):
+			continue
+		var cost := p.distance_to(c)
+		if _seg_hits_rect(c, to, rc):
+			# Needs one more corner: go round via a neighbour.
+			var n1: Vector2 = corners[(i + 1) % 4]
+			var n2: Vector2 = corners[(i + 3) % 4]
+			cost += minf(c.distance_to(n1) + n1.distance_to(to), c.distance_to(n2) + n2.distance_to(to))
+		else:
+			cost += c.distance_to(to)
+		if cost < best_cost:
+			best_cost = cost
+			best = c
+	return best
+
+
 func _move_robot(to: Vector2, dt: float) -> bool:
 	var r: Dictionary = w()["robot"]
 	var p := robot_pos()
-	var d := to - p
+	var goal := to
+	var via := next_waypoint(p, to)
+	if via != to:
+		# Head for the corner; arriving there is not arriving at the goal.
+		var dv := via - p
+		var sv := ROBOT_SPEED * dt
+		var nv := dv.normalized()
+		if dv.length() <= sv:
+			r["x"] = via.x
+			r["z"] = via.y
+		else:
+			r["x"] = p.x + nv.x * sv
+			r["z"] = p.y + nv.y * sv
+		r["yaw"] = atan2(-nv.x, -nv.y)
+		return false
+	var d := goal - p
 	var step_len := ROBOT_SPEED * dt
 	if d.length() <= step_len:
 		r["x"] = to.x

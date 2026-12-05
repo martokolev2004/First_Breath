@@ -5,6 +5,7 @@ extends Node3D
 
 var _faded := false
 var _meshes: Array[MeshInstance3D] = []
+var _labels: Array[Label3D] = []
 var _orig: Dictionary = {}
 var _fade_mats: Dictionary = {}
 var _collected := false
@@ -22,6 +23,9 @@ func set_faded(on: bool) -> void:
 	if not _collected:
 		_collect(self)
 		_collected = true
+	for l in _labels:
+		if is_instance_valid(l):
+			l.visible = not on
 	for mi in _meshes:
 		if not is_instance_valid(mi):
 			continue
@@ -42,6 +46,8 @@ func _collect(n: Node) -> void:
 	for c in n.get_children():
 		if c is MeshInstance3D and not c.has_meta("no_fade"):
 			_meshes.append(c)
+		elif c is Label3D:
+			_labels.append(c)
 		_collect(c)
 
 

@@ -80,6 +80,40 @@ func _ready() -> void:
 			main.camera.snap()
 			await get_tree().create_timer(1.2).timeout
 			await _shot("cave_%d" % i)
+	if part in ["ship"]:
+		if not GameState.active:
+			GameState.new_campaign("standard")
+		main.ui.show_title(false)
+		main.dev_mode = true
+		await main.dev_jump(13)
+		await get_tree().create_timer(1.0).timeout
+		var views := [["ship_terminal", Vector3(2.0, 0.05, -2.6)], ["ship_cradle", Vector3(-6.2, 0.05, 3.0)],
+			["ship_bio", Vector3(6.6, 0.05, 0.6)], ["ship_bay", Vector3(-6.5, 0.05, -1.0)]]
+		GameState.drain(30.0)
+		for vw in views:
+			main.player.global_position = vw[1]
+			main.camera.snap()
+			await get_tree().create_timer(1.5).timeout
+			await _shot(vw[0])
+		main.camera.zoom = 26.0
+		main.player.global_position = Vector3(-5.0, 0.05, -1.0)
+		main.camera.snap()
+		main.world._heavy_leaves()
+		for k in 5:
+			await get_tree().create_timer(1.5).timeout
+			await _shot("ship_heavy_%d" % k)
+		main.open_overlay("terminal")
+		await get_tree().create_timer(0.6).timeout
+		await _shot("ship_terminal_ui")
+		main.close_overlay()
+		Mission.dialogue_requested.emit("preview", Mission.CONTACT_LINES)
+		await get_tree().create_timer(1.2).timeout
+		await _shot("comms_0")
+		for k in 4:
+			main.ui.dialogue.advance()
+			main.ui.dialogue.advance()
+			await get_tree().create_timer(0.7).timeout
+			await _shot("comms_%d" % (k + 1))
 	SaveSystem.delete_all_in_profile()
 	get_tree().quit()
 

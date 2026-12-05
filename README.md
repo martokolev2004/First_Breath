@@ -98,7 +98,9 @@ exploring. Earth schedules a rover delivery.
    - aim north-east and high: azimuth about 50°, elevation about 35°;
    - lock when the signal reaches at least 90%. A radio burst plays.
 9. **Return** down the gentle scree slope on the east side, then drive back up the ramp into the ship.
-10. Use the **terminal**: a transmission from Earth (Dr. Amara Voss and Dr. Tomas Oduya). You can play it or skip it.
+10. Use the **terminal**: a transmission from Earth (Dr. Amara Voss and Dr. Tomas Oduya) opens on the full-screen comms
+    monitor. The person speaking fills the feed with their name and role, and the transcript keeps earlier lines.
+    You can play it or skip it.
     It unlocks the cargo bay.
 11. Inspect the **heavy robot** in the cargo bay. **Chapter 1 complete.**
 12. *Optional save check:* Esc → Save. Quit to the title, then Continue or Load.
@@ -183,7 +185,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 godot --headless --path . res://tests/test_runner.tscn
 ```
 
-`test_runner` runs 125 headless logic checks. Exit code 0 means they all passed. It covers:
+`test_runner` runs 128 headless logic checks. Exit code 0 means they all passed. It covers:
 - effects happen only once;
 - save/load round trips;
 - damaged saves;

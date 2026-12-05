@@ -156,7 +156,7 @@ func prompt(id: String) -> String:
 		"lab":
 			return "Laboratory bench"
 		"aquarium":
-			return "Aquarium tank"
+			return "Biology hall (locked)"
 		"workbench":
 			return "Work area"
 		"rockfall":
@@ -217,7 +217,7 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 		"lab":
 			return {"ok": true, "info": "Laboratory bench. Analysers on standby. No samples on board yet — the sample compartment on my back is empty."}
 		"aquarium":
-			return {"ok": true, "info": "Aquarium tank: dry. Life-support loop on standby. Mission notes call it \"for later, hopefully\"."}
+			return {"ok": true, "info": "Biology hall: sealed by VESTA. Through the glass: four dry aquariums and six empty terrariums, grow lamps dark. Mission notes call it \"for later, hopefully\". It opens once there is water to keep something alive."}
 		"workbench":
 			return {"ok": true, "info": "Work area. Tool rack intact. Two spare grippers, one cracked lens cover, a lot of dust."}
 		"rockfall":

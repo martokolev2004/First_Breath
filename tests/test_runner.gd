@@ -216,6 +216,13 @@ func _chapter2() -> void:
 	Mission.dev_jump(13)
 	check(GameState.has_flag(Mission.CH1), "dev jump completes Chapter 1")
 	check(Mission.objective()["title"] == "Report to Earth", "Chapter 2 opens with a report to Earth")
+	# The heavy unit goes round the ship, never through it.
+	var from := WorldLayout.HEAVY_HOME
+	var far := Vector2(14.0, -22.0)
+	var via := Works.next_waypoint(from, far)
+	check(via != far and not Works.SHIP_KEEP_OUT.has_point(via), "path across the ship turns at a corner (%s)" % via)
+	check(not Works._seg_hits_rect(from, via, Works.SHIP_KEEP_OUT), "first leg is clear of the ship")
+	check(Works.next_waypoint(from, Vector2(-37, 37)) == Vector2(-37, 37), "clear paths stay straight")
 	var term := Mission.act("terminal")
 	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Earth channel")
 	Mission.complete_dialogue("ch2_site")

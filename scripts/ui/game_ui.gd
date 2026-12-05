@@ -367,8 +367,30 @@ func open_terminal(page := "") -> void:
 	if page != "":
 		_terminal_page = page
 	clear_menus()
-	var parts := _panel("Main terminal — VESTA", 720)
+	var parts := _panel("", 900)
 	var v: VBoxContainer = parts[1]
+	# Dress the panel as the console's big monitor: cyan bezel, glow, a status header.
+	var mon: PanelContainer = (parts[0] as Control).get_child(1)
+	var bezel := UITheme.panel_style(0.98, Color(0.3, 0.6, 0.7), 12)
+	bezel.bg_color = Color(0.02, 0.035, 0.045, 0.98)
+	bezel.set_border_width_all(3)
+	bezel.shadow_color = Color(0.3, 0.8, 1.0, 0.15)
+	bezel.shadow_size = 16
+	bezel.set_content_margin_all(18)
+	mon.add_theme_stylebox_override("panel", bezel)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	head.add_child(UITheme.title("VESTA · MAIN TERMINAL", 24))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	head.add_child(UITheme.label("● ONLINE", 15, UITheme.GOOD))
+	head.add_child(UITheme.label("EARTH LINK: " + ("OPEN" if GameState.has_flag(Mission.CONTACT) else "—"), 15, UITheme.CYAN))
+	v.add_child(head)
+	var rule := ColorRect.new()
+	rule.color = Color(0.3, 0.6, 0.7, 0.5)
+	rule.custom_minimum_size = Vector2(0, 2)
+	v.add_child(rule)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	var pages := [["status", "Status"], ["queue", "Work queue"], ["fab", "Fabrication"], ["water", "Water & power"]]

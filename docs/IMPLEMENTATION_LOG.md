@@ -248,3 +248,52 @@
   - `test_runner`: 125 checks pass.
   - `playthrough_ch2`: 74 checks pass. It now covers picking three bore sites in the zone, and it
     drives from the lip to the cavity exit.
+
+### Playtest feedback (Chapter 2, round 2)
+- **Landing intro reworked.**
+  - New lander look, shared with the wreck outside:
+    - a light ceramic hull with a dark heat-shield belly, so it stands out from the sand;
+    - slate panels and orange safety stripes;
+    - cabin windows and a dark canopy;
+    - a thrust frame with four metal bell nozzles and a glowing throat;
+    - swept fins, radiators, and legs with braces, shock sleeves and broad foot pads;
+    - the name HALCYON-3 on both flanks.
+  - Engine flames: blue in space, orange in the air.
+  - Trails: a fire trail during entry and a smoke trail during the descent.
+  - Touchdown and impact:
+    - sand blown up just before touchdown, and a flare as the ship lands;
+    - on impact: a dust burst, thrown debris, a shockwave ring, a light flash and camera shake;
+    - the hull bounces and skids, with sparks and ploughed sand;
+    - afterwards the wreck keeps smoking from the stern.
+  - The ground camera starts low beside the trench and dollies round to the resting wreck.
+  - With reduced motion or reduced flashes on, these effects are toned down.
+- **Comms monitor.** Earth transmissions open as a full-screen video call:
+  - **Main feed:** the person speaking, with their name, role and location on a coloured plate.
+  - **"On the channel":** a card for each participant. The active one is lit and marked
+    "▶ SPEAKING".
+  - **Transcript:** every earlier line, with the speaker's name in their colour.
+  - **Telling speakers apart:** each person has a different drawn face as well as a colour.
+    - VESTA is a ring-and-core emblem.
+    - E-1 is its robot head.
+    - Voss has a headset.
+    - Oduya has a beard and glasses.
+  - The short radio subtitles in the HUD also show a small portrait, name and role.
+- **Main terminal model.**
+  - A console with three screens and a backlit keyboard deck.
+  - Two server racks with blinking LEDs.
+  - VESTA's turning emblem, and a floor light strip.
+  - The terminal menu is dressed as the console's big monitor.
+- **Charging cradle.** A round docking pad with glowing guide rings, a charging tower with a level
+  meter, and an arm with a light over the pad. Charge sparkles and "CHARGING n%" show while docked.
+- **Biology hall.** The single dry aquarium is replaced by a locked hall east of the main deck:
+  - four aquariums, including a tall column tank, and six terrariums on two benches;
+  - a sealed glass door with a red lock light;
+  - the door interaction (`aquarium` id) now describes the hall. The hall is ready for a later
+    chapter.
+- **Heavy unit leaving the bay.**
+  - The outer bay wall was a solid box: the opening in the wall was only painted on.
+  - The wall now has a real 4.2 m × 3.8 m opening, and the door lifts clear of the unit
+    (3.54 m tall).
+  - The unit is parked nose-first toward that door, so it drives out forwards.
+  - Outside, its path goes round a corner of a keep-out box around the ship instead of straight
+    through the hull (`Works.next_waypoint`).
