@@ -91,15 +91,16 @@ func _ready() -> void:
 	_jobs_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_jobs_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_jobs_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_jobs_panel.offset_right = -110
-	_jobs_panel.offset_bottom = -46
-	_jobs_panel.custom_minimum_size = Vector2(380, 0)
+	# Right edge, above the compass, clear of the bottom-centre radio box.
+	_jobs_panel.offset_right = -16
+	_jobs_panel.offset_bottom = -104
+	_jobs_panel.custom_minimum_size = Vector2(270, 0)
 	_jobs_panel.visible = false
 	add_child(_jobs_panel)
 	var jv := VBoxContainer.new()
 	_jobs_panel.add_child(jv)
 	jv.add_child(UITheme.label("WORK", 12, UITheme.COPPER))
-	_jobs_label = UITheme.wrap_label("", 13, UITheme.IVORY, 360)
+	_jobs_label = UITheme.wrap_label("", 13, UITheme.IVORY, 250)
 	jv.add_child(_jobs_label)
 
 	_wait_panel = PanelContainer.new()

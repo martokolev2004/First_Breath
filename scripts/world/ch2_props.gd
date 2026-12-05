@@ -63,7 +63,7 @@ func _ready() -> void:
 	_robot_it.focus_bias = 2.5
 	# Lake.
 	_lake_mat = StandardMaterial3D.new()
-	_lake_mat.albedo_color = Color(0.22, 0.42, 0.5, 0.82)
+	_lake_mat.albedo_color = Color(0.1, 0.3, 0.44, 0.9)
 	_lake_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_lake_mat.roughness = 0.08
 	_lake_mat.metallic = 0.3
@@ -71,8 +71,8 @@ func _ready() -> void:
 	_lake_mat.emission = Color(0.1, 0.2, 0.25)
 	_lake_mat.emission_energy_multiplier = 0.3
 	var disc := CylinderMesh.new()
-	disc.top_radius = 17.5
-	disc.bottom_radius = 17.5
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
 	disc.height = 0.04
 	disc.radial_segments = 48
 	_lake = Build.mesh_instance(self, disc, _lake_mat, Chapter2.ground(WorldLayout.basin_site()))
@@ -159,11 +159,29 @@ func _update_robot(delta: float) -> void:
 	_pad_lamp.emission_energy_multiplier = (1.2 + 0.6 * sin(_t * 4.0)) if charging else 0.4
 
 
+static func _shore_radius(level: float) -> float:
+	var target := clampf(level / 2.4, 0.0, 1.0)
+	var lo := 0.0
+	var hi := 17.0
+	for i in 20:
+		var mid := (lo + hi) * 0.5
+		if smoothstep(0.0, 17.0, mid) < target:
+			lo = mid
+		else:
+			hi = mid
+	return maxf(lo, 1.0)
+
+
 func _update_water() -> void:
 	var lake := Works.lake()
 	_lake.visible = lake > 0.5
 	var base := Terrain.height(WorldLayout.basin_site().x, WorldLayout.basin_site().y)
-	_lake.position.y = base + 0.08 + 2.05 * clampf(lake / Works.LAKE_CAPACITY, 0.0, 1.0)
+	var level := 0.08 + 2.05 * clampf(lake / Works.LAKE_CAPACITY, 0.0, 1.0)
+	_lake.position.y = base + level
+	# The basin floor rises 2.4 m over 17 m (smoothstep): the shoreline is where the
+	# floor meets the water level. Slightly larger so the edge tucks into the slope.
+	var r := _shore_radius(level) + 0.6
+	_lake.scale = Vector3(r, 1.0, r)
 	var wt: Dictionary = Works.w()["water"]
 	_outlet.emitting = float(wt["flow"]) > 0.1
 	if _switch_label != null:
