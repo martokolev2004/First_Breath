@@ -244,3 +244,7 @@
     rubble and a few solid boulders.
   - The walkable surfaces follow their unchanged collision within a few centimetres.
   - Lighting: soft cold fill lights and a dim directional light, so the shapes read.
+- Verification after this round:
+  - `test_runner`: 125 checks pass.
+  - `playthrough_ch2`: 74 checks pass. It now covers picking three bore sites in the zone, and it
+    drives from the lip to the cavity exit.
