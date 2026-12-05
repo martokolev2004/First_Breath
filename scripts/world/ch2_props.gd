@@ -509,7 +509,7 @@ func _build_basin(n: Node3D) -> void:
 		var sp := Chapter2.ground(q)
 		Build.cyl(n, 0.04, 0.04, 1.2, _steel, sp + Vector3(0, 0.6, 0), Vector3.ZERO, 6)
 		Build.box(n, Vector3(0.35, 0.22, 0.03), blue, sp + Vector3(0.19, 1.08, 0))
-	var basin_sign := Build.label3d(n, "DRY BASIN\nfuture lake", Vector3(b.x, base + 4.5, b.y), 56, Color(0.6, 0.85, 1.0), 0.01, true)
+	var basin_sign := Build.label3d(n, "FIRST LAKE" if Works.lake() > 40.0 else "DRY BASIN\nfuture lake", Vector3(b.x, base + 4.5, b.y), 56, Color(0.6, 0.85, 1.0), 0.01, true)
 	basin_sign.outline_size = 10
 	var mp := Chapter2.ground(b + Vector2(-8, -3))
 	if GameState.has_flag(Chapter2.BASIN_MARK):

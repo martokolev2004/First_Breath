@@ -9,7 +9,7 @@ signal saved(slot: String)
 
 const FORMAT := "first_breath_save"
 const MANUAL_SLOTS := ["slot_1", "slot_2", "slot_3"]
-const ALL_SLOTS := ["autosave", "slot_1", "slot_2", "slot_3", "checkpoint_ch1", "checkpoint_ch2"]
+const ALL_SLOTS := ["autosave", "slot_1", "slot_2", "slot_3", "checkpoint_ch1", "checkpoint_ch2", "checkpoint_ch3"]
 const SLOT_NAMES := {
 	"autosave": "Autosave",
 	"slot_1": "Slot 1",
@@ -17,6 +17,7 @@ const SLOT_NAMES := {
 	"slot_3": "Slot 3",
 	"checkpoint_ch1": "Chapter 1 checkpoint",
 	"checkpoint_ch2": "Chapter 2 checkpoint",
+	"checkpoint_ch3": "Chapter 3 checkpoint",
 }
 
 var save_dir := "user://saves"

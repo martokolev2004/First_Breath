@@ -38,6 +38,7 @@ const NAMES := {
 	"E-1": "E-1 (explorer)",
 	"VOSS": "Dr. Amara Voss, systems, Earth",
 	"ODUYA": "Dr. Tomas Oduya, hydrology, Earth",
+	"SATO": "Dr. Mei Sato, botany, Earth",
 }
 
 var CONTACT_LINES := [
@@ -122,6 +123,8 @@ func objective() -> Dictionary:
 # ------------------------------------------------------------------ prompts
 
 func prompt(id: String) -> String:
+	if f(Chapter2.CH2) and Chapter3.handles(id):
+		return Chapter3.prompt(id)
 	if f(CH1) and Chapter2.handles(id):
 		return Chapter2.prompt(id)
 	match id:
@@ -170,6 +173,8 @@ func prompt(id: String) -> String:
 
 ## "" when the action can be attempted; otherwise the reason it cannot.
 func availability(id: String) -> String:
+	if f(Chapter2.CH2) and Chapter3.handles(id):
+		return Chapter3.availability(id)
 	if f(CH1) and Chapter2.handles(id):
 		return Chapter2.availability(id)
 	match id:
@@ -191,6 +196,8 @@ func availability(id: String) -> String:
 
 
 func act(id: String, args: Dictionary = {}) -> Dictionary:
+	if f(Chapter2.CH2) and Chapter3.handles(id):
+		return Chapter3.act(id, args)
 	if f(CH1) and Chapter2.handles(id):
 		return Chapter2.act(id, args)
 	var why := availability(id)
@@ -342,6 +349,9 @@ func save_dish(az: float, el: float) -> void:
 ## Called when a dialogue finishes, whether it was played through or skipped.
 ## Both paths arrive at the same state.
 func complete_dialogue(id: String) -> void:
+	if Chapter3.handles_dialogue(id):
+		Chapter3.complete_dialogue(id)
+		return
 	if Chapter2.handles_dialogue(id):
 		Chapter2.complete_dialogue(id)
 		return
@@ -458,12 +468,17 @@ func scan(origin: Vector3, scene: String, scannables: Array) -> Dictionary:
 	var found := Chapter2.on_scan(origin, scene) if f(CH1) else ""
 	if found != "":
 		readings.push_front({"name": "Ground echo", "text": found, "dist": 0.0})
+	var green := Chapter3.on_scan(origin, scene) if f(Chapter2.CH2) else ""
+	if green != "":
+		readings.push_front({"name": "Shore survey", "text": green, "dist": 0.0})
 	if scene == "cave":
 		env = Chapter2.scan_env(scene)
 	elif scene == "interior":
 		env = "Cabin: sealed. 4 °C. Dust load high. " + ("Ship power: auxiliary." if f(AUX) else "Ship power: none.")
 	else:
 		env = "Air: thin, dry, CO2-heavy. -9 °C. Dust settling after the storm. " + ("Surface water: the basin lake, %d m³." % int(Works.lake()) if Works.lake() > 1.0 else "Surface water: none detected.")
+		if f(Chapter2.CH2):
+			env += " " + Chapter3.scan_env()
 	var longrange := []
 	if scene == "exterior":
 		longrange.append("Wind Plateau — exposed ridge, approx. %s, %d m. Clear view of the sky." % [
@@ -492,12 +507,14 @@ func map_markers() -> Array:
 			var p: Vector2 = clue_pos[c]
 			m.append({"pos": Vector3(p.x, 0, p.y), "label": clue_name[c], "kind": "clue", "exact": true})
 	if f(REVEAL) or f(EXITED):
-		m.append({"pos": Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y), "label": "Dry basin", "kind": "landmark", "exact": true})
+		m.append({"pos": Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y), "label": "First lake" if Works.lake() > 40.0 else "Dry basin", "kind": "landmark", "exact": true})
 		m.append({"pos": Vector3(-62, 0, 8), "label": "Dry ravine (blocked)", "kind": "landmark", "exact": true})
 		m.append({"pos": Vector3(-40, 0, -80), "label": "Three Fingers", "kind": "landmark", "exact": true})
 		m.append({"pos": Vector3(Terrain.PLATEAU.x, 0, Terrain.PLATEAU.y), "label": "Wind Plateau", "kind": "offmap", "exact": true})
 	if f(CH1):
 		m.append_array(Chapter2.map_markers())
+	if f(Chapter2.CH2):
+		m.append_array(Chapter3.map_markers())
 	return m
 
 
@@ -515,3 +532,5 @@ func dev_jump(stage: int) -> void:
 		save_dish(RELAY_AZ, RELAY_EL)
 	if GameState.has_flag(HEAVY):
 		GameState.set_flag(CH1)
+	if stage >= 20:
+		Chapter2.dev_complete()

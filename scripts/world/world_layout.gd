@@ -94,9 +94,22 @@ static func rocks() -> Array:
 		# Drawn before this check so the seeded sequence (and every other rock) is unchanged.
 		if p.distance_to(PROSPECT_CENTER) < PROSPECT_RADIUS + 3.0:
 			continue
+		if not _clear_of_shore(p):
+			continue
 		_rocks.append({"pos": Vector3(p.x, y, p.y), "scl": scl, "yaw": yaw,
 			"variant": variant, "collide": s > 0.6})
 	return _rocks
+
+
+## Chapter 3 shore places (survey patches, manifold, landing pod, loader) stay free of rocks.
+static func _clear_of_shore(p: Vector2) -> bool:
+	for k in Habitat.PATCHES:
+		if p.distance_to(Habitat.PATCHES[k]["pos"]) < 6.0:
+			return false
+	for q in [Habitat.MANIFOLD, Habitat.LANDING, Habitat.LOADER]:
+		if p.distance_to(q) < 5.0:
+			return false
+	return true
 
 
 ## True where loose rocks may be scattered (keeps mission places and routes clear).

@@ -92,6 +92,8 @@ func validate_position(pos: Vector3) -> Vector3:
 	var in_room := pos.x > -7.6 and pos.x < 7.6 and pos.z > -4.6 and pos.z < 4.6
 	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > -14.6 and pos.x <= -7.6 and pos.z > -3.6 and pos.z < 1.6
 	var in_wing := GameState.has_flag(Mission.AUX) and pos.x >= 7.6 and pos.x < 15.9 and pos.z > -4.6 and pos.z < 0.3
+	if GameState.has_flag("ch3_greenhouse_open") and pos.x > 8.6 and pos.x < 15.9 and pos.z >= 0.3 and pos.z < 4.7:
+		in_wing = true
 	if not (in_room or in_bay or in_wing):
 		return get_spawn("ramp_inside" if GameState.has_flag(Mission.RAMP) else "start")["pos"]
 	pos.y = 0.05
@@ -603,6 +605,8 @@ func _on_flag(flag: String) -> void:
 			_heavy_leaves()
 		Chapter2.CORE_STORED, Chapter2.ICE_STORED:
 			_wing.refresh()
+		Chapter3.GREENHOUSE, Chapter3.SOWN, Chapter3.VEIL_READY, Chapter3.POTTED, Chapter3.FAILED, Chapter3.RESTORED:
+			_wing.refresh_grow(true)
 
 
 # ------------------------------------------------------------------- update

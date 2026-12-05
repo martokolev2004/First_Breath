@@ -32,6 +32,17 @@ var _core_vials: Array[MeshInstance3D] = []
 var _ice_vial: MeshInstance3D
 var _grow_leds: Array[StandardMaterial3D] = []
 var _t := 0.0
+# Grow room (opens in Chapter 3 once the ship tank has water).
+var _gr_lock: StandardMaterial3D
+var _gr_label: Label3D
+var _gr_door: Node3D
+var _gr_door_body: StaticBody3D
+var _gr_open := false
+var _tank_label: Label3D
+var _tank_water: MeshInstance3D
+var _tray: Node3D
+var _tray_sig := ""
+var _tray_light: OmniLight3D
 
 
 func _ready() -> void:
@@ -43,6 +54,7 @@ func _ready() -> void:
 	_build_tanks()
 	_build_grow_room()
 	set_power(GameState.has_flag(Mission.AUX), false)
+	refresh_grow(false)
 
 
 # ------------------------------------------------------------------ building
@@ -77,13 +89,19 @@ func _build_shell() -> void:
 		Build.box(self, Vector3(0.12, 3.1, 0.12), frame, Vector3(x, 1.55, PART_Z))
 	Build.box(self, Vector3(X1 - X0, 0.14, 0.14), frame, Vector3(cx, 3.1, PART_Z))
 	Build.box(self, Vector3(X1 - X0, 0.1, 0.12), frame, Vector3(cx, 0.05, PART_Z))
-	Build.box(self, Vector3(1.6, 2.6, 0.08), Mats.glass(Color(0.55, 0.85, 1.0), 0.32), Vector3(10.25, 1.3, PART_Z))
+	_gr_door = Node3D.new()
+	_gr_door.position = Vector3(10.25, 0, PART_Z)
+	add_child(_gr_door)
+	Build.box(_gr_door, Vector3(1.6, 2.6, 0.08), Mats.glass(Color(0.55, 0.85, 1.0), 0.32), Vector3(0, 1.3, 0))
 	for k in 4:
-		Build.box(self, Vector3(1.6, 0.1, 0.1), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(10.25, 0.3 + k * 0.7, PART_Z + 0.02))
-	var lock := Mats.emissive(Color(1.0, 0.25, 0.15), 2.0)
-	Build.box(self, Vector3(0.2, 0.2, 0.14), lock, Vector3(11.3, 1.5, PART_Z - 0.06))
-	Build.static_box(self, Vector3(X1 - X0, 4.0, 0.2), Vector3(cx, 2.0, PART_Z))
-	Build.label3d(self, "GROW ROOM · LOCKED — NEEDS WATER", Vector3(12.3, 3.45, PART_Z + 0.08), 30, Color(0.85, 1.0, 0.6))
+		Build.box(_gr_door, Vector3(1.6, 0.1, 0.1), Mats.solid(Color(0.9, 0.7, 0.15), 0.7), Vector3(0, 0.3 + k * 0.7, 0.02))
+	_gr_lock = Mats.emissive(Color(1.0, 0.25, 0.15), 2.0)
+	Build.box(self, Vector3(0.2, 0.2, 0.14), _gr_lock, Vector3(11.3, 1.5, PART_Z - 0.06))
+	# Partition collision either side of the door; the door itself has its own body.
+	Build.static_box(self, Vector3(9.45 - X0, 4.0, 0.2), Vector3((X0 + 9.45) * 0.5, 2.0, PART_Z))
+	Build.static_box(self, Vector3(X1 - 11.05, 4.0, 0.2), Vector3((11.05 + X1) * 0.5, 2.0, PART_Z))
+	_gr_door_body = Build.static_box(self, Vector3(1.6, 4.0, 0.2), Vector3(10.25, 2.0, PART_Z))
+	_gr_label = Build.label3d(self, "GROW ROOM · LOCKED — NEEDS WATER", Vector3(12.3, 3.45, PART_Z + 0.08), 30, Color(0.85, 1.0, 0.6))
 	Interactable.make(self, "grow_room", "Grow room door", Vector3(10.25, 0, PART_Z - 0.8), 1.4,
 		"Grow room: hydroponic racks, seed trays and grow lamps. Locked until there is water.")
 
@@ -297,7 +315,10 @@ func _build_grow_room() -> void:
 	Build.cyl(self, 0.55, 0.6, 0.2, dark, tank + Vector3(0, 0.1, 0), Vector3.ZERO, 20)
 	Build.cyl(self, 0.52, 0.52, 1.8, Mats.glass(Color(0.5, 0.8, 1.0), 0.25), tank + Vector3(0, 1.1, 0), Vector3.ZERO, 20)
 	Build.cyl(self, 0.55, 0.55, 0.08, Mats.solid(Color(0.72, 0.42, 0.22), 0.35, 0.6), tank + Vector3(0, 2.02, 0), Vector3.ZERO, 20)
-	Build.label3d(self, "WATER · 0 L", tank + Vector3(0, 2.35, 0), 24, Color(0.7, 0.9, 1.0), 0.006, true)
+	_tank_label = Build.label3d(self, "WATER · 0 L", tank + Vector3(0, 2.35, 0), 24, Color(0.7, 0.9, 1.0), 0.006, true)
+	var wm := Mats.solid(Color(0.25, 0.55, 0.85), 0.1, 0.2)
+	_tank_water = Build.cyl(self, 0.48, 0.48, 1.3, wm, tank + Vector3(0, 0.88, 0), Vector3.ZERO, 20)
+	_tank_water.visible = false
 	var pipe := Mats.solid(Color(0.6, 0.62, 0.64), 0.3, 0.7)
 	for rz in [2.0, 3.85]:
 		Build.segment(self, tank + Vector3(-0.5, 0.3, 0), Vector3(14.5, 0.3, rz), 0.04, pipe)
@@ -308,6 +329,16 @@ func _build_grow_room() -> void:
 		Build.box(self, Vector3(0.04, 0.3, 0.7), dark, sb + Vector3(-0.46, 0.3 + k * 0.37, 0))
 	Build.label3d(self, "SEED BANK", sb + Vector3(0, 1.85, 0), 24, Color(0.9, 1.0, 0.7), 0.006, true)
 	_lights.append(Build.omni(self, Vector3(12.0, 2.8, 3.0), Color(0.9, 0.55, 1.0), 0.0, 7.0))
+	# Nursery tray at the front of the first rack, where the Veilbloom is raised.
+	var tp := ShipLayout.GROW_TRAY
+	Build.box(self, Vector3(0.9, 0.12, 0.5), Mats.solid(Color(0.3, 0.22, 0.16), 0.95), Vector3(tp.x, 0.95, 1.78))
+	Build.label3d(self, "NURSERY", Vector3(tp.x, 1.12, 1.52), 18, Color(0.9, 1.0, 0.7), 0.005)
+	_tray = Node3D.new()
+	_tray.position = Vector3(tp.x, 1.01, 1.78)
+	add_child(_tray)
+	_tray_light = Build.omni(self, Vector3(tp.x, 1.7, 1.6), Color(0.95, 0.5, 1.0), 0.0, 3.0)
+	Interactable.make(self, "grow_tray", "Nursery tray", tp, 1.3, "Nursery tray on the first rack: heated soil, a lamp of its own.")
+	Interactable.make(self, "seed_bank", "Seed bank", ShipLayout.SEED_BANK, 1.3, "Seed bank: Earth's foundation lines in cold storage.")
 
 
 func _emit(sz: Vector3, c: Color, pos: Vector3) -> StandardMaterial3D:
@@ -329,7 +360,7 @@ func set_power(on: bool, animate: bool) -> void:
 	for g in _glow:
 		(g[0] as StandardMaterial3D).emission_energy_multiplier = float(g[1]) if on else 0.0
 	for m in _grow_leds:
-		m.emission_energy_multiplier = 0.35 if on else 0.0
+		m.emission_energy_multiplier = (1.4 if GameState.has_flag("ch3_greenhouse_open") else 0.35) if on else 0.0
 	_holo_mat.albedo_color.a = 0.08 if on else 0.0
 	_door_lamp.albedo_color = Color(0.3, 1.0, 0.5) if on else Color(1.0, 0.25, 0.15)
 	_door_lamp.emission = _door_lamp.albedo_color
@@ -345,6 +376,50 @@ func set_power(on: bool, animate: bool) -> void:
 		_door_l.position.z = zl
 		_door_r.position.z = zr
 	refresh()
+
+
+## Grow room: unlocked once the drip manifold feeds the ship tank.
+func refresh_grow(animate := false) -> void:
+	var open := GameState.has_flag("ch3_greenhouse_open")
+	_gr_door_body.collision_layer = 0 if open else 1
+	_gr_lock.albedo_color = Color(0.3, 1.0, 0.5) if open else Color(1.0, 0.25, 0.15)
+	_gr_lock.emission = _gr_lock.albedo_color
+	_gr_label.text = "GROW ROOM · OPEN" if open else "GROW ROOM · LOCKED — NEEDS WATER"
+	_tank_label.text = ("WATER · %d L" % (180 if Habitat.greenhouse_fed() else 120)) if open else "WATER · 0 L"
+	_tank_water.visible = open
+	var x := 10.25 - (1.55 if open else 0.0)
+	if animate and open != _gr_open:
+		create_tween().tween_property(_gr_door, "position:x", x, 1.4).set_trans(Tween.TRANS_SINE)
+	else:
+		_gr_door.position.x = x
+	_gr_open = open
+	for m in _grow_leds:
+		m.emission_energy_multiplier = (1.4 if open else 0.35) if _powered else 0.0
+	_refresh_tray()
+
+
+func _refresh_tray() -> void:
+	var v: Dictionary = Habitat.h()["veil"]
+	var st := str(v["stage"])
+	var sig := "%s%.2f" % [st, snappedf(float(v["grow"]), 0.05)]
+	if sig == _tray_sig:
+		return
+	_tray_sig = sig
+	for c in _tray.get_children():
+		c.queue_free()
+	_tray_light.light_energy = 0.8 if st in ["growing", "ready"] and _powered else 0.0
+	if not st in ["growing", "ready"]:
+		return
+	var g := clampf(float(v["grow"]), 0.05, 1.0)
+	var stem := Mats.solid(Color(0.42, 0.58, 0.48), 0.7)
+	var n := Node3D.new()
+	n.scale = Vector3.ONE * (0.25 + 0.75 * g) * 0.6
+	_tray.add_child(n)
+	Build.cyl(n, 0.025, 0.035, 0.9, stem, Vector3(0, 0.45, 0), Vector3.ZERO, 6)
+	for s in [-1.0, 1.0]:
+		Build.box(n, Vector3(0.3, 0.02, 0.1), stem, Vector3(0.15 * s, 0.3, 0), Vector3(0, 0, 25.0 * s))
+	if g > 0.6:
+		Build.sphere(n, 0.17, Mats.emissive(Color(0.88, 0.94, 1.0), 0.6 * g), Vector3(0.06, 0.84, 0), Vector3(1.0, 1.3, 1.0), 12)
 
 
 ## Analysis screen and fridge follow the stored samples.
@@ -369,6 +444,8 @@ func _process(delta: float) -> void:
 	if not _powered:
 		return
 	_t += delta
+	if fmod(_t, 1.0) < delta:
+		_refresh_tray()
 	var busy := GameState.has_flag(Chapter2.CORE_STORED) or GameState.has_flag(Chapter2.ICE_STORED)
 	if Settings.reduced_motion:
 		return

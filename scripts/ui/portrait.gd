@@ -10,6 +10,7 @@ const PEOPLE := {
 	"E-1": {"name": "E-1", "role": "Explorer unit (you)", "where": "ON SITE", "color": Color(1.0, 0.76, 0.35)},
 	"VOSS": {"name": "Dr. Amara Voss", "role": "Systems engineer", "where": "EARTH · DESK 3", "color": Color(0.96, 0.6, 0.86)},
 	"ODUYA": {"name": "Dr. Tomas Oduya", "role": "Hydrologist", "where": "EARTH · DESK 3", "color": Color(0.55, 1.0, 0.65)},
+	"SATO": {"name": "Dr. Mei Sato", "role": "Botanist", "where": "EARTH · BOTANY LAB", "color": Color(0.75, 0.95, 0.35)},
 }
 
 var who := "VESTA"
@@ -123,6 +124,38 @@ func _draw_person(s: Vector2, skin: Color, hair: Color, cloth: Color, female: bo
 		draw_arc(Vector2(cx, hy), head_r * 1.08, PI * 1.05, PI * 1.95, 20, hc, maxf(2.0, head_r * 0.08))
 		draw_circle(Vector2(cx - head_r * 1.0, hy), head_r * 0.2, hc)
 		draw_line(Vector2(cx - head_r * 1.0, hy), Vector2(cx - head_r * 0.35, my + head_r * 0.05), hc, maxf(1.5, head_r * 0.05))
+
+
+## Mei Sato: short black bob with a fringe, a green lab coat collar, and a sprig
+## clipped to her collar.
+func _draw_sato(s: Vector2) -> void:
+	var skin := Color(0.93, 0.8, 0.66)
+	var hair := Color(0.06, 0.05, 0.06)
+	var cx := s.x * 0.5
+	var head_r := s.y * 0.19
+	var hy := s.y * 0.44 + sin(_t * 1.1) * s.y * 0.004
+	draw_circle(Vector2(cx, s.y * 1.12), s.y * 0.45, Color(0.9, 0.92, 0.88))
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - head_r * 0.6, s.y * 0.7), Vector2(cx + head_r * 0.6, s.y * 0.7), Vector2(cx, s.y * 0.9)]), Color(0.35, 0.55, 0.3))
+	draw_rect(Rect2(Vector2(cx - head_r * 0.35, hy + head_r * 0.6), Vector2(head_r * 0.7, head_r * 0.7)), skin.darkened(0.12))
+	# Bob: wide behind the head, cut level at the jaw.
+	draw_circle(Vector2(cx, hy - head_r * 0.05), head_r * 1.15, hair)
+	draw_rect(Rect2(Vector2(cx - head_r * 1.15, hy - head_r * 0.1), Vector2(head_r * 2.3, head_r * 0.95)), hair)
+	draw_circle(Vector2(cx, hy + head_r * 0.05), head_r * 0.95, skin)
+	# Fringe.
+	draw_rect(Rect2(Vector2(cx - head_r * 0.95, hy - head_r * 0.95), Vector2(head_r * 1.9, head_r * 0.55)), hair)
+	var ey := hy + head_r * 0.0
+	var eh := 0.6 if _blink < 0.0 else head_r * 0.1
+	for sx in [-1.0, 1.0]:
+		var ex: float = cx + sx * head_r * 0.36
+		draw_rect(Rect2(Vector2(ex - head_r * 0.1, ey - eh * 0.5), Vector2(head_r * 0.2, eh)), Color(0.08, 0.06, 0.06))
+	var mw := head_r * 0.36
+	var mh := maxf(1.5, head_r * (0.05 + 0.2 * _talk()))
+	draw_rect(Rect2(Vector2(cx - mw * 0.5, hy + head_r * 0.5 - mh * 0.5), Vector2(mw, mh)), Color(0.62, 0.25, 0.28))
+	# A sprig on the collar.
+	var sp := Vector2(cx + head_r * 1.1, s.y * 0.82)
+	draw_line(sp, sp + Vector2(0, -head_r * 0.5), Color(0.3, 0.6, 0.3), 2.0)
+	for k in 3:
+		draw_circle(sp + Vector2((-1 if k % 2 == 0 else 1) * head_r * 0.12, -head_r * (0.15 + k * 0.14)), head_r * 0.09, Color(0.45, 0.8, 0.4))
 
 
 func _draw_vesta(s: Vector2, c: Color) -> void:

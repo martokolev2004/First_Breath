@@ -48,7 +48,11 @@ const KINDS := {
 	"install_pipe": {"label": "Install pipeline and pump", "unit": "robot", "drain": 1.2, "phases": []},
 	"fab_pipe": {"label": "Fabricate pipe segments", "unit": "fab", "phases": []},
 	"fab_pump": {"label": "Fabricate pump unit", "unit": "fab", "phases": [["Fabricating", 8.0]]},
+	"install_manifold": {"label": "Install the drip manifold", "unit": "robot", "drain": 1.0,
+		"phases": [["Trenching at the shore", 4.0], ["Fitting the manifold", 5.0], ["Laying the feed line to the ship", 4.0]]},
 }
+
+const MANIFOLD_COST := {"polymer": 2, "circuit": 1}
 
 var _obstacles: Array = []
 
@@ -396,6 +400,9 @@ func step(minutes: float) -> void:
 			any = true
 	if any:
 		changed.emit()
+	var hab := get_node_or_null("/root/Habitat")
+	if hab != null:
+		hab.step(minutes)
 
 
 func _robot_target(j: Dictionary) -> Vector2:
@@ -621,6 +628,9 @@ func _on_job_started(j: Dictionary) -> void:
 	var ch := get_node_or_null("/root/Chapter2")
 	if ch != null:
 		ch.on_job_started(j)
+	var ch3 := get_node_or_null("/root/Chapter3")
+	if ch3 != null:
+		ch3.on_job_started(j)
 
 
 func _on_job_tick(j: Dictionary) -> void:
@@ -657,6 +667,9 @@ func _complete(j: Dictionary) -> void:
 	var ch := get_node_or_null("/root/Chapter2")
 	if ch != null:
 		ch.on_job_done(j)
+	var ch3 := get_node_or_null("/root/Chapter3")
+	if ch3 != null:
+		ch3.on_job_done(j)
 	changed.emit()
 
 
@@ -707,6 +720,12 @@ func _step_water(dt: float) -> bool:
 	var src := float(wt["source"])
 	wt["source"] = minf(src + SOURCE_RECHARGE * dt, SOURCE_START)
 	wt["flow"] = 0.0
+	# Automatic top-up (from Chapter 3): the pump restarts itself when the lake runs low.
+	if bool(wt.get("auto", false)) and not bool(wt["on"]) and str(wt["fault"]) == "" and pipeline_complete() \
+			and lake < LAKE_TARGET * 0.9 and float(power_load()["total"]) + LOAD_PUMP <= POWER_CAP:
+		wt["on"] = true
+	elif bool(wt.get("auto", false)) and bool(wt["on"]) and lake >= LAKE_TARGET * 1.3:
+		wt["on"] = false  # automatic mode rests the pump once the lake is well above target
 	if bool(wt["on"]):
 		var pw := power_load()
 		if float(pw["total"]) > POWER_CAP:

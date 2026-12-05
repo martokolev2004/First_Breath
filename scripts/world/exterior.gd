@@ -11,6 +11,7 @@ var ship: Dictionary
 var camera: IsoCamera
 var player: Explorer
 var props: Ch2Props
+var props3: Ch3Props
 var _dust: CPUParticles3D
 var _ravine: Node3D
 var _grace := 1.0
@@ -35,6 +36,9 @@ func _ready() -> void:
 	if GameState.has_flag(Mission.CH1):
 		props = Ch2Props.new()
 		add_child(props)
+	if GameState.has_flag(Chapter2.CH2):
+		props3 = Ch3Props.new()
+		add_child(props3)
 	_dust = Build.dust_particles(70 if Settings.reduced_motion else 170, Vector3(32, 6, 32),
 		Color(0.85, 0.7, 0.55, 0.35), 0.8 if Settings.reduced_motion else 2.6, 0.18)
 	add_child(_dust)
@@ -48,6 +52,8 @@ func setup(p: Explorer, cam: IsoCamera) -> void:
 	camera = cam
 	if props != null:
 		props.setup(p)
+	if props3 != null:
+		props3.setup(p, cam)
 
 
 # ------------------------------------------------------------------ spawning
@@ -318,7 +324,9 @@ func _build_landmarks() -> void:
 	Interactable.make(self, "", "Three Fingers", Vector3(-40, Terrain.height(-40, -76), -76), 3.0,
 		"Three wind-cut rock spires on the rim. A good landmark: visible from most of the valley.", false).scan_range = 45.0
 	var basin_y := Terrain.height(Terrain.BASIN.x, Terrain.BASIN.y)
-	Interactable.make(self, "", "Dry basin", Vector3(Terrain.BASIN.x, basin_y, Terrain.BASIN.y), 3.0,
+	var wet := Works.lake() > 40.0
+	Interactable.make(self, "", "First lake" if wet else "Dry basin", Vector3(Terrain.BASIN.x, basin_y, Terrain.BASIN.y), 3.0,
+		"The lowest point of the valley, now holding our first lake: meltwater piped from the ice under the ravine." if wet else
 		"The lowest point of the valley. Fine silt with mud cracks: water collected here once, long ago. Bone dry now.", false).scan_range = 32.0
 	var sk := (Terrain.SKID_A + Terrain.SKID_B) * 0.5
 	Interactable.make(self, "", "Skid trench", Vector3(sk.x, Terrain.height(sk.x, sk.y), sk.y), 3.0,

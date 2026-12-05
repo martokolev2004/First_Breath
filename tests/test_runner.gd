@@ -26,7 +26,24 @@ func check(cond: bool, what: String) -> void:
 		print("  FAIL  ", what)
 
 
+func _scripts_in(dir: String, out: Array) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		_scripts_in(dir.path_join(d), out)
+
+
 func _run_all() -> void:
+	print("-- every script compiles")
+	var all := []
+	_scripts_in("res://scripts", all)
+	var bad_scripts := []
+	for p in all:
+		var sc: Script = load(p)
+		if sc == null or not sc.can_instantiate():
+			bad_scripts.append(p)
+	check(bad_scripts.is_empty() and all.size() > 30, "%d scripts compile%s" % [all.size(), "" if bad_scripts.is_empty() else ": FAILED " + ", ".join(bad_scripts)])
 	print("-- new campaign")
 	GameState.new_campaign("standard")
 	check(GameState.battery() == 64.0, "starts at 64% charge")
@@ -415,3 +432,172 @@ func _chapter2() -> void:
 	old.erase("works")
 	old["flags"] = {"intro_done": true}
 	check(GameState.load_from(old) == "" and Works.inv("alloy") == 0 and not bool(Works.robot()["awake"]), "version 1 save loads; works start empty")
+	_chapter3()
+
+
+func _chapter3() -> void:
+	print("-- chapter 3: start")
+	GameState.new_campaign("standard")
+	Mission.dev_jump(20)
+	check(GameState.has_flag(Chapter2.CH2), "dev jump completes Chapter 2")
+	check(Mission.objective()["title"] == "Report to Earth", "Chapter 3 opens with a report to Earth (%s)" % Mission.objective()["title"])
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "terminal opens the botany channel")
+	Mission.complete_dialogue("ch3_brief")
+	check(GameState.has_flag(Chapter3.BRIEF) and int(GameState.data["chapter"]) == 3, "briefing done, chapter 3 recorded")
+	check(not (Habitat.h()["survey"] as Dictionary).is_empty(), "first survey recorded at the start")
+	for p in Habitat.PATCH_ORDER:
+		var q := Habitat.patch_pos(p)
+		var sl := rad_to_deg(acos(Terrain.slope_at(q.x, q.y)))
+		var blocked := false
+		for o in Works.obstacles():
+			if q.distance_to(o["pos"]) < float(o["r"]) + 2.0:
+				blocked = true
+		check(sl < 12.0 and not blocked, "patch %s is open, drivable ground (slope %.0f°)" % [p, sl])
+	check(Habitat.unsuitable("dunes", "dewfan") != "" and Habitat.unsuitable("dunes", "brush") != "", "the far dunes suit neither plant")
+
+	print("-- chapter 3: samples and comparison")
+	check(Mission.prompt("patch_inlet").begins_with("Take a ground sample"), "flags offer ground samples")
+	Mission.act("patch_inlet")
+	Mission.act("patch_inlet")
+	check(Chapter3.samples_taken() == 1, "the same patch is not sampled twice")
+	Mission.act("patch_lee")
+	check(GameState.has_flag(Chapter3.SAMPLES), "two different samples taken")
+	var cmp := Mission.act("lab")
+	check(cmp.has("message") and str(cmp["message"][1]).contains("Dewfan") and GameState.has_flag(Chapter3.COMPARED), "lab comparison unlocks Dewfan and Shelterbrush")
+
+	print("-- chapter 3: planting and hand watering")
+	check(Mission.prompt("patch_inlet").contains("Plant Dewfan") and Mission.prompt("patch_inlet").contains("good"), "prompt shows suitability: %s" % Mission.prompt("patch_inlet"))
+	check(Mission.prompt("patch_east").contains("poor"), "a poor site says why: %s" % Mission.prompt("patch_east"))
+	Mission.act("patch_inlet")
+	var dup := Mission.act("patch_inlet")
+	check(not bool(dup["ok"]), "two starters cannot share a patch")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.PLANTED) and Habitat.cov("south", "brush") > 0.0, "Dewfan at Inlet Flats, Shelterbrush at South Bank")
+	var c0 := Habitat.cov("inlet", "dewfan")
+	run_until(func() -> bool: return false, 30.0)
+	check(Habitat.cov("inlet", "dewfan") == c0 and str(Habitat.plant("inlet", "dewfan")["state"]) == "seedling", "unwatered seedlings wait")
+	check(Mission.availability("patch_inlet").contains("canister"), "watering needs a filled canister")
+	Mission.act("lake_shore")
+	check(int(Habitat.h()["canister"]) == 2, "canister filled at the lake")
+	Mission.act("patch_inlet")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.WATERED) and int(Habitat.h()["canister"]) == 0, "both seedlings watered by hand")
+	run_until(func() -> bool: return false, 120.0)
+	check(Habitat.cov("inlet", "dewfan") > c0 * 1.2 and str(Habitat.plant("inlet", "dewfan")["state"]) == "thriving", "watered Dewfan grows (%.3f → %.3f)" % [c0, Habitat.cov("inlet", "dewfan")])
+
+	print("-- chapter 3: irrigation network")
+	Mission.complete_dialogue("ch3_irrigation")
+	Mission.act("manifold")
+	check(Works.has_open("install_manifold"), "manifold marker queues the heavy unit")
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.MANIFOLD), 120.0)
+	check(GameState.has_flag(Chapter3.MANIFOLD) and GameState.has_flag(Chapter3.GREENHOUSE), "manifold installed; grow room unsealed")
+	Chapter3.hb()["manifold"] = true
+	check(Habitat.branch_problem("dunes").contains("Too far"), "drip tape does not reach the far dunes")
+	Mission.act("patch_inlet")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.BRANCHES), "both starters on drip branches")
+	check(Habitat.supply_ratio("inlet") > 0.99 and not Habitat.over_capacity(), "small plants: every branch fully supplied")
+	var saved_i := Habitat.cov("inlet", "dewfan")
+	var saved_s := Habitat.cov("south", "brush")
+	Habitat.plant("inlet", "dewfan")["cov"] = 0.6
+	Habitat.plant("south", "brush")["cov"] = 0.6
+	check(Habitat.over_capacity(), "grown plants ask more than the manifold gives (%.1f of %.1f L/min)" % [Habitat.total_demand(), Habitat.CAPACITY])
+	Habitat.set_branch("inlet", true, 3)
+	Habitat.set_branch("south", true, 1)
+	var al := Habitat.allocation()
+	var given := float(al["inlet"][0]) + float(al["south"][0])
+	check(absf(given - (Habitat.CAPACITY - Habitat.GREENHOUSE_DRAW)) < 0.01, "capacity is shared, never exceeded (%.2f L/min)" % given)
+	check(Habitat.supply_ratio("inlet") > Habitat.supply_ratio("south"), "high priority branch gets the larger share")
+	Habitat.set_branch("south", false, 1)
+	check(Habitat.supply_ratio("south") == 0.0 and Habitat.supply_ratio("inlet") > 0.99, "closing a valve frees the water")
+	Habitat.set_branch("south", true, 2)
+	Habitat.set_branch("inlet", true, 2)
+	Habitat.plant("inlet", "dewfan")["cov"] = saved_i
+	Habitat.plant("south", "brush")["cov"] = saved_s
+
+	print("-- chapter 3: greenhouse and rover")
+	Mission.act("grow_tray")
+	check(GameState.has_flag(Chapter3.SOWN) and str(Habitat.rover()["state"]) == "scheduled", "Veilbloom sown; rover delivery scheduled")
+	var eta := float(Habitat.rover()["eta"])
+	check(fmod(eta, 1440.0) == 390.0 and eta > GameState.clock(), "rover lands at the next 06:30 (%s)" % GameState.clock_text(eta))
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.ROVER_LANDED), 1500.0)
+	check(GameState.has_flag(Chapter3.ROVER_LANDED) and GameState.clock() >= eta, "rover pod lands in its window")
+	Mission.act("rover")
+	check(GameState.has_flag(Chapter3.ROVER_ACTIVE) and bool(Habitat.rover()["follow"]), "rover unpacked, following")
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.VEIL_READY), 600.0)
+	check(GameState.has_flag(Chapter3.VEIL_READY), "Veilbloom raised in the grow room")
+	Mission.act("grow_tray")
+	check(GameState.has_flag(Chapter3.POTTED), "Veilbloom potted")
+	Habitat.set_rover_pos(Vector2(60, 60))
+	check(Mission.availability("loader").contains("rover"), "loading needs the rover at the pallet")
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2, 1))
+	Mission.act("loader")
+	check(GameState.has_flag(Chapter3.LOADED) and str(Habitat.rover()["cargo"]) == "veil", "Veilbloom loaded on the rover")
+	Habitat.set_rover_pos(Habitat.patch_pos("dunes"))
+	var refused := Mission.act("patch_dunes")
+	check(not bool(refused["ok"]) and str(refused["reason"]).contains("Not here"), "an unsuitable site is refused: %s" % str(refused))
+	Habitat.set_rover_pos(Habitat.patch_pos("west"))
+	check(Mission.availability("patch_south").contains("rover"), "planting out needs the rover alongside: %s" % Mission.availability("patch_south"))
+	Habitat.set_rover_pos(Habitat.patch_pos("south") + Vector2(2, 2))
+	var vr := Mission.act("patch_south")
+	check(bool(vr["ok"]) and GameState.has_flag(Chapter3.RARE) and Chapter3.veil_site() == "south", "Veilbloom planted at South Bank")
+
+	print("-- chapter 3: irrigation failure and recovery by difficulty")
+	check(bool(SaveSystem.save("slot_2", "before failure")["ok"]), "saved before the irrigation failure")
+	var failed := run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+	check(failed and str(Habitat.h()["fault"]) == "airlock" and Habitat.supply_ratio("inlet") == 0.0, "the manifold loses pressure: no branch gets water")
+	check(str(Mission.objective()["title"]).begins_with("Irrigation stopped"), "objective: restore the manifold")
+	run_until(func() -> bool: return false, 120.0)
+	check(float(Habitat.h()["losses"]) == 0.0, "standard: plants hold inside the recovery window")
+	Mission.act("manifold")
+	check(GameState.has_flag(Chapter3.RESTORED) and Habitat.manifold_ok(), "manifold restored")
+	run_until(func() -> bool: return str(Habitat.plant("south", "veil").get("state", "")) == "thriving", 240.0)
+	check(str(Habitat.plant("south", "veil")["state"]) == "thriving", "the Veilbloom recovers")
+	var losses := {}
+	for diff in ["hard", "relaxed"]:
+		check(bool(SaveSystem.load_slot("slot_2")["ok"]), "%s: reloaded the save from before the failure" % diff)
+		GameState.data["difficulty"] = diff
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+		run_until(func() -> bool: return false, 300.0)
+		losses[diff] = float(Habitat.h()["losses"])
+		Mission.act("manifold")
+		run_until(func() -> bool: return false, 240.0)
+		check(Habitat.manifold_ok() and Habitat.cov("south", "veil") > 0.0, "%s: restored, the Veilbloom survives" % diff)
+	check(float(losses["hard"]) > 0.0 and float(losses["relaxed"]) == 0.0, "five dry hours cost cover on hard (%.3f), nothing on relaxed" % float(losses["hard"]))
+
+	print("-- chapter 3: spread, determinism and the survey")
+	var first := []
+	for run in 2:
+		SaveSystem.load_slot("slot_2")
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+		Mission.act("manifold")
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.SPREAD), 4000.0)
+		first.append(str((Habitat.h()["spread"] as Array)[0]) if GameState.has_flag(Chapter3.SPREAD) else "none")
+	check(GameState.has_flag(Chapter3.SPREAD), "common plants spread on their own (%s)" % first[0])
+	check(first[0] == first[1], "same save, same choices, same spread (deterministic)")
+	var sp := Chapter3.spread_patch()
+	var sk := str((Habitat.h()["spread"] as Array)[0][1])
+	check(sp in Habitat.neighbors("inlet") or sp in Habitat.neighbors("south"), "spread reached a neighbouring patch (%s)" % sp)
+	check(Habitat.unsuitable(sp, sk) == "", "spread took only where %s can live" % Habitat.species_name(sk))
+	run_until(func() -> bool: return false, 1500.0)
+	check(Habitat.plants_in("dunes").is_empty(), "nothing grows on the unsuitable far dunes")
+	var veils := 0
+	for p in Habitat.PATCH_ORDER:
+		if Habitat.plants_in(p).has("veil"):
+			veils += 1
+	check(veils == 1 and Habitat.plants_in("south").has("veil"), "the rare Veilbloom stays where it was planted")
+	var sv: Dictionary = Habitat.h()["survey"]
+	check(Habitat.greenery_area() > float(sv["area"]) + 40.0 and Habitat.living_patches() >= 3, "the shore measurably changed: %.0f m² in %d patches" % [Habitat.greenery_area(), Habitat.living_patches()])
+	Mission.scan(Chapter3.ground(Habitat.patch_pos(sp)), "exterior", [])
+	check(GameState.has_flag(Chapter3.SURVEYED), "scanning the new growth surveys it")
+	var done := [false]
+	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 3, CONNECT_ONE_SHOT)
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth survey transmission")
+	Mission.complete_dialogue("ch3_verify")
+	check(GameState.has_flag(Chapter3.CH3) and done[0], "Chapter 3 completes")
+
+	print("-- version 2 saves load with Chapter 3 defaults")
+	var old := GameState.default_data("standard")
+	old["version"] = 2
+	old.erase("habitat")
+	check(GameState.load_from(old) == "" and Habitat.plants_in("inlet").is_empty() and str(Habitat.rover()["state"]) == "none", "version 2 save loads; habitat starts empty")

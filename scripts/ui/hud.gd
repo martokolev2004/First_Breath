@@ -240,7 +240,11 @@ func _update_jobs() -> void:
 	if _jobs_panel.visible:
 		_jobs_label.text = "\n".join(lines)
 	if _wait_panel.visible:
-		_wait_label.text = "RESTING — time ×%d until the jobs finish\n%s\n[Esc] Stop" % [int(main.WAIT_SPEED), GameState.clock_text()]
+		if float(main._wait_until) >= 0.0:
+			_wait_label.text = "RESTING UNTIL MORNING — time ×%d\n%s → %s\nShore greenery %.0f m² · [Esc] Stop" % [int(main.NIGHT_SPEED), GameState.clock_text(),
+				GameState.clock_text(float(main._wait_until)), Habitat.greenery_area()]
+		else:
+			_wait_label.text = "RESTING — time ×%d until the jobs finish\n%s\n[Esc] Stop" % [int(main.WAIT_SPEED), GameState.clock_text()]
 	var in_cave: bool = main != null and main.world_name == "cave"
 	_cold.visible = in_cave
 	if in_cave and main.player != null:

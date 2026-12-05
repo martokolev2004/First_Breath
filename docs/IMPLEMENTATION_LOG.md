@@ -337,3 +337,56 @@
     will be, and a large "DRY BASIN — future lake" sign over it.
   - The dug floor is a dark soil patch that hugs the ground and grows with excavation, instead
     of a flat disc that was hidden under the bowl.
+
+## Chapter 3 — "Something Green"
+
+- **Habitat simulation** (`scripts/autoload/habitat.gd`, autoload `Habitat`, saved under `habitat`):
+  - Seven named shore patches (North Shore, Inlet Flats, West Shelf, South Bank, Spoil Lee,
+    East Flat, Far Dunes), joined by edges. Each has base moisture, wind exposure, glare and a
+    radius.
+  - Moisture = lake dampness (scaled by how full the lake is) − glare + drip water (by the share
+    of demand met) + hand water (decays over 6 h) + Dewfan shade. Exposure = wind − Shelterbrush
+    cover here and in neighbouring patches.
+  - Species: Dewfan (tough, folds in harsh light 10:30–16:30, holds moisture), Shelterbrush
+    (needs damp ground, cuts wind in layers), Veilbloom (rare, needs shelter and steady water,
+    never spreads).
+  - Plant states: seedling (until watered), thriving, stressed, dry, recovering. A plant short of
+    water or exposed beyond its tolerance counts dry minutes after a starter grace period; past
+    the recovery window (relaxed 6 h, standard 4 h, hard 2 h) it loses a share of its cover per
+    minute (×0.5 / ×1 / ×1.6). Back in good conditions it recovers at half growth.
+  - Spread: an established, thriving common plant can seed a neighbouring patch, only where the
+    plant can live there. Random rolls come from the habitat's own saved random state, in fixed
+    5-minute steps run from `Works.step`, so the same save gives the same shore.
+  - Drip irrigation: a 5 L/min manifold (0.5 L/min to the ship tank first). Branch demand grows
+    with plant cover. When branches ask for more than that, water is shared by priority × demand
+    and never exceeds capacity; valves can be closed. Drip tape reaches 34 m.
+  - Greenhouse Veilbloom (8 h under lamps while the tank is fed), the rover (scheduled → landed →
+    active, follow flag, cargo, saved position), the first-survey snapshot and comparison lines.
+- **Mission** (`scripts/autoload/chapter3.gd`, autoload `Chapter3`): objectives derived from
+  state; Earth dialogues with a new speaker, Dr. Mei Sato (botany, own portrait); ground samples →
+  lab comparison screen → planting with suitability in the prompt → canister and hand watering →
+  manifold job (heavy unit, `install_manifold`) → drip branches → grow room opens → Veilbloom sown
+  → rover lands at the next 06:30 → unpack → pot → load at the ramp pallet → plant out at a
+  suitable flag with the rover alongside → scheduled manifold airlock 45 min later → first spread
+  → scan it → Earth verifies → `chapter3_complete` and `checkpoint_ch3`.
+- **World**: `Ch3Props` (survey flags, plants drawn from the simulation with unfolding leaves when
+  watered, folded Dewfan at midday, dry/stressed tints, green ground patches, manifold with status
+  label, drip lines round the shore, feed line, water point, loader pallet, landing pod with
+  parachute, six-wheel rover that follows and pitches with the ground). Rocks are kept off the
+  shore places.
+- **Ship**: the grow room door slides open when the tank is fed; the tank shows water; grow lamps
+  brighten; nursery tray shows the Veilbloom growing; seed bank interaction.
+- **Time**: terminal "Rest until morning" (reserves and forecast before, ×240 time, a summary of
+  jobs, lake, greenhouse and every patch afterwards; stops early at a fault).
+- **Map**: layers 1–4 — greenery, water (moisture and drip supply %), wildlife (none yet),
+  comparison with the first survey.
+- **Terminal**: "Irrigation & shore" page with valves, priorities and patch readings.
+- Save format version 3; version-2 saves load with an empty habitat.
+- Dev menu: "Chapter 2 complete (start Chapter 3)".
+- Automatic pump (from the botany briefing on): it restarts below 90% of the lake target and
+  rests above 130%, so the shore is not left dry while the player is away.
+- The basin sign, map label and scan text read "First lake" once there is water in it.
+- Checks: `test_runner` 197/197; `playthrough` 51/51; `playthrough_ch2` 74/74;
+  `playthrough_ch3` 41/41 (17 screenshots, software rendering at 1280×720).
+- Known: around the lake the map is crowded at whole-valley scale (shore flags, manifold,
+  rover and old crate rings overlap). A zoomed shore inset would help.

@@ -5,6 +5,9 @@ extends Control
 
 var main: Node
 var _tex: ImageTexture
+## Chapter 3 survey layers: greenery, water, wildlife, compare (first survey vs now).
+var layer := "greenery"
+const LAYERS := [["greenery", "Greenery"], ["water", "Water"], ["wildlife", "Wildlife"], ["compare", "Compare with first survey"]]
 
 
 func _ready() -> void:
@@ -17,6 +20,17 @@ func open() -> void:
 		_tex = ImageTexture.create_from_image(Terrain.map_image())
 	visible = true
 	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not GameState.has_flag("ch3_brief"):
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = (event as InputEventKey).keycode
+		if k >= KEY_1 and k <= KEY_4:
+			layer = str(LAYERS[k - KEY_1][0])
+			queue_redraw()
+			get_viewport().set_input_as_handled()
 
 
 func _map_rect() -> Rect2:
@@ -60,6 +74,9 @@ func _draw() -> void:
 			var lp := _to_map(r, Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y))
 			draw_circle(lp, 13.0 * scale * clampf(Works.lake() / Works.LAKE_TARGET, 0.3, 1.2), Color(0.3, 0.6, 0.85, 0.8))
 			draw_string(font, lp + Vector2(10, 22), "Lake %d m³" % int(Works.lake()), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.CYAN)
+	var ch3: bool = GameState.has_flag("ch3_brief")
+	if ch3:
+		_draw_layer(r, scale, font)
 	# Markers.
 	for m in Mission.map_markers():
 		var pos: Vector3 = m["pos"]
@@ -96,6 +113,15 @@ func _draw() -> void:
 				draw_rect(Rect2(mp - Vector2(7, 7), Vector2(14, 14)), Color(0.8, 0.62, 0.26))
 				draw_rect(Rect2(mp - Vector2(7, 7), Vector2(14, 14)), Color(0, 0, 0), false, 1.5)
 				draw_string(font, mp + Vector2(10, 5), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1.0, 0.75, 0.4))
+			"patch":
+				var pid := str(m["patch"])
+				var pr := float(Habitat.PATCHES[pid]["r"]) * scale * 1.6
+				draw_arc(mp, pr, 0, TAU, 24, Color(0.5, 1.0, 0.6, 0.9), 1.5)
+				draw_string(font, mp + Vector2(pr + 3, 4), str(m["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.7, 1.0, 0.75))
+			"rover":
+				draw_rect(Rect2(mp - Vector2(5, 5), Vector2(10, 10)), Color(0.9, 0.9, 0.95))
+				draw_rect(Rect2(mp - Vector2(5, 5), Vector2(10, 10)), UITheme.CYAN, false, 1.5)
+				draw_string(font, mp + Vector2(8, 5), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.CYAN)
 			"clue":
 				draw_rect(Rect2(mp - Vector2(4, 4), Vector2(8, 8)), UITheme.AMBER)
 				draw_string(font, mp + Vector2(8, 4), m["label"], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.AMBER)
@@ -138,11 +164,87 @@ func _draw() -> void:
 		["OBJECTIVE", UITheme.AMBER],
 		[str(Mission.objective().get("title", "")), UITheme.IVORY],
 		["", UITheme.DIM],
-		["Layers (greenery, water, wildlife)", UITheme.DIM],
-		["come online with later surveys.", UITheme.DIM],
-		["", UITheme.DIM],
-		["[M] or [Esc] Close", UITheme.AMBER],
 	]
+	if ch3:
+		lines.append(["LAYERS — keys [1]–[4]", UITheme.AMBER])
+		for i in LAYERS.size():
+			var on: bool = LAYERS[i][0] == layer
+			lines.append(["%s[%d] %s" % ["▶ " if on else "   ", i + 1, LAYERS[i][1]], UITheme.IVORY if on else UITheme.DIM])
+		lines.append(["Green rings — survey flags (shore patches)", Color(0.5, 1.0, 0.6)])
+		lines.append(["White square — rover", UITheme.CYAN])
+		var extra := _layer_notes()
+		for t in extra:
+			lines.append([t, UITheme.GOOD])
+	else:
+		lines.append(["Layers (greenery, water, wildlife)", UITheme.DIM])
+		lines.append(["come online with later surveys.", UITheme.DIM])
+	lines.append(["", UITheme.DIM])
+	lines.append(["[M] or [Esc] Close", UITheme.AMBER])
 	for l in lines:
-		draw_string(font, Vector2(lx, ly), str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, l[1])
-		ly += 24.0
+		draw_string(font, Vector2(lx, ly), str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, 330, 15, l[1])
+		ly += 22.0 if ch3 else 24.0
+
+
+func _draw_layer(r: Rect2, scale: float, font: Font) -> void:
+	match layer:
+		"greenery", "compare":
+			var sv: Dictionary = Habitat.h()["survey"]
+			for p in Habitat.PATCH_ORDER:
+				var mp := _to_map(r, Vector3(Habitat.patch_pos(p).x, 0, Habitat.patch_pos(p).y))
+				var pr := float(Habitat.PATCHES[p]["r"]) * scale * 1.6
+				var c := Habitat.total_cov(p)
+				if layer == "compare" and not sv.is_empty():
+					var before := 0.0
+					var bc: Dictionary = (sv["cov"] as Dictionary).get(p, {})
+					for k in bc:
+						before += float(bc[k])
+					draw_circle(mp, pr * clampf(sqrt(before), 0.0, 1.0), Color(0.9, 0.8, 0.4, 0.5))
+					if c > before + 0.005:
+						draw_arc(mp, pr * clampf(sqrt(c), 0.15, 1.0), 0, TAU, 24, Color(0.4, 1.0, 0.5), 2.5)
+				else:
+					if c > 0.005:
+						draw_circle(mp, pr * clampf(sqrt(c), 0.2, 1.0), Color(0.3, 0.85, 0.4, 0.35 + 0.5 * c))
+					for k in Habitat.plants_in(p):
+						var st := str(Habitat.plants_in(p)[k]["state"])
+						if st in ["dry", "stressed"]:
+							draw_arc(mp, pr + 3, 0, TAU, 20, UITheme.WARN, 2.0)
+		"water":
+			for p in Habitat.PATCH_ORDER:
+				var mp := _to_map(r, Vector3(Habitat.patch_pos(p).x, 0, Habitat.patch_pos(p).y))
+				var pr := float(Habitat.PATCHES[p]["r"]) * scale * 1.6
+				var mo := Habitat.moisture(p)
+				draw_circle(mp, pr, Color(0.25, 0.55, 1.0, 0.15 + 0.6 * mo))
+				draw_string(font, mp + Vector2(-10, pr + 12), "%.2f" % mo, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UITheme.CYAN)
+				if Habitat.has_branch(p):
+					var mf := _to_map(r, Vector3(Habitat.MANIFOLD.x, 0, Habitat.MANIFOLD.y))
+					var ratio := Habitat.supply_ratio(p)
+					var col := Color(0.4, 0.8, 1.0) if ratio > 0.95 else (UITheme.WARN if ratio < 0.5 else Color(1.0, 0.85, 0.3))
+					draw_line(mf, mp, col, 2.0)
+					draw_string(font, (mf + mp) * 0.5, "%d%%" % int(round(ratio * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+		"wildlife":
+			var lp := _to_map(r, Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y))
+			draw_string(font, lp + Vector2(-90, -40), "No animal life detected.", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
+
+
+func _layer_notes() -> Array:
+	var out := []
+	match layer:
+		"greenery":
+			out.append("Filled green — plant cover")
+			out.append("Red ring — dry or stressed")
+			out.append("Shore greenery: %.0f m² in %d patches" % [Habitat.greenery_area(), Habitat.living_patches()])
+		"water":
+			out.append("Blue — ground moisture (0–1)")
+			out.append("Lines — drip branches, % of demand met")
+			out.append(("Manifold: %.1f of %.1f L/min asked" % [Habitat.total_demand(), Habitat.CAPACITY]) if bool(Habitat.h()["manifold"]) else "No drip manifold yet")
+		"wildlife":
+			out.append("No animals, insects or burrows found yet.")
+			out.append("This layer fills in when there is something to see.")
+		"compare":
+			out.append("Yellow — first survey")
+			out.append("Green ring — growth since")
+			var sv: Dictionary = Habitat.h()["survey"]
+			var cl := Habitat.compare_lines(sv)
+			for i in mini(cl.size(), 2):
+				out.append(str(cl[i]))
+	return out

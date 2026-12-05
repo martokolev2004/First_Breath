@@ -395,6 +395,11 @@ func open_terminal(page := "") -> void:
 	tabs.add_theme_constant_override("separation", 8)
 	var pages := [["status", "Status"], ["queue", "Work queue"], ["fab", "Fabrication"], ["water", "Water & power"]]
 	var ch2: bool = GameState.has_flag(Mission.CH1)
+	var ch3: bool = GameState.has_flag(Chapter3.BRIEF)
+	if ch3:
+		pages.append(["irrigation", "Irrigation & shore"])
+	elif _terminal_page == "irrigation":
+		_terminal_page = "status"
 	for pg in pages:
 		var key: String = pg[0]
 		var b := UITheme.button(("> " if key == _terminal_page else "") + str(pg[1]), func() -> void: open_terminal(key))
@@ -408,6 +413,8 @@ func open_terminal(page := "") -> void:
 			_terminal_fab(v)
 		"water":
 			_terminal_water(v)
+		"irrigation":
+			_terminal_irrigation(v)
 		_:
 			_terminal_status(v)
 	var row := HBoxContainer.new()
@@ -418,6 +425,17 @@ func open_terminal(page := "") -> void:
 			hud.toast(why, "info"))
 	wait_btn.disabled = not Works.busy()
 	row.add_child(wait_btn)
+	if ch3:
+		row.add_child(UITheme.button("Rest until morning", func() -> void:
+			var nm := Habitat.next_morning(GameState.clock())
+			var body := "Time runs fast until %s (%.1f hours). Plants grow, jobs run, the greenhouse keeps going. Resting stops early if something fails.\n\nReserves: E-1 charge %d%%%s. Lake %.0f m³. Storage: polymer %d, alloy %d, control boards %d.\nIrrigation: %s.\nForecast: dust settling, light wind from the north. No storm expected." % [
+				GameState.clock_text(nm), (nm - GameState.clock()) / 60.0, int(GameState.battery()), " (charges in the cradle)" if main.world_name == "interior" else "",
+				Works.lake(), Works.inv("polymer"), Works.inv("alloy"), Works.inv("circuit"),
+				"running, %.1f of %.1f L/min asked" % [Habitat.total_demand(), Habitat.CAPACITY] if Habitat.manifold_ok() else ("STOPPED" if str(Habitat.h()["fault"]) != "" else "not installed")]
+			confirm("REST UNTIL MORNING", body, "Rest", func() -> void:
+				var why: String = main.start_rest_morning()
+				if why != "":
+					hud.toast(why, "info"))))
 	row.add_child(UITheme.button("Journal", func() -> void:
 		main.close_overlay()
 		main.open_overlay("journal")))
@@ -427,7 +445,7 @@ func open_terminal(page := "") -> void:
 	row.add_child(UITheme.button("Close", func() -> void: main.close_overlay()))
 	v.add_child(row)
 	if not Works.busy():
-		v.add_child(UITheme.wrap_label("Rest is available while a job runs or the pump fills the lake. It stops at the first fault.", 13, UITheme.DIM, 680))
+		v.add_child(UITheme.wrap_label("Rest until jobs finish is available while a job runs or the pump fills the lake. It stops at the first fault." + (" Rest until morning is always available." if ch3 else ""), 13, UITheme.DIM, 680))
 	push(parts[0])
 
 
@@ -548,6 +566,45 @@ func _terminal_water(v: VBoxContainer) -> void:
 	v.add_child(UITheme.wrap_label("Power draw: " + ", ".join(parts) + ".", 14, UITheme.DIM, 680))
 
 
+func _terminal_irrigation(v: VBoxContainer) -> void:
+	for l in Chapter3.irrigation_lines():
+		var line := str(l)
+		var urgent := line.contains("STOPPED") or line.contains("OVER CAPACITY") or line.contains("CLOSED")
+		v.add_child(UITheme.wrap_label(line, 15, UITheme.WARN if urgent else UITheme.IVORY, 820))
+	var any := false
+	for p in Habitat.PATCH_ORDER:
+		if not Habitat.has_branch(p):
+			continue
+		any = true
+		var b: Dictionary = Habitat.branches()[p]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var lbl := UITheme.label("%s branch" % Habitat.patch_name(p), 15, UITheme.CYAN)
+		lbl.custom_minimum_size = Vector2(220, 0)
+		row.add_child(lbl)
+		var on := bool(b["on"])
+		var prio := int(b["prio"])
+		var pid: String = p
+		row.add_child(UITheme.button("Valve: " + ("open" if on else "closed"), func() -> void:
+			Habitat.set_branch(pid, not on, prio)
+			open_terminal("irrigation")))
+		for pr in [1, 2, 3]:
+			var pv: int = pr
+			var pb := UITheme.button(("> " if pv == prio else "") + ["", "Low", "Normal", "High"][pv], func() -> void:
+				Habitat.set_branch(pid, on, pv)
+				open_terminal("irrigation"))
+			row.add_child(pb)
+		v.add_child(row)
+	if not any:
+		v.add_child(UITheme.wrap_label("No drip branches yet. Connect them at the survey flags once the manifold is installed.", 14, UITheme.DIM, 820))
+	v.add_child(UITheme.wrap_label("SHORE PATCHES", 15, UITheme.AMBER, 820))
+	for p in Habitat.PATCH_ORDER:
+		v.add_child(UITheme.wrap_label(Habitat.reading(p), 13, UITheme.IVORY if not Habitat.plants_in(p).is_empty() else UITheme.DIM, 820))
+	var sv: Dictionary = Habitat.h()["survey"]
+	if not sv.is_empty():
+		v.add_child(UITheme.wrap_label("Since the first survey (%s): greenery %.0f → %.0f m²." % [GameState.clock_text(float(sv["clock"])), float(sv["area"]), Habitat.greenery_area()], 14, UITheme.GOOD, 820))
+
+
 # -------------------------------------------------------------- message
 
 func message(title_text: String, body: String, button_text := "Continue", cb: Callable = Callable()) -> void:
@@ -581,6 +638,7 @@ func open_dev() -> void:
 		[2, "Power on"], [4, "Ramp open, outside"], [6, "Outside, antenna seen"],
 		[8, "Antenna reached"], [9, "Antenna braced"], [10, "Antenna aligned"], [12, "Contact done, bay open"],
 		[13, "Chapter 1 complete (start Chapter 2)"],
+		[20, "Chapter 2 complete (start Chapter 3)"],
 	]
 	for s in stages:
 		var n: int = s[0]

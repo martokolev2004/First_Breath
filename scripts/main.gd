@@ -10,6 +10,7 @@ const INTERIOR := preload("res://scenes/interior.tscn")
 const INTRO := preload("res://scenes/intro.tscn")
 const CAVE := preload("res://scenes/cave.tscn")
 const WAIT_SPEED := 30.0  # time multiplier while resting until jobs finish
+const NIGHT_SPEED := 240.0  # time multiplier while resting until morning
 const AUTOSAVE_INTERVAL := 180.0
 
 var mode := Mode.TITLE
@@ -35,6 +36,8 @@ var _low_warned := false
 var _mode_before_menu := Mode.PLAY
 var _wait_t := 0.0
 var _wait_start := 0.0
+var _wait_until := -1.0  # resting until this clock time (rest until morning), or -1
+var _wait_before: Dictionary = {}
 
 
 func _ready() -> void:
@@ -326,6 +329,12 @@ func _on_interact(target: Interactable) -> void:
 			open_overlay("terminal")
 		"align":
 			_start_align()
+	if r.has("message"):
+		var msg: Array = r["message"]
+		_mode_before_menu = Mode.PLAY
+		mode = Mode.MENU
+		get_tree().paused = true
+		ui.message(str(msg[0]), str(msg[1]), "Continue", func() -> void: close_pause())
 
 
 func _deny(name_text: String, reason: String) -> void:
@@ -457,9 +466,13 @@ func _on_chapter_completed(chapter: int) -> void:
 		ui.message("CHAPTER 1 COMPLETE — THE LAST SIGNAL",
 			"Power restored. Antenna recovered and aligned. Earth is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", begins now: Earth has news. Answer at the main terminal." % [Mission.HEAVY_SERIAL, note],
 			"Continue", func() -> void: close_pause())
-	else:
+	elif chapter == 2:
 		ui.message("CHAPTER 2 COMPLETE — THE DRY BORE",
-			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. Earth verified it: a rover is on its way.\n\n%s\n\nChapter 3 is not built yet. You can keep exploring Ship Valley." % note,
+			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. Earth verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: Earth has a botanist on the line. Answer at the main terminal." % note,
+			"Continue", func() -> void: close_pause())
+	else:
+		ui.message("CHAPTER 3 COMPLETE — SOMETHING GREEN",
+			"Two starter plants, a drip network, a rare Veilbloom raised in the grow room and planted for good, and a rover from Earth. The shore spread green on its own where the ground allowed it.\n\n%s\n\nChapter 4 is not built yet. You can keep tending the shore and exploring Ship Valley." % note,
 			"Keep exploring", func() -> void: close_pause())
 
 
@@ -506,12 +519,58 @@ func start_wait() -> String:
 	if _overlay != "":
 		close_overlay()
 	mode = Mode.WAIT
+	_wait_until = -1.0
 	_wait_start = GameState.clock()
 	if player != null:
 		player.controls_locked = true
 	ui.hud.show_wait(true)
 	Audio.play("confirm", -8.0)
 	return ""
+
+
+## Rest until the next morning (06:30): plants, jobs and the greenhouse keep running.
+## Stops early at a fault. A summary of what changed is shown afterwards.
+func start_rest_morning() -> String:
+	if not GameState.has_flag(Chapter3.BRIEF):
+		return "Nothing to wait for overnight yet."
+	if _overlay != "":
+		close_overlay()
+	mode = Mode.WAIT
+	_wait_start = GameState.clock()
+	_wait_until = Habitat.next_morning(GameState.clock())
+	_wait_before = Habitat.snapshot()
+	_wait_before["jobs_done"] = _done_jobs()
+	if player != null:
+		player.controls_locked = true
+	ui.hud.show_wait(true)
+	Audio.play("confirm", -8.0)
+	return ""
+
+
+func _done_jobs() -> Array:
+	var out := []
+	for j in Works.jobs():
+		if str(j["state"]) == "done":
+			out.append(int(j["id"]))
+	return out
+
+
+func rest_summary(before: Dictionary, reason: String) -> String:
+	var lines := ["%s → %s. %s" % [GameState.clock_text(float(before["clock"])), GameState.clock_text(), reason], ""]
+	var done := []
+	for j in Works.jobs():
+		if str(j["state"]) == "done" and not int(j["id"]) in (before.get("jobs_done", []) as Array):
+			done.append(Works.job_label(j))
+	lines.append("Jobs finished: %s." % (", ".join(done) if not done.is_empty() else "none"))
+	lines.append("Lake: %.0f → %.0f m³." % [float(before["lake"]), Works.lake()])
+	var v: Dictionary = Habitat.h()["veil"]
+	if str(v["stage"]) in ["growing", "ready"]:
+		lines.append("Veilbloom in the grow room: %d%% grown." % int(float(v["grow"]) * 100.0))
+	if str(Habitat.rover()["state"]) == "landed":
+		lines.append("The rover's landing pod is down beside the ship.")
+	lines.append("")
+	lines.append_array(Habitat.compare_lines(before))
+	return "\n".join(lines)
 
 
 func stop_wait(reason: String) -> void:
@@ -522,8 +581,15 @@ func stop_wait(reason: String) -> void:
 		player.controls_locked = false
 	ui.hud.show_wait(false)
 	var mins := int(GameState.clock() - _wait_start)
-	ui.hud.toast("Rested %d min. %s" % [mins, reason], "info")
 	_pending_autosave = "wait"
+	if _wait_until >= 0.0:
+		_wait_until = -1.0
+		_mode_before_menu = Mode.PLAY
+		mode = Mode.MENU
+		get_tree().paused = true
+		ui.message("REST SUMMARY", rest_summary(_wait_before, reason), "Continue", func() -> void: close_pause())
+		return
+	ui.hud.toast("Rested %d min. %s" % [mins, reason], "info")
 
 
 func _on_works_fault(text: String) -> void:
@@ -657,12 +723,20 @@ func _process(delta: float) -> void:
 	var running := mode in [Mode.PLAY, Mode.DIALOGUE, Mode.ALIGN, Mode.CINEMATIC, Mode.BUSY, Mode.WAIT] and not get_tree().paused
 	if not running:
 		return
-	var game_minutes := delta * GameState.TIME_SCALE * (WAIT_SPEED if mode == Mode.WAIT else 1.0)
+	var speed := 1.0
+	if mode == Mode.WAIT:
+		speed = NIGHT_SPEED if _wait_until >= 0.0 else WAIT_SPEED
+	var game_minutes := delta * GameState.TIME_SCALE * speed
+	if _wait_until >= 0.0 and mode == Mode.WAIT:
+		game_minutes = minf(game_minutes, maxf(_wait_until - GameState.clock(), 0.0))
 	GameState.advance_clock(game_minutes)
 	Works.step(game_minutes)
 	if mode == Mode.WAIT:
 		_wait_t += delta
-		if not Works.busy():
+		if _wait_until >= 0.0:
+			if GameState.clock() >= _wait_until - 0.01:
+				stop_wait("Morning.")
+		elif not Works.busy():
 			stop_wait("All jobs finished.")
 		elif GameState.clock() - _wait_start > 600.0:
 			stop_wait("Ten hours passed.")

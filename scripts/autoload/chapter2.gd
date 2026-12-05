@@ -161,6 +161,8 @@ func robot_world_pos() -> Vector3:
 # --------------------------------------------------------------- objectives
 
 func objective() -> Dictionary:
+	if f(CH2):
+		return Chapter3.objective()
 	if not f(SITE_TALK):
 		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Earth has the results of a new orbital pass. Use the main terminal."}
@@ -262,7 +264,7 @@ func _water_objective() -> Dictionary:
 	if not f(CH2):
 		return {"title": "Report the lake to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Earth verifies the lake from the main terminal."}
-	return {"title": "Chapter 2 complete", "scene": "", "hint": "A rover is on its way. Chapter 3 is not built yet; explore Ship Valley freely."}
+	return Chapter3.objective()
 
 
 func _short_status() -> Array:
@@ -837,6 +839,32 @@ func scan_env(scene: String) -> String:
 	if scene == "cave":
 		return "Cavity: sheltered, -21 °C, still air. Cold drains charge %.1f× faster. Drill beacon: intermittent." % GameState.env_drain
 	return ""
+
+
+## Development shortcut: the end state of Chapter 2 (lake full, Earth verified).
+func dev_complete() -> void:
+	for fl in [SITE_TALK, AWAKE, BORE_DONE, CORE, HOLLOW, DRILL_LOST, CAVE_IN, HEAD, ICE, REFIT, CORE_STORED, ICE_STORED,
+			WATER_TALK, BASIN_MARK, ROCK_MARK, BASIN_DUG, ROCK_CLEAR, INSTALLED, PUMP_STARTED, LAKE_FULL, INSPECTED, CH2]:
+		GameState.set_flag(fl)
+	GameState.data["chapter"] = 2
+	var wd := Works.w()
+	wd["robot"]["awake"] = true
+	wd["robot"]["state"] = "idle"
+	wd["basin_progress"] = 1.0
+	wd["rockfall_progress"] = 1.0
+	wd["water"]["pump"] = true
+	wd["water"]["on"] = true
+	wd["water"]["fault"] = ""
+	wd["water"]["lake"] = LAKE_FULL_DEV
+	wd["water"]["clogged_once"] = true
+	wd["route"]["confirmed"] = true
+	wd["route"]["segments"] = 1
+	wd["route"]["laid"] = 1
+	Works.add_items({"polymer": 4, "alloy": 6, "circuit": 2})
+	Works.changed.emit()
+
+
+const LAKE_FULL_DEV := 430.0
 
 
 # ---------------------------------------------------------------------- map
