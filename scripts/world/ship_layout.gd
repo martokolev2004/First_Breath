@@ -24,6 +24,8 @@ const HEAVY_ROBOT := Vector3(-15.0, 0.0, -1.6)  # its own marked stall in the ga
 ## West block behind the shutter: the garage (z < HOLD_Z) and the cargo hold (z > HOLD_Z).
 const BAY_X_MIN := -20.2
 const HOLD_Z := 1.8
+const GARAGE_Z_MIN := -9.0  # the garage reaches north past the deck for a second stall
+const MINER := Vector3(-15.0, 0.0, -6.6)  # MX-3, damaged at landing, waits for repair
 const SPAWN_START := Vector3(-6.2, 0.0, 3.0)
 const SPAWN_RAMP := Vector3(3.5, 0.0, 3.0)
 const MARKERS := [Vector3(-5.5, 0.0, 1.8), Vector3(-4.9, 0.0, 0.5), Vector3(-4.3, 0.0, -0.8),

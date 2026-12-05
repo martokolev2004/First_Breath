@@ -93,7 +93,8 @@ func validate_position(pos: Vector3) -> Vector3:
 	if is_nan(pos.x):
 		return get_spawn("start")["pos"]
 	var in_room := pos.x > -7.6 and pos.x < 7.6 and pos.z > -4.6 and pos.z < 4.6
-	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > ShipLayout.BAY_X_MIN + 0.5 and pos.x <= -7.6 and pos.z > -4.5 and pos.z < 4.4
+	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > ShipLayout.BAY_X_MIN + 0.5 and (
+		(pos.x <= -7.6 and pos.z > -4.5 and pos.z < 4.4) or (pos.x < -8.8 and pos.z > ShipLayout.GARAGE_Z_MIN + 0.5 and pos.z < 4.4))
 	var in_wing := GameState.has_flag(Mission.AUX) and pos.x >= 7.6 and pos.x < 15.9 and pos.z > -4.6 and pos.z < 0.3
 	if GameState.has_flag("ch3_greenhouse_open") and pos.x > 8.6 and pos.x < ScienceWing.GX1 - 0.3 and pos.z >= 0.3 and pos.z < ScienceWing.GZ1 - 0.3:
 		in_wing = true
@@ -460,19 +461,25 @@ func _build_bay() -> void:
 	var cx := (x0 + x1) * 0.5
 	var lx := x1 - x0
 	var hz := ShipLayout.HOLD_Z
-	Build.box(self, Vector3(lx, 0.2, 9.6), floor_mat, Vector3(cx, -0.1, -0.1))
-	Build.static_box(self, Vector3(lx + 1.0, 0.2, 10.0), Vector3(cx, -0.1, -0.1))
-	# North wall (full), south wall (low cutaway), west wall with the outer door.
-	Build.box(self, Vector3(lx, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, -5.05))
+	var gz := ShipLayout.GARAGE_Z_MIN
+	var dz := 4.9 - gz
+	var mz := (4.9 + gz) * 0.5
+	Build.box(self, Vector3(lx, 0.2, dz), floor_mat, Vector3(cx, -0.1, mz))
+	Build.static_box(self, Vector3(lx + 1.0, 0.2, dz + 0.4), Vector3(cx, -0.1, mz))
+	# North wall (full), south wall (low cutaway), west wall with the outer door; the
+	# garage's east wall north of the deck is a low cutaway too.
+	Build.box(self, Vector3(lx, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, gz - 0.05))
+	Build.box(self, Vector3(0.3, 0.7, -5.0 - gz), wall_mat, Vector3(x1 + 0.15, 0.35, (gz - 5.0) * 0.5))
+	Build.static_box(self, Vector3(0.4, 5, -5.0 - gz), Vector3(x1 + 0.2, 2.5, (gz - 5.0) * 0.5))
 	Build.box(self, Vector3(lx, 0.7, 0.3), wall_mat, Vector3(cx, 0.35, 4.85))
-	Build.box(self, Vector3(0.3, 4.0, 1.2), wall_mat, Vector3(x0 - 0.15, 2.0, -4.3))
+	Build.box(self, Vector3(0.3, 4.0, -3.7 - gz), wall_mat, Vector3(x0 - 0.15, 2.0, (gz - 3.7) * 0.5))
 	Build.box(self, Vector3(0.3, 4.0, 4.2), wall_mat, Vector3(x0 - 0.15, 2.0, 2.85))
 	Build.box(self, Vector3(0.3, 0.35, 4.3), wall_mat, Vector3(x0 - 0.15, 3.9, -1.6))
 	for s2 in [-1.0, 1.0]:
 		Build.box(self, Vector3(0.36, 3.7, 0.14), hazard, Vector3(x0 - 0.1, 1.85, -1.6 + 2.12 * s2))
-	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, -5.1))
+	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, gz - 0.1))
 	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, 4.9))
-	Build.static_box(self, Vector3(0.4, 5, 10.0), Vector3(x0 - 0.2, 2.5, -0.1))
+	Build.static_box(self, Vector3(0.4, 5, dz + 0.4), Vector3(x0 - 0.2, 2.5, mz))
 	# Partition between garage and cargo hold, with a wide opening for loading.
 	Build.box(self, Vector3(-12.6 - x0, 2.6, 0.2), wall_mat, Vector3((x0 - 12.6) * 0.5, 1.3, hz))
 	Build.box(self, Vector3(0.6, 2.6, 0.2), wall_mat, Vector3(-8.6, 1.3, hz))
@@ -495,10 +502,33 @@ func _build_bay() -> void:
 	Build.segment(self, post + Vector3(0, 1.0, 0.2), hp + Vector3(2.2, 0.9, -1.4), 0.04, dark)
 	Build.static_box(self, Vector3(0.5, 1.6, 0.4), post + Vector3(0, 0.8, 0))
 	# Tool wall and tyre rack on the north wall.
-	Build.box(self, Vector3(3.0, 1.4, 0.06), Mats.solid(Color(0.35, 0.37, 0.38), 0.7), Vector3(-10.6, 1.8, -4.85))
+	Build.box(self, Vector3(3.0, 1.4, 0.06), Mats.solid(Color(0.35, 0.37, 0.38), 0.7), Vector3(-10.6, 1.8, gz + 0.15))
 	for k in 7:
-		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-11.8 + k * 0.4, 1.8 + (0.15 if k % 2 == 0 else -0.1), -4.8), Vector3(0, 0, 12.0 * (k - 3)))
-	Build.label3d(self, "GARAGE", Vector3(-13.8, 3.4, -4.88), 44, Color(1.0, 0.85, 0.5))
+		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-11.8 + k * 0.4, 1.8 + (0.15 if k % 2 == 0 else -0.1), gz + 0.2), Vector3(0, 0, 12.0 * (k - 3)))
+	Build.label3d(self, "GARAGE", Vector3(-17.0, 3.4, gz + 0.12), 44, Color(1.0, 0.85, 0.5))
+	# Second stall: MX-3, the mining unit, knocked off its mounts at landing. Hazard tape
+	# on stands round it; a repair tag on a post.
+	var mp := ShipLayout.MINER
+	for s2 in [-1.0, 1.0]:
+		Build.box(self, Vector3(6.4, 0.012, 0.12), hazard, mp + Vector3(0, 0.006, 1.7 * s2))
+		Build.box(self, Vector3(0.12, 0.012, 3.4), hazard, mp + Vector3(3.2 * s2, 0.006, 0))
+	var mtag := Build.label3d(self, "MX-3", mp + Vector3(2.4, 0.02, 1.2), 64, Color(0.9, 0.7, 0.15, 0.85), 0.01)
+	mtag.rotation_degrees = Vector3(-90, 0, 0)
+	var miner := MiningUnit.new(true)
+	miner.position = mp
+	miner.rotation_degrees = Vector3(0, 90, 0)
+	add_child(miner)
+	Build.static_box(self, Vector3(5.4, 2.6, 3.0), mp + Vector3(0, 1.3, 0))
+	var tape := Mats.solid(Color(0.95, 0.75, 0.1), 0.7)
+	var stands := [mp + Vector3(-3.0, 0, 1.5), mp + Vector3(3.0, 0, 1.5), mp + Vector3(3.0, 0, -1.5)]
+	for st: Vector3 in stands:
+		Build.cyl(self, 0.04, 0.05, 0.9, dark, st + Vector3(0, 0.45, 0), Vector3.ZERO, 6)
+		Build.cyl(self, 0.15, 0.15, 0.04, dark, st + Vector3(0, 0.02, 0), Vector3.ZERO, 8)
+	for i in range(1, stands.size()):
+		Build.segment(self, stands[i - 1] + Vector3(0, 0.85, 0), stands[i] + Vector3(0, 0.85, 0), 0.015, tape)
+	Build.label3d(self, "OUT OF SERVICE", mp + Vector3(3.0, 1.25, 1.5), 22, Color(1.0, 0.55, 0.3), 0.006, true)
+	Interactable.make(self, "miner", "MX-3 mining unit", mp + Vector3(3.6, 0, 0), 2.0,
+		"MX-3 \"Burrow\", Earth's mining unit. Thrown off its mounts at landing: drive motor burnt out, left track off, cutter drum cracked, control core missing. It cuts rock and carries ore up a conveyor to its hopper. Not repairable with what is aboard yet.")
 	# Cargo hold: numbered floor slots for the crates, shelves along the north side of
 	# the partition is the garage; here a parts rack on the west wall.
 	for k in 4:
@@ -518,7 +548,7 @@ func _build_bay() -> void:
 	_bay_light = Build.omni(self, Vector3(-14.2, 3.5, -1.6), Color(1.0, 0.9, 0.75), 0.0, 11.0)
 	_hold_light = Build.omni(self, Vector3(-14.2, 3.2, 3.3), Color(1.0, 0.92, 0.8), 0.0, 8.0)
 	# Roof over the sealed west block keeps its contents hidden until the shutter opens.
-	_bay_roof = Build.box(self, Vector3(lx + 0.4, 0.2, 10.2), wall_mat, Vector3(cx, 4.1, -0.1))
+	_bay_roof = Build.box(self, Vector3(lx + 0.4, 0.2, dz + 0.6), wall_mat, Vector3(cx, 4.1, mz))
 	# Shutter from the main deck.
 	_shutter = Node3D.new()
 	_shutter.position = Vector3(-8.15, 0, -1.0)
