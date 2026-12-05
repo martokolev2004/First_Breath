@@ -9,6 +9,18 @@ Chapter 2 is ready for playtesting. Chapter 3 has not been built yet.
 All art and audio are generated in code from primitives and synthesised waveforms. There are no
 imported asset files.
 
+## After `git pull`: refresh the class list
+
+Godot keeps its list of script classes in `.godot/`, which is not in git. After a pull that adds
+new scripts, run the game through `./run.sh` (it refreshes the list, then starts the game), or
+refresh it once by hand:
+
+```bash
+./godot/Godot_v4.3-stable_linux.x86_64 --headless --import --path First_Breath
+```
+
+Without this you get errors like `Identifier "WorldLayout" not declared in the current scope`.
+
 ## Requirements
 
 - Godot **4.3** (stable, standard build, not .NET). Newer 4.x versions should also work.
