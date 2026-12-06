@@ -1,0 +1,638 @@
+extends Node
+## Headless logic tests for Chapters 1 and 2. Uses the isolated "test" save profile.
+## Run: godot --headless --path . res://tests/test_runner.tscn
+## Exit code 0 = all passed.
+
+var _fails := 0
+var _passes := 0
+
+
+func _ready() -> void:
+	SaveSystem.set_profile("test")
+	SaveSystem.delete_all_in_profile()
+	await get_tree().process_frame
+	_run_all()
+	print("\n==== RESULT: %d passed, %d failed ====" % [_passes, _fails])
+	SaveSystem.delete_all_in_profile()
+	get_tree().quit(1 if _fails > 0 else 0)
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		_passes += 1
+		print("  PASS  ", what)
+	else:
+		_fails += 1
+		print("  FAIL  ", what)
+
+
+func _scripts_in(dir: String, out: Array) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		_scripts_in(dir.path_join(d), out)
+
+
+func _run_all() -> void:
+	print("-- every script compiles")
+	var all := []
+	_scripts_in("res://scripts", all)
+	var bad_scripts := []
+	for p in all:
+		var sc: Script = load(p)
+		if sc == null or not sc.can_instantiate():
+			bad_scripts.append(p)
+	check(bad_scripts.is_empty() and all.size() > 30, "%d scripts compile%s" % [all.size(), "" if bad_scripts.is_empty() else ": FAILED " + ", ".join(bad_scripts)])
+	print("-- new campaign")
+	GameState.new_campaign("standard")
+	check(GameState.battery() == 64.0, "starts at 64% charge")
+	check(Mission.objective()["title"] == "Restore auxiliary power", "first objective is auxiliary power")
+	check(Mission.availability("terminal") != "", "terminal unavailable without power (reason: %s)" % Mission.availability("terminal"))
+	check(Mission.availability("ramp_control").contains("power"), "ramp gives a readable power reason")
+
+	print("-- map: explored ground")
+	check(GameState.is_seen(Terrain.SHIP.x, Terrain.SHIP.y) and not GameState.is_seen(-90.0, -90.0), "map starts with only the ship's surroundings explored")
+	GameState.add_trail_point(Vector3(-60.0, 0.0, -60.0))
+	check(GameState.is_seen(-60.0, -60.0) and GameState.is_seen(-45.0, -60.0) and not GameState.is_seen(-90.0, -90.0), "driving somewhere reveals the ground around it")
+	var saved_seen := str(GameState.data["seen"])
+	GameState.data["seen"] = ""
+	check(GameState.is_seen(-60.0, -60.0), "an old save without the explored map rebuilds it from the tracks")
+	check(str(GameState.data["seen"]) == saved_seen, "rebuilt map matches the saved one")
+
+	print("-- aux power happens once")
+	var j0 := GameState.journal_count()
+	var r := Mission.act("aux_power")
+	check(bool(r["ok"]) and GameState.has_flag(Mission.AUX), "aux power switches on")
+	var j1 := GameState.journal_count()
+	Mission.act("aux_power")
+	check(GameState.journal_count() == j1 and j1 == j0 + 1, "second pull adds no duplicate journal entry")
+	check(Mission.availability("ramp_control").contains("interlocked"), "ramp interlocked until computer wakes")
+	Mission.act("terminal")
+	check(GameState.has_flag(Mission.COMPUTER), "terminal wakes the computer")
+	check(Mission.availability("ramp_control") == "", "ramp now available")
+	var r2 := Mission.act("terminal")
+	check(str(r2.get("ui", "")) == "terminal", "terminal opens the status screen once awake")
+	Mission.act("ramp_control")
+	check(GameState.has_flag(Mission.RAMP), "ramp opens")
+
+	print("-- clues narrow the bearing")
+	var origin := Vector3(0, 0, 10)
+	Mission.notice("exited")
+	var b0 := Mission.objective_bearing(origin, "exterior")
+	check(not bool(b0["exact"]) and float(b0["spread"]) >= 40.0, "bearing starts approximate (±%d°)" % int(b0["spread"]))
+	Mission.act("clue_bracket")
+	Mission.act("clue_spool")
+	var b2 := Mission.objective_bearing(origin, "exterior")
+	check(float(b2["spread"]) < float(b0["spread"]), "two clues narrow the spread to ±%d°" % int(b2["spread"]))
+	var true_b := Mission.bearing_deg(origin, Terrain.antenna_pos())
+	check(absf(wrapf(float(b2["bearing"]) - true_b, -180, 180)) <= float(b2["spread"]), "estimate wedge contains the true bearing")
+	var jc := GameState.journal_count()
+	Mission.act("clue_bracket")
+	check(GameState.journal_count() == jc, "re-inspecting a clue adds nothing")
+
+	print("-- terrain and climb")
+	var base := Terrain.climb_base()
+	var top := Terrain.climb_top()
+	check(top.y - base.y > 4.0, "rock step is %.1f m high (needs the climb)" % (top.y - base.y))
+	var max_slope := 0.0
+	for i in 21:
+		var t := 0.02 + 0.96 * float(i) / 20.0
+		var p := Terrain.ramp_a().lerp(Terrain.ramp_b(), t)
+		max_slope = maxf(max_slope, rad_to_deg(acos(Terrain.slope_at(p.x, p.y))))
+	check(max_slope < 38.0, "scree return route is drivable (max slope %.1f°)" % max_slope)
+	var face := Terrain.MESA + Terrain.to_ship_dir() * (Terrain.MESA_R + 0.6)
+	check(rad_to_deg(acos(Terrain.slope_at(face.x, face.y))) > 45.0, "rock face is too steep to drive")
+	check(absf(Terrain.height(0, 0)) < 0.05, "ship pad is level")
+
+	print("-- antenna")
+	check(Mission.act("antenna_lock", {"az": 52, "el": 34})["ok"] == false, "cannot lock before bracing")
+	Mission.notice("reached")
+	Mission.act("antenna")
+	check(GameState.has_flag(Mission.STABILIZED) and float(GameState.data["antenna"]["tilt"]) == 0.0, "mast braced upright")
+	var weak := Mission.act("antenna_lock", {"az": 205, "el": 4})
+	check(not bool(weak["ok"]) and str(weak["reason"]).contains("Signal strength"), "weak lock refused with reason")
+	check(Mission.signal_strength(Mission.RELAY_AZ, Mission.RELAY_EL) > 99.0, "relay direction gives full signal")
+	var jl := GameState.journal_count()
+	check(bool(Mission.act("antenna_lock", {"az": 55, "el": 31})["ok"]), "near-correct aim locks")
+	var jl2 := GameState.journal_count()
+	Mission.act("antenna_lock", {"az": 55, "el": 31})
+	check(GameState.journal_count() == jl2 and jl2 > jl, "lock effects happen once")
+	check(Mission.objective()["title"] == "Answer the transmission", "objective: answer the transmission")
+
+	print("-- save / load round trip")
+	GameState.data["player"] = {"scene": "exterior", "spawn": "", "pos": [10.0, 0.5, -3.0], "yaw": 1.2}
+	var rng_before := GameState.rng.randf()
+	var s := SaveSystem.save("slot_1", "test save")
+	check(bool(s["ok"]), "manual save succeeds")
+	var expect_next := GameState.rng.randf()
+	var flags_before: Dictionary = GameState.data["flags"].duplicate()
+	var clock_before := GameState.clock()
+	GameState.advance_clock(500)
+	GameState.data["flags"]["bogus"] = true
+	GameState.drain(30)
+	var l := SaveSystem.load_slot("slot_1")
+	check(bool(l["ok"]), "load succeeds")
+	check(GameState.data["flags"] == flags_before, "flags restored exactly")
+	check(absf(GameState.clock() - clock_before) < 0.001, "clock restored")
+	check(absf(GameState.battery() - (64.0 - 0.0)) < 40.0 and GameState.battery() > 50.0, "battery restored (%.1f)" % GameState.battery())
+	check(absf(GameState.rng.randf() - expect_next) < 0.000001, "random state continues identically after reload")
+	check(not FileAccess.file_exists(SaveSystem.slot_path("slot_1") + ".tmp"), "no temp file left behind")
+	SaveSystem.save("slot_1", "again")
+	check(FileAccess.file_exists(SaveSystem.slot_path("slot_1") + ".bak"), "previous file kept as backup on overwrite")
+	var _unused := rng_before
+
+	print("-- contact dialogue completes once (played or skipped)")
+	var jd := GameState.journal_count()
+	Mission.complete_dialogue("contact")
+	var jd2 := GameState.journal_count()
+	Mission.complete_dialogue("contact")
+	check(GameState.has_flag(Mission.CONTACT) and GameState.has_flag(Mission.BAY), "contact sets bay open")
+	check(GameState.journal_count() == jd2 and jd2 == jd + 2, "transcript and expedition note added once")
+	var t2 := Mission.act("terminal")
+	check(str(t2.get("ui", "")) == "terminal", "terminal no longer replays the transmission")
+	var got_chapter := [false]
+	Mission.chapter_completed.connect(func(_c: int) -> void: got_chapter[0] = true, CONNECT_ONE_SHOT)
+	Mission.act("cargo_bay")
+	check(GameState.has_flag(Mission.CH1) and got_chapter[0], "inspecting the heavy robot completes Chapter 1")
+
+	print("-- invalid and missing saves")
+	var bad := FileAccess.open(SaveSystem.slot_path("slot_2"), FileAccess.WRITE)
+	bad.store_string("{ this is not json")
+	bad.close()
+	var newer := FileAccess.open(SaveSystem.slot_path("slot_3"), FileAccess.WRITE)
+	newer.store_string(JSON.stringify({"format": "first_breath_save", "version": 99, "data": {}}))
+	newer.close()
+	var infos := SaveSystem.list_slots()
+	var by := {}
+	for i in infos:
+		by[i["slot"]] = i
+	check(not bool(by["slot_2"]["ok"]) and str(by["slot_2"]["error"]).contains("damaged"), "damaged slot reports: %s" % by["slot_2"]["error"])
+	check(not bool(by["slot_3"]["ok"]) and str(by["slot_3"]["error"]).contains("newer"), "newer-format slot reports: %s" % by["slot_3"]["error"])
+	check(bool(by["slot_1"]["ok"]), "other slots stay usable")
+	check(SaveSystem.most_recent_valid() == "slot_1", "Continue picks the most recent VALID save")
+	check(not bool(SaveSystem.load_slot("slot_2")["ok"]), "loading a damaged slot fails safely")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveSystem.slot_path("slot_1")))
+	check(bool(SaveSystem.read_slot("slot_1")["ok"]), "missing main file is recovered from its backup")
+
+	print("-- settings are independent of campaigns")
+	var snap := GameState.snapshot()
+	check(not snap.has("master_volume") and not snap.has("reduced_motion"), "campaign data holds no settings")
+	var before := Settings.music_volume
+	GameState.new_campaign("hard")
+	check(Settings.music_volume == before, "new campaign leaves settings alone")
+	check(GameState.drain_multiplier() > 1.0, "hard preset drains faster")
+
+	print("-- reserve mode gives a way home")
+	GameState.new_campaign("standard")
+	GameState.drain(200)
+	check(GameState.in_reserve(), "empty battery enters reserve mode")
+	check(Mission.availability("climb_up") != "", "climbing refused in reserve mode")
+	GameState.charge(20)
+	check(not GameState.in_reserve(), "recharging leaves reserve mode")
+	_chapter2()
+
+
+## Runs the Works simulation in game minutes until cond() holds (or the limit passes).
+func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
+	var t := 0.0
+	while t < limit_minutes:
+		if cond.call():
+			return true
+		Works.step(0.5)
+		GameState.advance_clock(0.5)
+		t += 0.5
+	return cond.call()
+
+
+## Greedy route search used only by the tests: proves a valid route exists.
+static func find_route() -> Array:
+	var anchors := []
+	var p := WorldLayout.intake()
+	var goal := WorldLayout.basin_site()
+	for step in 12:
+		if p.distance_to(goal) < 20.0:
+			var c := Works.check_route(anchors + [[goal.x, goal.y]])
+			if bool(c["valid"]):
+				return anchors + [[goal.x, goal.y]]
+		var best: Variant = null
+		for dist in [20.0, 16.0, 12.0, 8.0]:
+			for off in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0]:
+				var dir := (goal - p).normalized().rotated(deg_to_rad(off))
+				var q: Vector2 = p + dir * minf(dist, p.distance_to(goal))
+				var c2 := Works.check_route(anchors + [[q.x, q.y]])
+				var sg: Dictionary = (c2["segments"] as Array).back()
+				var an: Dictionary = (c2["anchors"] as Array).back()
+				if str(sg["reason"]) == "" and str(an["reason"]) == "":
+					best = q
+					break
+			if best != null:
+				break
+		if best == null:
+			return anchors
+		var bq: Vector2 = best
+		anchors.append([bq.x, bq.y])
+		p = bq
+	return anchors
+
+
+func _chapter2() -> void:
+	print("-- chapter 2: start")
+	GameState.new_campaign("standard")
+	Mission.dev_jump(13)
+	check(GameState.has_flag(Mission.CH1), "dev jump completes Chapter 1")
+	check(Mission.objective()["title"] == "Report to Earth", "Chapter 2 opens with a report to Earth")
+	# The heavy unit goes round the ship, never through it.
+	var from := WorldLayout.HEAVY_HOME
+	var far := Vector2(14.0, -22.0)
+	var via := Works.next_waypoint(from, far)
+	check(via != far and not Works.SHIP_KEEP_OUT.has_point(via), "path across the ship turns at a corner (%s)" % via)
+	check(not Works._seg_hits_rect(from, via, Works.SHIP_KEEP_OUT), "first leg is clear of the ship")
+	check(Works.next_waypoint(from, Vector2(-37, 37)) == Vector2(-37, 37), "clear paths stay straight")
+	var term := Mission.act("terminal")
+	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Earth channel")
+	Mission.complete_dialogue("ch2_site")
+	check(GameState.has_flag(Chapter2.SITE_TALK) and int(GameState.data["chapter"]) == 2, "site briefing done, chapter 2 recorded")
+	Mission.act("cargo_bay")
+	check(bool(Works.robot()["awake"]), "heavy unit wakes")
+
+	print("-- chapter 2: prospect zone and three dry bores")
+	var zc := WorldLayout.PROSPECT_CENTER
+	Chapter2.spot = zc + Vector2(30, 0)
+	check(Mission.availability("bore_spot").contains("prospect zone"), "a bore site outside the zone is refused")
+	var sites := [zc + Vector2(-4.0, -3.5), zc + Vector2(5.0, 2.0), zc + Vector2(-2.0, 6.0)]
+	Chapter2.spot = sites[0]
+	check(Mission.availability("bore_spot") == "", "a site inside the zone is accepted (%s)" % Mission.availability("bore_spot"))
+	var m0 := WorldLayout.moisture_index(sites[0])
+	check(Mission.prompt("bore_spot").contains("moisture %d" % m0), "prompt shows the live moisture index")
+	Mission.act("bore_spot")
+	Chapter2.spot = sites[0] + Vector2(3.0, 0.0)
+	check(Mission.availability("bore_spot").contains("Too close"), "sites must be kept apart")
+	for k in [1, 2]:
+		Chapter2.spot = sites[k]
+		Mission.act("bore_spot")
+	check(Chapter2.bores_planted() == 3, "three bore sites marked")
+	Chapter2.spot = zc + Vector2(0, -7)
+	check(Mission.availability("bore_spot").contains("All three"), "no fourth site")
+	var drills := 0
+	for j in Works.jobs():
+		if str(j["kind"]) == "drill_test":
+			drills += 1
+	check(drills == 3, "three test bores queued, one per site")
+	var jc := GameState.journal_count()
+	Mission.act("bore_1")
+	check(GameState.journal_count() == jc, "looking at an undrilled site adds nothing")
+	var seen := {}
+	var ok := run_until(func() -> bool:
+		var j := Works.robot_job()
+		if not j.is_empty():
+			seen[str(j["state"])] = true
+		return GameState.has_flag(Chapter2.BORE_DONE), 200.0)
+	check(ok, "all three bores complete from real job time")
+	check(seen.has("traveling") and seen.has("working") and seen.has("cooling"), "job passed through travel, work and cooling (%s)" % str(seen.keys()))
+	check(Mission.objective()["title"].begins_with("Collect the cores"), "objective: collect the cores")
+	for k in 3:
+		Mission.act("bore_%d" % (k + 1))
+	check(GameState.has_flag(Chapter2.CORE) and Chapter2.cores_taken() == 3, "three cores kept")
+	var sb := Chapter2.strongest_bore()
+	var e_best := int(Chapter2.bores()[sb]["echo"])
+	var e_ok := true
+	for k in 3:
+		if int(Chapter2.bores()[k]["echo"]) > e_best:
+			e_ok = false
+	check(e_ok and Mission.objective()["title"] == "Scan at bore %d" % (sb + 1), "objective points at the strongest echo")
+	Mission.scan(Chapter2.ground(Chapter2.bore_pos()) + Vector3(3, 0, 0), "exterior", [])
+	check(GameState.has_flag(Chapter2.HOLLOW) and not Works.find_job("probe").is_empty(), "scan reveals the hollow and queues the probe")
+	check(Works.cancel(int(Works.find_job("probe")["id"])) != "", "the mission probe cannot be cancelled")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.DRILL_LOST), 60.0)
+	check(GameState.has_flag(Chapter2.DRILL_LOST) and not bool(Works.robot()["drill"]), "drill head drops into the cavity")
+	check(Mission.availability("cave_gap") == "", "the cavity gap opens")
+
+	print("-- chapter 2: cavity")
+	Works.start_tow("C2")
+	check(Mission.availability("cave_gap").contains("crate"), "cannot enter the cavity with a crate in tow")
+	Works.deliver_tow()
+	GameState.data["player"]["scene"] = "cave"
+	check(Mission.objective()["title"] == "Find the drill head" and not bool(Mission.objective().get("marker", false)), "in the cavity the drill head has no marker (follow the signal)")
+	Mission.act("drill_head")
+	Mission.act("ice_sample")
+	check(GameState.has_flag(Chapter2.HEAD) and GameState.has_flag(Chapter2.ICE), "drill head and ice sample recovered")
+	check(Mission.objective()["title"] == "Climb back to the surface", "objective: climb back out")
+	GameState.data["player"]["scene"] = "exterior"
+	Mission.act("heavy_robot")
+	check(GameState.has_flag(Chapter2.REFIT) and bool(Works.robot()["drill"]), "drill head refitted")
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter2.CORE_STORED) and GameState.has_flag(Chapter2.ICE_STORED), "both samples stored in the lab")
+	Mission.complete_dialogue("ch2_water")
+	check(GameState.has_flag(Chapter2.WATER_TALK), "water briefing done")
+	var est := Chapter2.return_estimate(CaveWorld.DRILL_HEAD)
+	check(est > 2.0 and est < 30.0, "cavity return estimate is readable (%.1f%%)" % est)
+
+	print("-- chapter 2: missing part waits with a reason, then recovers")
+	var pr := Works.queue_pump()
+	var pj: Dictionary = pr["job"]
+	Works.step(0.5)
+	check(str(pj["state"]) == "waiting" and str(pj["wait"]).contains("impeller"), "pump job waits: %s" % pj["wait"])
+	check(not bool(pj["reserved"]) and Works.reserved("alloy") == 0, "nothing reserved while parts are missing")
+	for c in ["C1", "C3", "C4", "C5", "C6"]:
+		Works.start_tow(c)
+		Works.deliver_tow()
+	check(Works.crates_home() == 6, "all six crates home")
+	Mission.act("workbench")
+	check(Works.inv("pump_impeller") == 1 and Works.inv("alloy") == 16 and Works.inv("polymer") == 13, "crates reclaimed into storage")
+	Works.step(0.25)
+	check(bool(pj["reserved"]) and Works.reserved("alloy") == 3, "pump inputs reserved once parts exist")
+	run_until(func() -> bool: return Works.was_done("fab_pump"), 30.0)
+	check(Works.inv("pump_unit") == 1 and Works.inv("pump_impeller") == 0 and Works.inv("alloy") == 13, "pump fabricated; inputs used once")
+
+	print("-- chapter 2: route rules")
+	var through_ship := Works.check_route([[-30.0, 10.0], [-10.0, 0.0], [10.0, 0.0], [26.0, 24.0]])
+	check(not bool(through_ship["valid"]) and " ".join(through_ship["problems"]).contains("ship"), "route through the ship is refused: %s" % through_ship["problems"][0])
+	var too_long := Works.check_route([[26.0, 24.0]])
+	check(" ".join(too_long["problems"]).contains("too long"), "over-long segment is refused")
+	var short_end := Works.check_route([[-35.0, 18.0]])
+	check(" ".join(short_end["problems"]).contains("basin"), "route must end in the basin")
+	var boulder_hit := false
+	for o in Works.obstacles():
+		var op: Vector2 = o["pos"]
+		if op.distance_to(WorldLayout.intake()) < 22.0 and op.distance_to(WorldLayout.intake()) > 4.0:
+			var bc := Works.check_route([[op.x, op.y]])
+			boulder_hit = " ".join(bc["problems"]).contains("boulder") or " ".join(bc["problems"]).contains("on a")
+			break
+	check(boulder_hit, "anchor on a boulder is refused")
+	var route := find_route()
+	var rc := Works.check_route(route)
+	check(bool(rc["valid"]), "a valid route exists (%d anchors, %.0f m)" % [route.size(), float(rc["length"])])
+	Works.set_draft(route)
+
+	print("-- chapter 2: save during a queued job charges once")
+	var alloy0 := Works.inv("alloy")
+	var poly0 := Works.inv("polymer")
+	check(bool(Works.confirm_route()["ok"]), "route confirmed: fabrication and installation queued")
+	check(Works.reserved("polymer") == int(rc["cost"]["polymer"]), "pipe inputs reserved on confirm")
+	Works.step(1.0)
+	GameState.data["player"] = {"scene": "exterior", "spawn": "", "pos": [0.0, 0.5, 12.0], "yaw": 0.0}
+	check(bool(SaveSystem.save("slot_1", "mid job")["ok"]), "saved mid-job")
+	run_until(func() -> bool: return Works.was_done("fab_pipe"), 40.0)
+	check(bool(SaveSystem.load_slot("slot_1")["ok"]), "reloaded mid-job save")
+	check(not Works.was_done("fab_pipe") and Works.has_open("fab_pipe"), "job restored as still running")
+	check(Works.inv("polymer") == poly0, "nothing charged yet after reload")
+	run_until(func() -> bool: return Works.was_done("fab_pipe"), 40.0)
+	check(Works.inv("polymer") == poly0 - int(rc["cost"]["polymer"]) and Works.inv("alloy") == alloy0 - int(rc["cost"]["alloy"]), "inputs charged exactly once at completion")
+	check(Works.inv("pipe_segment") == route.size(), "pipe segments produced")
+	Works.step(1.0)
+	var inst := Works.find_job("install_pipe")
+	check(str(inst["state"]) == "waiting" and str(inst["wait"]).contains("basin"), "installation waits for the site: %s" % inst["wait"])
+
+	print("-- chapter 2: site preparation and install")
+	Mission.act("basin_marker")
+	Mission.act("rockfall")
+	check(Works.has_open("excavate_basin") and Works.has_open("clear_rockfall"), "markers queue excavation and clearing")
+	check(Mission.availability("pump_switch") != "", "pump switch unavailable before install")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.INSTALLED), 300.0)
+	check(GameState.has_flag(Chapter2.BASIN_DUG) and GameState.has_flag(Chapter2.ROCK_CLEAR), "basin dug and rockfall cleared")
+	check(GameState.has_flag(Chapter2.INSTALLED) and Works.pipeline_complete(), "pipeline installed and connected")
+	check(Works.inv("pump_unit") == 0 and Works.inv("pipe_segment") == 0, "installation used the pump and the pipe once")
+
+	print("-- chapter 2: interrupted pump")
+	check(bool(Mission.act("pump_switch")["ok"]) and Works.pump_on(), "pump starts")
+	run_until(func() -> bool: return Works.pump_fault() != "", 30.0)
+	check(Works.pump_fault() == "clog" and not Works.pump_on(), "strainer clog stops the pump with a cause")
+	check(str(Works.water_status()["state"]) == "clog", "water status reports the clog")
+	var refuse := Mission.act("pump_switch")
+	check(not bool(refuse["ok"]) and str(refuse["reason"]).contains("strainer"), "restart refused until the strainer is cleared")
+	Mission.act("strainer")
+	check(bool(Mission.act("pump_switch")["ok"]) and Works.pump_on(), "pump restarts after clearing")
+	Works.w()["salvage_left"] = 3
+	Works.add_items({"polymer": 3, "alloy": 3, "circuit": 2, "pump_impeller": 1})
+	Works.queue("fab_pump", Vector2.ZERO, Works.PUMP_COST)
+	Works.step(0.5)
+	check(Works.pump_fault() == "power" and not Works.pump_on(), "fabricator plus pump overloads power and trips the pump")
+	check(str(Works.water_status()["state"]) == "power", "water status reports interrupted power")
+	var refuse2 := Works.set_pump(true)
+	check(refuse2.contains("power"), "reset refused while overloaded: %s" % refuse2)
+	run_until(func() -> bool: return int(Works.w()["fab"]["job"]) == 0, 30.0)
+	check(Works.set_pump(true) == "" and Works.pump_on(), "pump resets once the fabricator is idle")
+
+	print("-- chapter 2: lake and verification")
+	run_until(func() -> bool: return GameState.has_flag(Chapter2.LAKE_FULL), 60.0)
+	check(Works.lake() >= Works.LAKE_TARGET, "lake reaches %d m³" % int(Works.lake()))
+	Mission.act("lake_gauge")
+	check(GameState.has_flag(Chapter2.INSPECTED), "lake readings inspected")
+	var done := [false]
+	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 2, CONNECT_ONE_SHOT)
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth verification transmission")
+	Mission.complete_dialogue("ch2_verify")
+	check(GameState.has_flag(Chapter2.CH2) and done[0], "Chapter 2 completes")
+
+	print("-- chapter 2: cargo and samples stay recoverable")
+	for k in WorldLayout.CRATES:
+		var cp: Vector2 = WorldLayout.CRATES[k]["pos"]
+		var sl := rad_to_deg(acos(Terrain.slope_at(cp.x, cp.y)))
+		var blocked := false
+		for o in Works.obstacles():
+			if cp.distance_to(o["pos"]) < float(o["r"]) + 1.0:
+				blocked = true
+		check(sl < 20.0 and not blocked and absf(cp.x) < Terrain.BOUND - 4 and absf(cp.y) < Terrain.BOUND - 4, "crate %s is reachable (slope %.0f°)" % [k, sl])
+
+	print("-- older saves load with Chapter 2 defaults")
+	var old := GameState.default_data("standard")
+	old["version"] = 1
+	old.erase("works")
+	old["flags"] = {"intro_done": true}
+	check(GameState.load_from(old) == "" and Works.inv("alloy") == 0 and not bool(Works.robot()["awake"]), "version 1 save loads; works start empty")
+	_chapter3()
+
+
+func _chapter3() -> void:
+	print("-- chapter 3: start")
+	GameState.new_campaign("standard")
+	Mission.dev_jump(20)
+	check(GameState.has_flag(Chapter2.CH2), "dev jump completes Chapter 2")
+	check(Mission.objective()["title"] == "Report to Earth", "Chapter 3 opens with a report to Earth (%s)" % Mission.objective()["title"])
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "terminal opens the botany channel")
+	Mission.complete_dialogue("ch3_brief")
+	check(GameState.has_flag(Chapter3.BRIEF) and int(GameState.data["chapter"]) == 3, "briefing done, chapter 3 recorded")
+	check(not (Habitat.h()["survey"] as Dictionary).is_empty(), "first survey recorded at the start")
+	for p in Habitat.PATCH_ORDER:
+		var q := Habitat.patch_pos(p)
+		var sl := rad_to_deg(acos(Terrain.slope_at(q.x, q.y)))
+		var blocked := false
+		for o in Works.obstacles():
+			if q.distance_to(o["pos"]) < float(o["r"]) + 2.0:
+				blocked = true
+		check(sl < 12.0 and not blocked, "patch %s is open, drivable ground (slope %.0f°)" % [p, sl])
+	check(Habitat.unsuitable("dunes", "dewfan") != "" and Habitat.unsuitable("dunes", "brush") != "", "the far dunes suit neither plant")
+
+	print("-- chapter 3: samples and comparison")
+	check(Mission.prompt("patch_inlet").begins_with("Take a ground sample"), "flags offer ground samples")
+	Mission.act("patch_inlet")
+	Mission.act("patch_inlet")
+	check(Chapter3.samples_taken() == 1, "the same patch is not sampled twice")
+	Mission.act("patch_lee")
+	check(GameState.has_flag(Chapter3.SAMPLES), "two different samples taken")
+	var cmp := Mission.act("lab")
+	check(cmp.has("message") and str(cmp["message"][1]).contains("Dewfan") and GameState.has_flag(Chapter3.COMPARED), "lab comparison unlocks Dewfan and Shelterbrush")
+
+	print("-- chapter 3: starters germinate in the lab first")
+	check(Mission.prompt("patch_inlet").begins_with("Survey flag"), "no planting before the seedlings are raised: %s" % Mission.prompt("patch_inlet"))
+	check(Mission.prompt("lab") == "Sow the starter seeds", "lab offers to sow the starters")
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter3.STARTER_SOWN) and Chapter3.germinating() and Works.busy(), "seeds germinating (rest until jobs finish waits for them)")
+	GameState.advance_clock(Chapter3.GERM_MINUTES + 1.0)
+	check(not Chapter3.germinating() and Mission.prompt("lab") == "Collect the seedling trays", "seedlings ready after %d minutes" % int(Chapter3.GERM_MINUTES))
+	Mission.act("lab")
+	check(GameState.has_flag(Chapter3.STARTERS_TAKEN), "E-1 carries the seedling trays out")
+
+	print("-- chapter 3: planting and hand watering")
+	check(Mission.prompt("patch_inlet").contains("Plant Dewfan") and Mission.prompt("patch_inlet").contains("good"), "prompt shows suitability: %s" % Mission.prompt("patch_inlet"))
+	check(Mission.prompt("patch_east").contains("poor"), "a poor site says why: %s" % Mission.prompt("patch_east"))
+	Mission.act("patch_inlet")
+	var dup := Mission.act("patch_inlet")
+	check(not bool(dup["ok"]), "two starters cannot share a patch")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.PLANTED) and Habitat.cov("south", "brush") > 0.0, "Dewfan at Inlet Flats, Shelterbrush at South Bank")
+	var c0 := Habitat.cov("inlet", "dewfan")
+	run_until(func() -> bool: return false, 30.0)
+	check(Habitat.cov("inlet", "dewfan") == c0 and str(Habitat.plant("inlet", "dewfan")["state"]) == "seedling", "unwatered seedlings wait")
+	check(Mission.availability("patch_inlet").contains("canister"), "watering needs a filled canister")
+	Mission.act("lake_shore")
+	check(int(Habitat.h()["canister"]) == 2, "canister filled at the lake")
+	Mission.act("patch_inlet")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.WATERED) and int(Habitat.h()["canister"]) == 0, "both seedlings watered by hand")
+	run_until(func() -> bool: return false, 120.0)
+	check(Habitat.cov("inlet", "dewfan") > c0 * 1.2 and str(Habitat.plant("inlet", "dewfan")["state"]) == "thriving", "watered Dewfan grows (%.3f → %.3f)" % [c0, Habitat.cov("inlet", "dewfan")])
+
+	print("-- chapter 3: irrigation network")
+	Mission.complete_dialogue("ch3_irrigation")
+	Mission.act("manifold")
+	check(Works.has_open("install_manifold"), "manifold marker queues the heavy unit")
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.MANIFOLD), 120.0)
+	check(GameState.has_flag(Chapter3.MANIFOLD) and GameState.has_flag(Chapter3.GREENHOUSE), "manifold installed; grow room unsealed")
+	Chapter3.hb()["manifold"] = true
+	check(Habitat.branch_problem("dunes").contains("Too far"), "drip tape does not reach the far dunes")
+	Mission.act("patch_inlet")
+	Mission.act("patch_south")
+	check(GameState.has_flag(Chapter3.BRANCHES), "both starters on drip branches")
+	check(Habitat.supply_ratio("inlet") > 0.99 and not Habitat.over_capacity(), "small plants: every branch fully supplied")
+	var saved_i := Habitat.cov("inlet", "dewfan")
+	var saved_s := Habitat.cov("south", "brush")
+	Habitat.plant("inlet", "dewfan")["cov"] = 0.6
+	Habitat.plant("south", "brush")["cov"] = 0.6
+	check(Habitat.over_capacity(), "grown plants ask more than the manifold gives (%.1f of %.1f L/min)" % [Habitat.total_demand(), Habitat.CAPACITY])
+	Habitat.set_branch("inlet", true, 3)
+	Habitat.set_branch("south", true, 1)
+	var al := Habitat.allocation()
+	var given := float(al["inlet"][0]) + float(al["south"][0])
+	check(absf(given - (Habitat.CAPACITY - Habitat.GREENHOUSE_DRAW)) < 0.01, "capacity is shared, never exceeded (%.2f L/min)" % given)
+	check(Habitat.supply_ratio("inlet") > Habitat.supply_ratio("south"), "high priority branch gets the larger share")
+	Habitat.set_branch("south", false, 1)
+	check(Habitat.supply_ratio("south") == 0.0 and Habitat.supply_ratio("inlet") > 0.99, "closing a valve frees the water")
+	Habitat.set_branch("south", true, 2)
+	Habitat.set_branch("inlet", true, 2)
+	Habitat.plant("inlet", "dewfan")["cov"] = saved_i
+	Habitat.plant("south", "brush")["cov"] = saved_s
+
+	print("-- chapter 3: greenhouse and rover")
+	Mission.act("grow_tray")
+	check(GameState.has_flag(Chapter3.SOWN) and str(Habitat.rover()["state"]) == "scheduled", "Veilbloom sown; rover delivery scheduled")
+	var eta := float(Habitat.rover()["eta"])
+	check(fmod(eta, 1440.0) == 390.0 and eta > GameState.clock(), "rover lands at the next 06:30 (%s)" % GameState.clock_text(eta))
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.ROVER_LANDED), 1500.0)
+	check(GameState.has_flag(Chapter3.ROVER_LANDED) and GameState.clock() >= eta, "rover pod lands in its window")
+	Mission.act("rover")
+	check(GameState.has_flag(Chapter3.ROVER_ACTIVE) and bool(Habitat.rover()["follow"]), "rover unpacked, following")
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.VEIL_READY), 600.0)
+	check(GameState.has_flag(Chapter3.VEIL_READY), "Veilbloom raised in the grow room")
+	Mission.act("grow_tray")
+	check(GameState.has_flag(Chapter3.POTTED), "Veilbloom potted")
+	Habitat.set_rover_pos(Vector2(60, 60))
+	check(Mission.availability("loader").contains("rover"), "loading needs the rover at the cargo pad")
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2, 1))
+	Mission.act("loader")
+	check(GameState.has_flag(Chapter3.LOADED) and str(Habitat.rover()["cargo"]) == "veil", "Veilbloom loaded on the rover")
+	Habitat.set_rover_pos(Habitat.patch_pos("dunes"))
+	var refused := Mission.act("patch_dunes")
+	check(not bool(refused["ok"]) and str(refused["reason"]).contains("Not here"), "an unsuitable site is refused: %s" % str(refused))
+	Habitat.set_rover_pos(Habitat.patch_pos("west"))
+	check(Mission.availability("patch_south").contains("rover"), "planting out needs the rover alongside: %s" % Mission.availability("patch_south"))
+	Habitat.set_rover_pos(Habitat.patch_pos("south") + Vector2(2, 2))
+	var vr := Mission.act("patch_south")
+	check(bool(vr["ok"]) and GameState.has_flag(Chapter3.RARE) and Chapter3.veil_site() == "south", "Veilbloom planted at South Bank")
+
+	print("-- chapter 3: irrigation failure and recovery by difficulty")
+	check(bool(SaveSystem.save("slot_2", "before failure")["ok"]), "saved before the irrigation failure")
+	var failed := run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+	check(failed and str(Habitat.h()["fault"]) == "airlock" and Habitat.supply_ratio("inlet") == 0.0, "the manifold loses pressure: no branch gets water")
+	check(str(Mission.objective()["title"]).begins_with("Irrigation stopped"), "objective: restore the manifold")
+	run_until(func() -> bool: return false, 120.0)
+	check(float(Habitat.h()["losses"]) == 0.0, "standard: plants hold inside the recovery window")
+	Mission.act("manifold")
+	check(GameState.has_flag(Chapter3.RESTORED) and Habitat.manifold_ok(), "manifold restored")
+	run_until(func() -> bool: return str(Habitat.plant("south", "veil").get("state", "")) == "thriving", 240.0)
+	check(str(Habitat.plant("south", "veil")["state"]) == "thriving", "the Veilbloom recovers")
+	var losses := {}
+	for diff in ["hard", "relaxed"]:
+		check(bool(SaveSystem.load_slot("slot_2")["ok"]), "%s: reloaded the save from before the failure" % diff)
+		GameState.data["difficulty"] = diff
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+		run_until(func() -> bool: return false, 300.0)
+		losses[diff] = float(Habitat.h()["losses"])
+		Mission.act("manifold")
+		run_until(func() -> bool: return false, 240.0)
+		check(Habitat.manifold_ok() and Habitat.cov("south", "veil") > 0.0, "%s: restored, the Veilbloom survives" % diff)
+	check(float(losses["hard"]) > 0.0 and float(losses["relaxed"]) == 0.0, "five dry hours cost cover on hard (%.3f), nothing on relaxed" % float(losses["hard"]))
+
+	print("-- chapter 3: spread, determinism and the survey")
+	var first := []
+	for run in 2:
+		SaveSystem.load_slot("slot_2")
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.FAILED), 90.0)
+		Mission.act("manifold")
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.SPREAD), 4000.0)
+		first.append(str((Habitat.h()["spread"] as Array)[0]) if GameState.has_flag(Chapter3.SPREAD) else "none")
+	check(GameState.has_flag(Chapter3.SPREAD), "common plants spread on their own (%s)" % first[0])
+	check(first[0] == first[1], "same save, same choices, same spread (deterministic)")
+	var sp := Chapter3.spread_patch()
+	var sk := str((Habitat.h()["spread"] as Array)[0][1])
+	check(sp in Habitat.neighbors("inlet") or sp in Habitat.neighbors("south"), "spread reached a neighbouring patch (%s)" % sp)
+	check(Habitat.unsuitable(sp, sk) == "", "spread took only where %s can live" % Habitat.species_name(sk))
+	run_until(func() -> bool: return false, 1500.0)
+	check(Habitat.plants_in("dunes").is_empty(), "nothing grows on the unsuitable far dunes")
+	var veils := 0
+	for p in Habitat.PATCH_ORDER:
+		if Habitat.plants_in(p).has("veil"):
+			veils += 1
+	check(veils == 1 and Habitat.plants_in("south").has("veil"), "the rare Veilbloom stays where it was planted")
+	var sv: Dictionary = Habitat.h()["survey"]
+	check(Habitat.greenery_area() > float(sv["area"]) + 40.0 and Habitat.living_patches() >= 3, "the shore measurably changed: %.0f m² in %d patches" % [Habitat.greenery_area(), Habitat.living_patches()])
+	Mission.scan(Chapter3.ground(Habitat.patch_pos(sp)), "exterior", [])
+	check(GameState.has_flag(Chapter3.SURVEYED), "scanning the new growth surveys it")
+	var done := [false]
+	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 3, CONNECT_ONE_SHOT)
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth survey transmission")
+	Mission.complete_dialogue("ch3_verify")
+	check(GameState.has_flag(Chapter3.CH3) and done[0], "Chapter 3 completes")
+
+	print("-- heavy unit keeps out of the lake; E-1 and water")
+	var bsn := WorldLayout.basin_site()
+	check(Works.lake() > 300.0 and Works.lake_keep_radius() > 5.0, "the full lake has a keep-out radius (%.1f m)" % Works.lake_keep_radius())
+	Works.w()["robot"]["x"] = bsn.x - 20.0
+	Works.w()["robot"]["z"] = bsn.y
+	var deepest := 0.0
+	var arrived := false
+	for i in 400:
+		arrived = Works._move_robot(bsn + Vector2(20.0, 0.5), 0.05)
+		deepest = maxf(deepest, Works.water_depth(Works.robot_pos()))
+		if arrived:
+			break
+	check(arrived and deepest < 0.4, "heavy unit drives round the lake, not through it (deepest %.2f m)" % deepest)
+	check(Works.water_depth(bsn) > 1.0 and Works.water_depth(bsn + Vector2(30, 0)) == 0.0, "water depth: deep in the middle, none on dry ground")
+	check(Works.water_depth(Chapter3.lake_shore()) < 0.12, "the water point is at the edge, not in deep water")
+
+	print("-- version 2 saves load with Chapter 3 defaults")
+	var old := GameState.default_data("standard")
+	old["version"] = 2
+	old.erase("habitat")
+	check(GameState.load_from(old) == "" and Habitat.plants_in("inlet").is_empty() and str(Habitat.rover()["state"]) == "none", "version 2 save loads; habitat starts empty")

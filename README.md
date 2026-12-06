@@ -1,1 +1,288 @@
-# First_Breath
+# First Breath
+
+A small, cozy terraforming game made in Godot 4. A little explorer robot wakes up inside a crashed
+settlement lander and has to restore contact with Earth.
+
+**Current state: Chapters 1–3 ("The Last Signal", "The Dry Bore", "Something Green") are playable.**
+Chapter 3 is ready for playtesting. Chapter 4 has not been built yet.
+
+All art and audio are generated in code from primitives and synthesised waveforms. There are no
+imported asset files.
+
+## After `git pull`: refresh the class list
+
+Godot keeps its list of script classes in `.godot/`, which is not in git. After a pull that adds
+new scripts, run the game through `./run.sh` (it refreshes the list, then starts the game), or
+refresh it once by hand:
+
+```bash
+./godot/Godot_v4.3-stable_linux.x86_64 --headless --import --path First_Breath
+```
+
+Without this you get errors like `Identifier "WorldLayout" not declared in the current scope`.
+
+## Requirements
+
+- Godot **4.3** (stable, standard build, not .NET). Newer 4.x versions should also work.
+- Renderer: Compatibility (OpenGL 3.3). It runs on integrated graphics.
+
+## Launch
+
+From the repository folder:
+
+```bash
+godot --path .
+```
+
+Or open `project.godot` in the Godot editor and press **F5**.
+
+Development mode adds an F1 stage-jump menu and keeps its saves in a separate folder:
+
+```bash
+godot --path . -- --dev
+```
+
+## Controls
+
+| Action | Keys |
+|---|---|
+| Drive (relative to the camera: W moves up the screen) | W A S D / arrow keys |
+| Interact / use | E |
+| Scan | Q |
+| Map | M |
+| Journal | J |
+| Zoom | Mouse wheel, + / - |
+| Pause menu (save, load, settings) | Esc |
+| Advance dialogue | E / Space / Enter |
+| Skip dialogue | Tab |
+| Skip cutscene | Space / Esc / Enter |
+| Dish alignment | A/D azimuth, W/S elevation, E lock, Esc leave |
+| Construction view (Chapter 2, after the water briefing) | B (left click: anchor, right click / Backspace: remove last) |
+| Stop resting (time acceleration) | Esc |
+| Map layers (Chapter 3): greenery, water, wildlife, compare with first survey | 1 – 4 while the map is open |
+| Dev menu (only with `--dev`) | F1 |
+
+The **Controls** screen on the title menu and in the pause menu shows the same list.
+
+## Chapter 1 endpoint
+
+Chapter 1 ends when you **inspect the heavy robot (serial KT-0417-B) in the cargo bay** after the
+Earth transmission. The game then:
+
+- shows a "Chapter 1 complete" card;
+- writes the `checkpoint_ch1` save;
+- lets you keep driving around the valley.
+
+## Chapter 2 endpoint
+
+Chapter 2 ends when Earth **verifies the lake** over the main terminal (after you read the lake
+gauge). The game shows a "Chapter 2 complete" card, writes `checkpoint_ch2`, and lets you keep
+exploring. Earth schedules a rover delivery.
+
+## Chapter 3 endpoint
+
+Chapter 3 ends when Earth **verifies the shore survey** over the main terminal, after you scan the
+first patch that the plants reached on their own. The game shows a "Chapter 3 complete" card,
+writes `checkpoint_ch3`, and lets you keep tending the shore.
+
+## Expected playtest route — Chapter 1 (about 10–15 minutes)
+
+1. **Title → New Game.** Pick a difficulty; Standard is the default. Watch or skip the landing (Space).
+2. **Inside the dark ship.** Follow the amber floor chevrons to the **AUX POWER** panel and pull the lever (E).
+   The lights come on and dust floats in the beams.
+3. Use the **main terminal** (E) to wake VESTA.
+4. Use the **ramp control** (E). The ramp opens. Drive south down the ramp to go outside.
+5. **Valley reveal.** A short shot shows the valley and the Wind Plateau on the horizon. It can be skipped.
+6. **Find the antenna.**
+   - Press **Q** to scan. You get an approximate bearing north-east (a wedge, not a waypoint).
+   - Follow the drag marks and inspect the three debris clues: bracket, cable spool, white shell.
+     Each clue narrows the wedge.
+7. The antenna sits on a rock step. The face toward the ship is too steep to drive.
+   Use the **handholds** at the base (E) to climb.
+8. At the antenna:
+   - **E** braces the mast;
+   - **E** again starts dish alignment;
+   - aim north-east and high: azimuth about 50°, elevation about 35°;
+   - lock when the signal reaches at least 90%. A radio burst plays.
+9. **Return** down the gentle scree slope on the east side, then drive back up the ramp into the ship.
+10. Use the **terminal**: a transmission from Earth (Dr. Amara Voss and Dr. Tomas Oduya) opens on the full-screen comms
+    monitor. The person speaking fills the feed with their name and role, and the transcript keeps earlier lines.
+    You can play it or skip it.
+    It unlocks the cargo bay.
+11. Inspect the **heavy robot** in the cargo bay. **Chapter 1 complete.**
+12. *Optional save check:* Esc → Save. Quit to the title, then Continue or Load.
+    Contact, the antenna repair and the journal stay as they were, and nothing plays again.
+
+An amber arrow points to the next exact target, with the distance. It is off during the antenna
+search, where you follow the scanner and the clues instead. You can turn it off in Settings.
+
+Battery: you start at 64%. It drains slowly outside. The charging cradle inside the ship refills it
+once power is on. If the battery runs out, E-1 switches to reserve mode: slow driving and no scanning
+or climbing, but it can still drive home.
+
+## Expected playtest route — Chapter 2 (about 25–40 minutes)
+
+Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter 1 complete").
+
+**Part 4 — Choose the bore sites**
+1. **Main terminal**: Earth marks a prospect zone and sends the heavy unit's wake codes.
+2. **Cargo bay**: wake the heavy unit. It drives out and parks west of the ship (yellow pad).
+3. The **prospect zone** is the staked, dashed ring west of the ship, south of the ravine mouth.
+   Inside it, the prompt shows the live **surface moisture index** under E-1. Press **E** where you
+   want a bore. You choose **three sites**, at least 6 m apart, on level ground.
+4. Each site queues a test bore. The heavy unit goes to each in turn:
+   - it lowers its outriggers and raises its drill mast;
+   - the rotary head drives the drill string down, rod by rod (dust and cuttings);
+   - it pulls the core and cools the drill (vapour).
+   The WORK panel (bottom right) shows each state. Meanwhile you can tow cargo crates home (Part 6).
+   To skip waiting: main terminal → **Rest until jobs finish** (time ×30; stops at any fault; Esc stops).
+5. All three bores are **dry**. Take each **core** from the tray beside its hole. One bore echoed
+   strongest (the one nearest the hollow): **scan (Q)** there. A hollow runs under the valley.
+   The heavy unit probes above it, and its **drill head falls into the cavity**.
+
+**Part 5 — Down into the ravine**
+6. A **gap opens beside the ravine rockfall**. Squeeze in (E).
+7. The cavity is dark and cold (charge drains ×1.6; the HUD shows what the trip home needs).
+   No marker here: follow the **lamp glints**, the **scrape marks** and the **drill's intermittent
+   signal** (a red pulse every 3 s). The ledges go **down only** (grip points, E).
+8. On the floor: pick up the **drill head**, then take an **ice sample** under the overhang
+   (organics: "inconclusive").
+9. The way back is the **ramp along the north wall** (chalk arrows), then a short **lip** (E), then the exit.
+10. Give the drill head to the heavy unit (E on it), store the samples in the **lab** (science hall, through the east door), and report to
+    Earth at the terminal.
+
+**Part 6 — Bring water home**
+11. **Cargo**: six crates lie around the valley (the map shows manifest estimates). E hitches one;
+    drive it up the ship's ramp to unload it in the bay. Crate **C-4 holds the pump impeller**.
+    The **work area** reclaims parts from unloaded crates (and can salvage a few spare fittings).
+12. **Markers**: plant one at the **dry basin** (excavation) and one at the **ravine rockfall**
+    (clearing the intake site). Both queue heavy-unit jobs.
+13. **Construction view (B)**: place anchors from the fixed intake to inside the basin ring.
+    Every segment/anchor problem is written out (too long, too steep, boulder, ship, outside the basin).
+    The panel shows length, capacity and cost (polymer, alloy). **Confirm** queues pipe fabrication
+    and the installation; a ghost pipe appears in the valley.
+14. **Terminal → Fabrication**: queue the **pump unit**. Without the impeller it waits and says so.
+15. When the basin is dug, the rockfall is cleared and the parts exist, the heavy unit lays the pipe
+    segment by segment and installs the pump.
+16. **Pump switch** at the intake: start it. The basin fills visibly. At about 150 m³ the **intake
+    strainer clogs** — clear it (E) and restart. Running the fabricator at the same time as the pump
+    overloads the power and trips it — reset once the fabricator is idle.
+17. At 420 m³ read the **lake gauge**, then report at the terminal. **Chapter 2 complete.**
+
+## Expected playtest route — Chapter 3 (about 25–40 minutes)
+
+1. **Main terminal**: Dr. Mei Sato (botany) joins the channel. Seven green **survey flags** now stand
+   around the lake. Each one reads moisture, wind and glare.
+2. Take **ground samples** (E) at two different flags.
+3. **Laboratory** (science hall): compare the samples with Earth's foundation profiles. Dewfan and
+   Shelterbrush are viable; the comparison screen explains why.
+4. **Sow the starter seeds** in the lab propagator (E at the lab again). They germinate under the
+   lamp for 45 game minutes (Esc → Rest until jobs finish skips ahead). Then **collect the seedling
+   trays** and take them outside.
+5. Plant **Dewfan**, then **Shelterbrush**, each at a flag you choose. The prompt says how well the
+   ground suits the plant (good / fair / poor and why). Poor sites are allowed; starters get a grace
+   period, but they will not thrive there.
+6. Fill the **canister** at the WATER POINT on the lake edge and **water both seedlings**. Their
+   leaves unfold. [Q] near a flag shows the plant's state, cover, moisture and wind.
+7. Report at the terminal. Mark the **drip manifold** site at the lake shore. The heavy unit installs
+   it (2 pipe polymer, 1 control board) and lays a feed line to the ship.
+8. Press E at each planted flag to **connect a drip branch**. The terminal page **Irrigation &
+   shore** shows demand vs the manifold's 5 L/min. When grown plants ask for more, the water is shared
+   by priority (Low / Normal / High) and valves can be closed.
+9. The **grow room** opens (water in the ship tank). Sow the **Veilbloom** at the nursery tray. Earth
+   schedules the **rover** for the next 06:30.
+10. Terminal → **Rest until morning** (shows reserves and forecast first, a summary afterwards). The
+    rover pod lands beside the ship and the Veilbloom finishes growing.
+11. Open the pod: the **rover follows you**. Pot the Veilbloom in the grow room: it rolls out of the hatch
+    on a conveyor to the **CARGO PAD** by the ramp. Bring the rover there and load it: its arm unfolds
+    and lifts the pot onto its bed. While you are inside, the rover waits in its painted bay beside
+    the ramp.
+12. Lead the rover to a sheltered, damp flag (drip water and Shelterbrush help) and **plant the
+    Veilbloom** for good. An unsuitable site is refused with the reason.
+13. About 45 minutes later the **manifold loses pressure**. Bleed it at the lake (E). Dry plants hold
+    for a recovery window (relaxed 6 h, standard 4 h, hard 2 h) and then lose cover.
+14. Rest until the plants **spread** into a neighbouring patch on their own (only where the ground
+    suits them). Map [M] layers 1–4 show greenery, water, wildlife and a comparison with the first
+    survey.
+15. **Scan** the new growth, then report at the terminal. **Chapter 3 complete.**
+
+## Saves and settings
+
+- Saves are JSON files in the Godot user folder under `saves/`. Dev mode uses `dev_saves/`.
+- Slots: `autosave`, `slot_1`–`slot_3`, `checkpoint_ch1`, `checkpoint_ch2`, `checkpoint_ch3`.
+- Save format version 3. Older saves still load; data of later chapters starts empty.
+- The habitat simulation (plants, irrigation, greenhouse, rover) runs in fixed 5-minute steps with
+  its own saved random state: the same save and the same choices give the same shoreline.
+- Jobs, reservations, the robot's position, crates, the route and the lake are saved; a reload
+  mid-job continues the job and uses its materials once, on completion.
+- Saves are written safely (temp file → verify → backup → replace). Damaged or newer-version slots
+  are shown as unavailable with a reason.
+- Settings are separate from campaigns and live in `settings.cfg`:
+  - volumes;
+  - reduced motion;
+  - reduced flashes;
+  - instant text;
+  - objective markers;
+  - fullscreen.
+
+## Automated checks
+
+```bash
+godot --headless --path . res://tests/test_runner.tscn
+```
+
+`test_runner` runs 210 headless logic checks. Exit code 0 means they all passed. It covers:
+- effects happen only once;
+- save/load round trips;
+- damaged saves;
+- terrain slopes;
+- antenna lock;
+- reserve mode;
+- Chapter 2: bore sites (outside the zone, too close, a fourth one), job states, invalid routes,
+  a missing part, clog and power trips, a save during a queued job (materials used once),
+  reachable cargo, loading version-1 saves;
+- the map's explored ground (starts around the ship, grows where E-1 drives, rebuilt for old saves);
+- Chapter 3: samples, starters germinating in the lab before planting, suitability, hand watering, drip capacity shared by priority, greenhouse,
+  rover delivery window, unsuitable sites refused, an irrigation failure restored from the same save
+  on standard, hard and relaxed, deterministic spread only into suitable patches, the rare plant
+  staying put, a measurable change of the shore, loading version-2 saves;
+- every script compiles.
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough.tscn -- --shots=/tmp/shots
+```
+
+`playthrough` plays the whole Chapter 1 route with simulated input in a real window and
+saves screenshots to `--shots`. It uses the isolated `test` save profile.
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch2.tscn -- --shots=/tmp/shots
+```
+
+`playthrough_ch2` plays Chapter 2 from the end of Chapter 1 the same way (cavity descent and ramp
+return, towing, construction view, resting, pump faults, lake, chapter card).
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch3.tscn -- --shots=/tmp/shots
+```
+
+`playthrough_ch3` plays Chapter 3 from the end of Chapter 2 (sampling, germinating the starters
+in the lab, planting, watering, drip branches, grow room, rest until morning, rover follow and the
+arm loading the pot, the irrigation failure, spread,
+map layers, chapter card).
+
+## Project layout
+
+```
+scenes/            main, intro, interior, exterior, cave (each one root node + script)
+scripts/autoload/  Audio, Settings, GameState, SaveSystem, Mission, Works (jobs, storage,
+                   route rules, power, water), Chapter2 / Chapter3 (chapter objectives and
+                   actions), Habitat (shore patches, plants, drip irrigation, rover)
+scripts/world/     terrain, world layout, ship model/layout, interior, exterior, cave,
+                   Chapter 2 and 3 props, science wing, heavy robot, antenna rig, interactables
+scripts/player/    explorer controller + model, isometric camera
+scripts/ui/        HUD, dialogue, map, construction (route) view, journal, menus, theme
+scripts/cutscene/  landing intro
+tests/             headless logic tests, rendered playthrough, visual preview
+docs/              implementation log
+```

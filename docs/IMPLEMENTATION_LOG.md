@@ -1,0 +1,430 @@
+# Implementation log: Chapter 1
+
+## Decisions
+
+- **Godot 4.3, Compatibility renderer.** It runs on modest hardware and inside the headless/Xvfb test
+  environment. All visuals are procedural (primitives, an icosphere rock factory, a height-field
+  terrain). All audio is synthesised at start-up into `AudioStreamWAV`. There are no external assets.
+- **One gameplay service.** The `Mission` autoload answers `availability(id)` (empty means allowed,
+  otherwise a readable reason) and runs `act(id)`. Every effect is guarded by a flag set through
+  `GameState.set_flag`, which returns true only the first time. That is how dialogue, journal
+  entries and repairs happen exactly once, whether the player plays or skips them.
+- **The objective comes from flags, not stored text**, so an old save always shows the correct goal.
+- **Worlds react to `flag_changed`.**
+  - Live changes animate: lights coming on, the ramp opening, the mast bracing.
+  - A loaded save applies the same state instantly.
+- **Camera.** Fixed-angle orthographic isometric follow camera with zoom.
+  - Tall objects between the camera and the robot fade out.
+  - When terrain hides the robot, the HUD draws a marker over it.
+  - Movement is camera-relative.
+- **Scanner bearing.** The antenna scan is a deliberately imprecise wedge (±48°) that narrows to ±14°
+  as the three clues are found. It turns into an exact marker only once the antenna has been seen.
+  It is never a waypoint.
+- **Climb.** There is one handhold climb up the steep rock face, with an alternative way back down
+  the scree slope on the east. Climbing is disabled in reserve mode, and the slope stays drivable.
+- **Battery.**
+  - Gentle by default: it starts at 64% and drains slowly while moving and scanning.
+  - Difficulty only scales the drain.
+  - At 0% the robot enters reserve mode, which still lets it drive home.
+  - The cradle inside recharges once auxiliary power is on.
+- **Saves.**
+  - JSON with a version number. Writes are safe (temp → verify → `.bak` → rename).
+  - A missing main file is recovered from its backup.
+  - Continue chooses the most recent valid slot.
+  - The RNG state is saved so randomness continues the same way after a reload.
+  - Dev and test runs use separate save folders.
+- **Accessibility settings.**
+  - Reduced motion lowers shake and wobble and the number of particles.
+  - Reduced flashes replaces the white impact flash with a fade.
+  - Instant text.
+  - Warnings carry a "WARNING" prefix, not only a colour.
+
+## Verification done
+
+- `tests/test_runner.tscn`: 50/50 headless logic checks pass.
+- `tests/playthrough.tscn`: 47/47 checks pass over the full route with rendered output under
+  Xvfb (llvmpipe). Screenshots were inspected for:
+  - intro;
+  - dark interior;
+  - power on;
+  - reveal;
+  - clues;
+  - map;
+  - climb;
+  - alignment;
+  - contact;
+  - heavy robot;
+  - chapter card.
+
+## Unresolved / to check in a real playtest
+
+- **Visuals and performance have only been checked with software rendering** (llvmpipe, 1280×720).
+  Real-GPU frame rate, shadows and colour balance still need a look on real hardware.
+- **Audio was not heard.**
+  - The container has no sound device. The `ERROR: Condition "status < 0"` line printed at start-up
+    comes from the audio driver falling back to the dummy driver under Xvfb.
+  - Volume balance of the synthesised sounds needs a listen.
+- **Feel and pacing need a human:** turning speed, camera zoom limits, climb timing, and the
+  alignment controls.
+- The map is a simple top-down render. Greenery, water and wildlife layers are placeholders for later
+  chapters.
+- Gamepad input is not mapped yet. Keyboard and mouse only.
+- Chapter 2 ("The Dry Bore") is intentionally not started.
+- Fixed after first playtest: title-menu screens (difficulty, load, settings, controls) were drawn under the title screen, so New Game appeared to do nothing. The playthrough test now clicks the real buttons with mouse events.
+- Playtest feedback round 1:
+  - **Landing intro rebuilt** in four shots:
+    - space: star field, a textured planet with a rim of atmosphere;
+    - atmospheric entry with a plasma glow;
+    - descent through the dust storm over the real valley terrain;
+    - ground-level touchdown with the ship skidding along the trench and a dust burst.
+  - **Exterior camera moved closer.** Default zoom 13 (was 22), range 7–30.
+  - **Terrain given relief:**
+    - rolling hills, wind-ripple dunes and twelve small craters with rims;
+    - darker basalt patches and colour speckle;
+    - about 2,000 small stones drawn with MultiMesh, plus more boulders.
+    - The ship pad, the rock step, the scree route, the drag-mark path, the basin and the ravine
+      are kept as authored, so the route and its tests are unchanged.
+  - Dust particles are soft round puffs instead of squares.
+  - `tests/preview.tscn` renders the intro at fixed times plus a few exterior views, for visual
+    checks.
+- Playtest feedback round 2:
+  - **Fixed: the game looked frozen at the Earth transmission.**
+    - The dialogue box was placed off screen, so the game waited for input the player could not see.
+    - It now uses explicit bottom-centre offsets.
+    - The playthrough checks that the box is inside the viewport and that E advances it.
+  - **Objective markers.**
+    - A bobbing amber arrow with the distance hovers over the next exact target.
+    - When the target is off screen, an arrow sits on the screen edge.
+    - When the target is in the other scene, the arrow points to the ramp.
+    - There is no marker during the antenna search: the scanner wedge stays the guide, as the
+      design requires.
+    - Markers can be turned off in Settings ("Objective markers").
+  - **More relief on the formerly flat ground:**
+    - light ripples and bumps on the drive routes and around the ship;
+    - mud-crack tint in the dry basin;
+    - crash debris and a scorch mark around the hull;
+    - denser stones.
+    - Only the hull footprint, the ramp foot and the rock step / scree route stay smooth.
+- Playtest feedback round 3:
+  - **Intro: the lander no longer passes through hills.** The glide path keeps the whole hull above
+    the ground, and the landing trench is kept smooth. The storm camera stays above the terrain.
+    Boulders now ring the stepped edge of the rock step.
+  - **Ship interior: the open hatch looked onto a flat square in a black void.** The interior now
+    sits on a patch of real valley ground with baked sunlight.
+  - **Valley reveal: the ground beyond the playable square looked empty.**
+    - A detailed 2 m ring now reaches 260 m, with the same relief and colours as the valley,
+      plus about 2,800 stones and boulders.
+    - Only the horizon beyond that uses coarse 10 m terrain.
+
+## Chapter 2 — The Dry Bore
+
+### Structure
+- New autoloads:
+  - `Works`: the work system. It owns storage, crates, the heavy unit, the job queue, power, the
+    route rules, the pump and the lake. Its state is in `GameState.data["works"]`.
+  - `Chapter2`: Chapter 2 objectives, prompts, availability and actions.
+    `Mission` hands control to it once `chapter1_complete` is set.
+- New scene `cave` (the cavity under the ravine). It is built from code like the other worlds.
+- New world pieces:
+  - `WorldLayout`: the deterministic positions for survey points, crates, rocks, the intake and the
+    basin, shared by the world, the tests and the route checks.
+  - `HeavyRobot` (model and activity animations) and `Ch2Props` (markers, crates, ghost or laid
+    pipe, pump, switch, strainer, gauge and lake).
+- New UI:
+  - `RouteView` (B), the construction view.
+  - Terminal tabs: status, queue, fabrication, water.
+  - The WORK panel on the HUD.
+  - The resting banner.
+
+### Decisions
+- **Jobs are real work.** Every job has phases (travel, work states, cooling, recharging) and
+  advances only with game time. While resting, time runs ×30. Resting stops on any fault, when
+  nothing is busy, or on Esc.
+- **Materials are used once.**
+  - A job reserves its inputs only when all of them are available.
+  - Storage gives them up only when the job completes.
+  - A save taken mid-job therefore holds the reservation, not a deduction. A reload continues
+    the job and charges the materials exactly once (this is tested).
+- **Every blocked job says why** in the WORK panel and the queue. The reasons:
+  - the robot is dormant;
+  - the drill head is missing;
+  - no route is confirmed;
+  - the basin is not dug;
+  - the rockfall is not cleared;
+  - inputs are missing, listed by name.
+- **Route validation is written out per segment and per anchor.**
+  - A segment longer than 24 m or steeper than 25 % is refused.
+  - So is an anchor on ground steeper than 20°, or one near a boulder or inside the ship's area.
+  - The route must reach inside the basin ring.
+  - The cost and the capacity follow from the route's length and the number of anchors.
+- **Pump faults have a cause and a recovery.**
+  - At 150 m³ the strainer clogs: clear it, then restart the pump.
+  - Running the fabricator at the same time as the pump goes over the 12 kW limit and trips the
+    pump: let the fabricator finish, then reset.
+- **Essential cargo is recoverable.**
+  - The impeller crate (C-4) can always be reached on drivable ground (tested).
+  - Delivered crates can be reclaimed.
+  - The samples (core and ice) are stored in the lab and survive a reload.
+- **The cavity has no objective marker.** The guides are:
+  - lamp glints on the walls;
+  - scrape marks;
+  - the drill head's intermittent ping (an HUD pulse every 3 s).
+  The ledges are one-way down. The way out is a ramp along the north wall, then a short lip.
+  The cold drains charge ×1.6, and the HUD shows what the trip home needs.
+- Save format version 2. Version-1 saves load with Chapter 2 state empty. When JSON turns ints
+  into floats, the number types are treated as compatible. Without that, a reload reset the job
+  ids and made duplicate ids.
+
+### Verification
+- `tests/test_runner.tscn` runs 121 headless checks; all pass. The Chapter 2 checks cover:
+  - job phases;
+  - a missing impeller that waits, then recovers after the crate is reclaimed;
+  - invalid routes (through the ship, too long, short of the basin, through a boulder);
+  - the clog and the power trip, each with its recovery;
+  - a save during a queued job followed by a reload (materials used once);
+  - crate reachability;
+  - loading version-1 saves.
+- `tests/playthrough_ch2.tscn` (70 checks, all pass) plays the whole chapter in a real window
+  with simulated input and takes screenshots c2_01–c2_19:
+  - the survey and the bore;
+  - the cavity descent and the ramp return;
+  - towing;
+  - the route view;
+  - resting;
+  - the pump faults and the lake;
+  - the chapter card.
+
+- `tests/playthrough.tscn` (Chapter 1) still passes: 51 checks.
+- Fixes found by the rendered run:
+  - after clearing, the rockfall no longer takes focus from the intake strainer;
+  - the passing heavy unit no longer takes focus from the pump switch (`focus_bias`);
+  - the WORK panel no longer covers the radio box;
+  - the lake grows from the basin centre to its real shoreline;
+  - the construction view no longer draws boulders outside its frame;
+  - the cavity has a soft suit glow around E-1.
+
+### Still to check on a real machine
+- How the cavity reads: is it too dark, and are the glints and ping clear enough without a marker?
+- How the heavy unit's activity animations look, and how the dust looks while drilling.
+- How placing anchors in the route view feels with a mouse.
+- How the lake looks as it fills, and the pipe's look along the valley.
+- Pacing: how long the jobs take with and without resting.
+
+### Playtest feedback (Chapter 2, round 1)
+- **Fixed: stuck on the entrance shelf after climbing the lip.** A guard along the shelf's south
+  edge also covered the corner above the lip, cutting it off from the exit. The guard now stops
+  where the corner joins the shelf. The rendered playthrough now drives from the lip to the exit
+  instead of teleporting.
+- **The test bores were redesigned.** Earth no longer hands over three fixed survey points.
+  - It marks a **prospect zone**: a staked, dashed ring, 10 m in radius.
+  - Inside it, the player drives around reading a live surface moisture index and picks **three
+    bore sites**: at least 6 m apart, on ground under 12°.
+  - Each site queues its own test bore. All three come up dry.
+  - Each core is collected from the tray beside its hole.
+  - The readings depend on how close a site is to the hidden hollow, which runs from the ravine
+    gap into the zone. The bore with the strongest echo is the one to scan.
+  - The probe goes to the closest point on the hollow's line, so where the player drilled shapes
+    where the drill head is lost.
+  - The seeded rock layout is unchanged. Rocks that fell inside the zone are dropped after their
+    random values are drawn, so every other rock stays where it was.
+- **New heavy unit model.**
+  - Tracks with turning road wheels.
+  - A yellow hull with an engine deck, exhaust and a sensor head with a spinning lidar.
+  - A folding lattice drill mast that stands up over the hole.
+  - A rotary head that slides down the mast, adding rods from a side rack.
+  - The bit at the foot of the string.
+  - Hydraulic outriggers, a rear dozer blade, a core tray, lamps, a beacon and a status strip.
+  - Effects: dust and cuttings while drilling, vapour while cooling, exhaust while working.
+  - The unit turns so the mast is over the hole.
+  - Folded, the unit still fits the cargo bay door.
+- **The cavity is sculpted rock instead of boxes.**
+  - The rock is one height-shaped surface: broken ledge drops, jagged walls rising from each
+    level, a crevasse between the ledges and the ramp, mineral banding and frost toward the ice.
+  - Added stalagmite clusters, stalactites under rock lips, ice crystals, frozen puddles, pebbles,
+    rubble and a few solid boulders.
+  - The walkable surfaces follow their unchanged collision within a few centimetres.
+  - Lighting: soft cold fill lights and a dim directional light, so the shapes read.
+- Verification after this round:
+  - `test_runner`: 125 checks pass.
+  - `playthrough_ch2`: 74 checks pass. It now covers picking three bore sites in the zone, and it
+    drives from the lip to the cavity exit.
+
+### Playtest feedback (Chapter 2, round 2)
+- **Landing intro reworked.**
+  - New lander look, shared with the wreck outside:
+    - a light ceramic hull with a dark heat-shield belly, so it stands out from the sand;
+    - slate panels and orange safety stripes;
+    - cabin windows and a dark canopy;
+    - a thrust frame with four metal bell nozzles and a glowing throat;
+    - swept fins, radiators, and legs with braces, shock sleeves and broad foot pads;
+    - the name HALCYON-3 on both flanks.
+  - Engine flames: blue in space, orange in the air.
+  - Trails: a fire trail during entry and a smoke trail during the descent.
+  - Touchdown and impact:
+    - sand blown up just before touchdown, and a flare as the ship lands;
+    - on impact: a dust burst, thrown debris, a shockwave ring, a light flash and camera shake;
+    - the hull bounces and skids, with sparks and ploughed sand;
+    - afterwards the wreck keeps smoking from the stern.
+  - The ground camera starts low beside the trench and dollies round to the resting wreck.
+  - With reduced motion or reduced flashes on, these effects are toned down.
+- **Comms monitor.** Earth transmissions open as a full-screen video call:
+  - **Main feed:** the person speaking, with their name, role and location on a coloured plate.
+  - **"On the channel":** a card for each participant. The active one is lit and marked
+    "▶ SPEAKING".
+  - **Transcript:** every earlier line, with the speaker's name in their colour.
+  - **Telling speakers apart:** each person has a different drawn face as well as a colour.
+    - VESTA is a ring-and-core emblem.
+    - E-1 is its robot head.
+    - Voss has a headset.
+    - Oduya has a beard and glasses.
+  - The short radio subtitles in the HUD also show a small portrait, name and role.
+- **Main terminal model.**
+  - A console with three screens and a backlit keyboard deck.
+  - Two server racks with blinking LEDs.
+  - VESTA's turning emblem, and a floor light strip.
+  - The terminal menu is dressed as the console's big monitor.
+- **Charging cradle.** A round docking pad with glowing guide rings, a charging tower with a level
+  meter, and an arm with a light over the pad. Charge sparkles and "CHARGING n%" show while docked.
+- **Biology hall.** The single dry aquarium is replaced by a locked hall east of the main deck:
+  - four aquariums, including a tall column tank, and six terrariums on two benches;
+  - a sealed glass door with a red lock light;
+  - the door interaction (`aquarium` id) now describes the hall. The hall is ready for a later
+    chapter.
+- **Heavy unit leaving the bay.**
+  - The outer bay wall was a solid box: the opening in the wall was only painted on.
+  - The wall now has a real 4.2 m × 3.8 m opening, and the door lifts clear of the unit
+    (3.54 m tall).
+  - The unit is parked nose-first toward that door, so it drives out forwards.
+  - Outside, its path goes round a corner of a keep-out box around the ship instead of straight
+    through the hull (`Works.next_waypoint`).
+- Verification after this round:
+  - `test_runner`: 128 checks pass. New checks: the heavy unit's path round the ship.
+  - `playthrough`: 51 checks pass.
+  - `playthrough_ch2`: 74 checks pass.
+  - `preview --part=intro` and the new `--part=ship` render the landing, the console, the cradle,
+    the biology hall, the unit leaving the bay, the terminal monitor and the comms screen.
+
+### Playtest feedback (Chapter 2, round 3)
+- **Science wing replaces the locked biology hall.**
+  - A powered door in the main deck's east wall opens once auxiliary power is on (`ShipLayout.SCI_DOOR`).
+  - **Science hall:**
+    - The laboratory moved here (`ShipLayout.LAB`). It has a bench with a microscope, a
+      centrifuge whose rotor spins faster while samples are analysed, a spectrometer, a moving
+      robot arm and a fume hood.
+    - On the wall: the analysis screen and a reagent shelf. The screen lists the stored cores
+      and ice.
+    - A sample fridge shows those samples as vials.
+  - **Hologram table:** a turning globe, a ring and a core column.
+  - **Tanks:** three aquariums along the east wall, and three terrariums on a bench along the
+    glass partition.
+  - **Grow room** behind the glass partition, for growing plants inside the ship at first:
+    - two three-tier hydroponic racks of seed trays;
+    - grow lamp bars, on standby;
+    - an empty water tank piped to the racks;
+    - the seed bank.
+  - The grow room stays locked ("needs water") for a later chapter. Its door interaction is
+    `grow_room`.
+  - Save positions inside the hall are valid once power is on.
+- Verification after this round:
+  - `test_runner`: 128 checks pass.
+  - `playthrough`: 51 checks pass.
+  - `playthrough_ch2`: 74 checks pass. It stores the samples at the lab in the science hall.
+
+### Playtest feedback (Chapter 2, round 4)
+- **The dry basin was not readable.** Players saw a big flat patch with an "EXCAVATE" flag and
+  did not know what it was.
+  - From the water briefing on, the basin now has a ring of blue-pennant stakes where the shore
+    will be, and a large "DRY BASIN — future lake" sign over it.
+  - The dug floor is a dark soil patch that hugs the ground and grows with excavation, instead
+    of a flat disc that was hidden under the bowl.
+
+## Chapter 3 — "Something Green"
+
+- **Habitat simulation** (`scripts/autoload/habitat.gd`, autoload `Habitat`, saved under `habitat`):
+  - Seven named shore patches (North Shore, Inlet Flats, West Shelf, South Bank, Spoil Lee,
+    East Flat, Far Dunes), joined by edges. Each has base moisture, wind exposure, glare and a
+    radius.
+  - Moisture = lake dampness (scaled by how full the lake is) − glare + drip water (by the share
+    of demand met) + hand water (decays over 6 h) + Dewfan shade. Exposure = wind − Shelterbrush
+    cover here and in neighbouring patches.
+  - Species: Dewfan (tough, folds in harsh light 10:30–16:30, holds moisture), Shelterbrush
+    (needs damp ground, cuts wind in layers), Veilbloom (rare, needs shelter and steady water,
+    never spreads).
+  - Plant states: seedling (until watered), thriving, stressed, dry, recovering. A plant short of
+    water or exposed beyond its tolerance counts dry minutes after a starter grace period; past
+    the recovery window (relaxed 6 h, standard 4 h, hard 2 h) it loses a share of its cover per
+    minute (×0.5 / ×1 / ×1.6). Back in good conditions it recovers at half growth.
+  - Spread: an established, thriving common plant can seed a neighbouring patch, only where the
+    plant can live there. Random rolls come from the habitat's own saved random state, in fixed
+    5-minute steps run from `Works.step`, so the same save gives the same shore.
+  - Drip irrigation: a 5 L/min manifold (0.5 L/min to the ship tank first). Branch demand grows
+    with plant cover. When branches ask for more than that, water is shared by priority × demand
+    and never exceeds capacity; valves can be closed. Drip tape reaches 34 m.
+  - Greenhouse Veilbloom (8 h under lamps while the tank is fed), the rover (scheduled → landed →
+    active, follow flag, cargo, saved position), the first-survey snapshot and comparison lines.
+- **Mission** (`scripts/autoload/chapter3.gd`, autoload `Chapter3`): objectives derived from
+  state; Earth dialogues with a new speaker, Dr. Mei Sato (botany, own portrait); ground samples →
+  lab comparison screen → planting with suitability in the prompt → canister and hand watering →
+  manifold job (heavy unit, `install_manifold`) → drip branches → grow room opens → Veilbloom sown
+  → rover lands at the next 06:30 → unpack → pot → load at the ramp pallet → plant out at a
+  suitable flag with the rover alongside → scheduled manifold airlock 45 min later → first spread
+  → scan it → Earth verifies → `chapter3_complete` and `checkpoint_ch3`.
+- **World**: `Ch3Props` (survey flags, plants drawn from the simulation with unfolding leaves when
+  watered, folded Dewfan at midday, dry/stressed tints, green ground patches, manifold with status
+  label, drip lines round the shore, feed line, water point, loader pallet, landing pod with
+  parachute, six-wheel rover that follows and pitches with the ground). Rocks are kept off the
+  shore places.
+- **Ship**: the grow room door slides open when the tank is fed; the tank shows water; grow lamps
+  brighten; nursery tray shows the Veilbloom growing; seed bank interaction.
+- **Time**: terminal "Rest until morning" (reserves and forecast before, ×240 time, a summary of
+  jobs, lake, greenhouse and every patch afterwards; stops early at a fault).
+- **Map**: layers 1–4 — greenery, water (moisture and drip supply %), wildlife (none yet),
+  comparison with the first survey.
+- **Terminal**: "Irrigation & shore" page with valves, priorities and patch readings.
+- Save format version 3; version-2 saves load with an empty habitat.
+- Dev menu: "Chapter 2 complete (start Chapter 3)".
+- Automatic pump (from the botany briefing on): it restarts below 90% of the lake target and
+  rests above 130%, so the shore is not left dry while the player is away.
+- The basin sign, map label and scan text read "First lake" once there is water in it.
+- Checks: `test_runner` 197/197; `playthrough` 51/51; `playthrough_ch2` 74/74;
+  `playthrough_ch3` 41/41 (17 screenshots, software rendering at 1280×720).
+- Known: around the lake the map is crowded at whole-valley scale (shore flags, manifold,
+  rover and old crate rings overlap). A zoomed shore inset would help.
+
+## Feedback round — base, map, rover, plants
+
+- **Entry and exit**: outside, the ramp now meets an airlock collar that stands proud of the hull,
+  with a lit interior. Its hatch slides up as E-1 comes within ~11 m of the ramp foot and closes
+  again when it drives away. Fades are shorter (0.16 s out, 0.28 s in), and the terrain meshes are
+  computed once on a worker thread at start-up and reused (the first trip outside no longer waits
+  for them; later trips reuse the cached meshes).
+- **Map**: ground E-1 has not seen stays dark (a 64×64 explored grid saved in `seen`, revealed
+  within 24 m of E-1's tracks, rebuilt from the trail for older saves). Landmarks, clues and
+  planting patches appear only once seen. Distinct icons, labels on dark pills nudged apart so
+  they do not overlap, a legend drawn with the real icons (only for what is on the map), a north
+  arrow, a 50 m scale bar and a faint 50 m grid.
+- **Cargo pad**: the loader pallet became a steel cargo pad beside the ramp foot with a hazard rim,
+  a beacon and a roller conveyor from the hatch. The first time E-1 sees the potted Veilbloom it
+  rolls down the belt onto the pad.
+- **Rover R-2**: new model (sloped nose, headlights, visor, rocker beams, fendered wheels, mast
+  camera, whip antenna) and a two-link folding arm (IK, gripper fingers). Loading: the rover drives
+  beside the pad, unfolds the arm, grips the pot and sets it on its bed. Planting out: it lifts
+  the pot off the bed and sets it down at the site. When E-1 goes inside, a following rover parks
+  in its painted bay on the other side of the ramp.
+- **Plants**: Dewfan is a rosette of tapered, arching leaves with a young inner whorl; Shelterbrush
+  a dense mound of rounded clumps with wiry seed-tipped twigs; Veilbloom a curved stem, two leaves
+  and a drooping glowing bell. All sway in the wind (off with reduced motion) and pop in with an
+  elastic grow. The ground under a patch is a soft moss carpet speckled with sand that fades into
+  the ground (transparent edge, no hard rim).
+- **Starters in the lab first**: after the comparison, E-1 sows Dewfan and Shelterbrush in the lab
+  propagator (two trays under a clear lid and a pink lamp). They germinate for 45 game minutes
+  (counts as a job for "Rest until jobs finish"), then E-1 collects the seedling trays and plants
+  them at the shore.
+- **Ship interior**: the grow room is twice the size (x 8.3–18.6, z 0.8–8.6) with two long racks and
+  wide aisles, painted aisle lines, three garden beds that fill in once there is water, the tank,
+  a potting bench and the seed bank in an east bay. The west block behind the shutter is now a
+  12 m garage with the heavy unit's own painted stall and charging post, plus a separate cargo hold
+  (numbered floor slots for crates, a parts rack) through a wide opening, so crates never take
+  the heavy unit's place. The work area is a proper workshop: steel bench with drawers, vice,
+  fabricator with a glowing build plate, work lamp, red tool cabinet, parts bins and a marked zone.
+- Checks: `test_runner` 210/210; `playthrough` 51/51; `playthrough_ch2` 74/74; `playthrough_ch3` 45/45.

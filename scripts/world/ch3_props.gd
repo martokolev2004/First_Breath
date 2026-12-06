@@ -1,0 +1,898 @@
+class_name Ch3Props
+extends Node3D
+## Everything Chapter 3 adds to Ship Valley: survey flags around the lake, the plants
+## of the Habitat simulation (drawn from its state, so a reload shows exactly what the
+## save holds), the drip manifold and its branches, the feed line to the ship, the
+## rover with its landing pod, and the loader pallet at the ramp.
+
+const DEWFAN := Color(0.46, 0.66, 0.42)
+const BRUSH := Color(0.2, 0.44, 0.3)
+const DRY := Color(0.56, 0.47, 0.3)
+const STRESSED := Color(0.66, 0.62, 0.34)
+
+var player: Explorer
+var camera: IsoCamera
+var _groups: Dictionary = {}
+var _rover: Node3D
+var _rover_cargo: Node3D
+var _rover_wheels: Array[Node3D] = []
+var _rover_it: Interactable
+var _rover_light: StandardMaterial3D
+var _unfold: Dictionary = {}  # patch -> real time of the last watering
+var _t := 0.0
+var _steel: StandardMaterial3D
+var _dark: StandardMaterial3D
+var _drip: StandardMaterial3D
+var _flag: StandardMaterial3D
+var _orange: StandardMaterial3D
+var _pod_anim := false
+var _sway: Array = []  # [plant node, phase, amplitude]
+var _moss: StandardMaterial3D
+# Rover arm: shoulder yaw base, upper link, elbow, gripper fingers.
+var _arm_base: Node3D
+var _arm_upper: Node3D
+var _arm_elbow: Node3D
+var _arm_grip: Node3D
+var _fingers: Array[Node3D] = []
+var _arm_now := Vector3.ZERO  # current gripper target, rover-local
+var _arm_from := Vector3.ZERO
+var _job: Dictionary = {}  # rover errand: drive to a spot, then a list of arm moves
+var _carry: Node3D  # pot held by the gripper
+var _pad_pot: Node3D
+var _standin: Node3D  # the pot left on the pad until the arm takes it
+const ARM_SHOULDER := Vector3(-0.42, 1.02, -0.62)
+const ARM_L1 := 0.95
+const ARM_L2 := 0.9
+const ARM_STOW := Vector3(-0.42, 1.25, -0.1)
+const BED := Vector3(0.0, 0.9, 0.38)
+
+
+func _ready() -> void:
+	name = "Ch3Props"
+	_steel = Mats.solid(Color(0.58, 0.58, 0.6), 0.4, 0.6)
+	_dark = Mats.solid(Color(0.12, 0.11, 0.11), 0.9)
+	_drip = Mats.solid(Color(0.08, 0.09, 0.1), 0.6)
+	_flag = Mats.solid(Color(0.35, 0.85, 0.45), 0.6)
+	_orange = Mats.solid(Color(1.0, 0.5, 0.12), 0.6)
+	_moss = StandardMaterial3D.new()
+	_moss.vertex_color_use_as_albedo = true
+	_moss.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_moss.roughness = 1.0
+	_moss.render_priority = -1
+	Chapter3.fx.connect(_on_fx)
+	Mission.effect.connect(_on_effect)
+	_sync(true)
+
+
+func setup(p: Explorer, cam: IsoCamera) -> void:
+	player = p
+	camera = cam
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if not GameState.active:
+		return
+	_update_rover(delta)
+	_sync(false)
+	_update_sway()
+
+
+# ----------------------------------------------------------- state groups
+
+func _group(gname: String, sig: String, force: bool) -> Node3D:
+	var g: Dictionary = _groups.get(gname, {})
+	if not force and not g.is_empty() and str(g["sig"]) == sig:
+		return null
+	if not g.is_empty():
+		(g["node"] as Node3D).queue_free()
+	var n := Node3D.new()
+	n.name = gname
+	add_child(n)
+	_groups[gname] = {"node": n, "sig": sig}
+	return n
+
+
+func _fl(flag: String) -> String:
+	return "1" if GameState.has_flag(flag) else "0"
+
+
+func _sync(force: bool) -> void:
+	var brief := GameState.has_flag(Chapter3.BRIEF)
+	var n := _group("flags", _fl(Chapter3.BRIEF), force)
+	if n != null and brief:
+		_build_flags(n)
+	if not brief:
+		return
+	var folded := Habitat.is_folded()
+	for p in Habitat.PATCH_ORDER:
+		var sig := "f%s" % folded
+		for k in Habitat.plants_in(p):
+			var pl: Dictionary = Habitat.plants_in(p)[k]
+			sig += "|%s%.2f%s%s" % [k, snappedf(float(pl["cov"]), 0.02), pl["state"], pl["watered"]]
+		n = _group("plants_" + p, sig, force)
+		if n != null:
+			_build_patch(n, p, folded)
+	var hb := Habitat.h()
+	var sig2 := _fl(Chapter3.IRR_TALK) + _fl(Chapter3.MANIFOLD_MARK) + _fl(Chapter3.MANIFOLD) + str(hb["branches"]) + str(hb["fault"])
+	var j := Works.find_job("install_manifold")
+	if not j.is_empty():
+		sig2 += "p%.1f" % Works.job_progress(j)
+	n = _group("irrigation", sig2, force)
+	if n != null:
+		_build_irrigation(n)
+	n = _group("shore", _fl(Chapter3.COMPARED) + str(hb["canister"]), force)
+	if n != null:
+		_build_shore(n)
+	n = _group("loader", _fl(Chapter3.IRR_TALK) + _fl(Chapter3.POTTED) + _fl(Chapter3.LOADED), force)
+	if n != null:
+		_build_loader(n)
+	var rs := str(Habitat.rover()["state"])
+	n = _group("pod", rs, force)
+	if n != null:
+		_build_pod(n, rs)
+	n = _group("park", rs, force)
+	if n != null and rs == "active":
+		_build_park(n)
+	if rs == "active" and _rover == null:
+		_build_rover()
+	if _rover != null and _rover_cargo != null and _job.is_empty():
+		_rover_cargo.visible = str(Habitat.rover()["cargo"]) == "veil"
+
+
+# ------------------------------------------------------------------ flags
+
+func _build_flags(n: Node3D) -> void:
+	for p in Habitat.PATCH_ORDER:
+		var q := Habitat.patch_pos(p)
+		var fp := Chapter3.ground(q + Vector2(0.0, -float(Habitat.PATCHES[p]["r"]) * 0.2))
+		Build.cyl(n, 0.04, 0.04, 1.8, _steel, fp + Vector3(0, 0.9, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.6, 0.36, 0.03), _flag, fp + Vector3(0.32, 1.6, 0))
+		Build.box(n, Vector3(0.4, 0.3, 0.12), Mats.solid(Color(0.85, 0.86, 0.84), 0.5), fp + Vector3(0, 0.55, 0))
+		var lab := Build.label3d(n, Habitat.patch_name(p), fp + Vector3(0, 2.3, 0), 40, Color(0.7, 1.0, 0.75), 0.008, true)
+		lab.outline_size = 8
+		Interactable.make(n, "patch_" + p, "Survey flag: " + Habitat.patch_name(p), fp, 2.2,
+			"%s. Survey flag with a soil probe, an anemometer and a light meter." % Habitat.patch_name(p))
+
+
+# ------------------------------------------------------------------ plants
+
+func _rng_for(p: String, k: String) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(p + ":" + k)
+	return r
+
+
+func _build_patch(n: Node3D, p: String, folded: bool) -> void:
+	var plants := Habitat.plants_in(p)
+	if plants.is_empty():
+		return
+	var c := Habitat.patch_pos(p)
+	var pr := float(Habitat.PATCHES[p]["r"])
+	var tot := Habitat.total_cov(p)
+	if tot > 0.02:
+		n.add_child(_ground_patch(c, pr * (0.55 + 0.7 * sqrt(tot)), clampf(0.35 + tot * 1.4, 0.0, 1.0)))
+	var grow := Time.get_ticks_msec() / 1000.0 - float(_unfold.get(p, -100.0)) < 3.0
+	for k in plants:
+		var pl: Dictionary = plants[k]
+		var cv := float(pl["cov"])
+		var st := str(pl["state"])
+		var rng := _rng_for(p, k)
+		var count := 1 if k == "veil" else clampi(1 + int(cv * 18.0), 1, 16)
+		var spread := 0.5 + pr * sqrt(cv) * 1.1
+		for i in count:
+			var a := rng.randf() * TAU
+			var d := sqrt(rng.randf()) * spread if i > 0 else 0.6
+			var q := c + Vector2(cos(a), sin(a)) * d
+			var scl := rng.randf_range(0.75, 1.15) * (0.55 + 0.6 * minf(cv * 2.5, 1.0))
+			var node := Node3D.new()
+			node.position = Chapter3.ground(q, -0.02)
+			node.rotation.y = rng.randf() * TAU
+			n.add_child(node)
+			match k:
+				"dewfan":
+					_dewfan(node, st, folded or st == "seedling", rng)
+				"brush":
+					_brush(node, st, rng)
+				"veil":
+					_veil(node, st)
+			node.scale = Vector3.ONE * scl
+			_sway.append([node, rng.randf() * TAU, {"dewfan": 0.07, "brush": 0.025, "veil": 0.1}.get(k, 0.05)])
+			if grow and not Settings.reduced_motion:
+				node.scale = Vector3.ONE * scl * 0.35
+				var tw := node.create_tween()
+				tw.tween_property(node, "scale", Vector3.ONE * scl, 1.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT).set_delay(rng.randf() * 0.5)
+
+
+func _tint(base: Color, st: String) -> Color:
+	match st:
+		"dry":
+			return DRY
+		"stressed":
+			return base.lerp(STRESSED, 0.65)
+		"recovering":
+			return base.lerp(STRESSED, 0.3)
+		"seedling":
+			return base.lerp(DRY, 0.35)
+	return base
+
+
+## Plants lean and nod in the wind; stronger on windy patches, never with reduced motion.
+func _update_sway() -> void:
+	if _sway.is_empty():
+		return
+	var live: Array = []
+	var w := 0.0 if Settings.reduced_motion else 1.0
+	for e in _sway:
+		if not is_instance_valid(e[0]):
+			continue
+		var nd: Node3D = e[0]
+		live.append(e)
+		var ph := float(e[1])
+		var amp := float(e[2]) * w
+		nd.rotation.z = (sin(_t * 1.6 + ph) + 0.4 * sin(_t * 3.7 + ph * 2.0)) * amp
+		nd.rotation.x = sin(_t * 1.1 + ph * 1.3) * amp * 0.6
+	_sway = live
+
+
+## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
+func _leaf(parent: Node3D, length: float, width: float, col: Color) -> void:
+	Build.sphere(parent, 0.5, Mats.solid(col, 0.7), Vector3(0, length * 0.5, 0), Vector3(width, length, width * 0.18), 10)
+	Build.box(parent, Vector3(0.012, length * 0.9, 0.012), Mats.solid(col.darkened(0.3), 0.8), Vector3(0, length * 0.48, width * 0.05))
+
+
+## Dewfan: a rosette of broad, arching grey-green leaves. In harsh light it folds shut.
+func _dewfan(n: Node3D, st: String, folded: bool, rng: RandomNumberGenerator) -> void:
+	var col := _tint(DEWFAN, st)
+	var leaves := 7 + rng.randi() % 3
+	for i in leaves:
+		var a := TAU * float(i) / leaves + rng.randf_range(-0.2, 0.2)
+		var tilt := 14.0 if folded else (rng.randf_range(48.0, 62.0) if st != "dry" else 80.0)
+		var yaw := Node3D.new()
+		yaw.rotation.y = a
+		n.add_child(yaw)
+		var arm := Node3D.new()
+		arm.rotation_degrees = Vector3(tilt, 0, 0)
+		yaw.add_child(arm)
+		var c := col.lightened(rng.randf_range(-0.05, 0.12))
+		_leaf(arm, rng.randf_range(0.42, 0.56), 0.2, c)
+	# A short inner whorl of young leaves.
+	for i in 3:
+		var yaw2 := Node3D.new()
+		yaw2.rotation.y = TAU * i / 3.0 + 0.5
+		n.add_child(yaw2)
+		var arm2 := Node3D.new()
+		arm2.rotation_degrees = Vector3(18.0, 0, 0)
+		yaw2.add_child(arm2)
+		_leaf(arm2, 0.26, 0.13, col.lightened(0.18))
+	Build.sphere(n, 0.07, Mats.solid(Color(0.36, 0.3, 0.22), 0.9), Vector3(0, 0.02, 0), Vector3(1, 0.5, 1), 8)
+
+
+## Shelterbrush: a low, dense mound of small rounded clumps with wiry twigs poking out.
+func _brush(n: Node3D, st: String, rng: RandomNumberGenerator) -> void:
+	var col := _tint(BRUSH, st)
+	var blobs := 9 + rng.randi() % 4
+	for i in blobs:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * 0.38
+		var r := rng.randf_range(0.13, 0.22) * (1.0 - d * 0.6)
+		var y := 0.1 + (0.38 - d) * 0.55 + rng.randf() * 0.05
+		var c := col.lightened(rng.randf_range(-0.06, 0.16) + (y - 0.1) * 0.25)
+		Build.sphere(n, r, Mats.solid(c, 0.95), Vector3(cos(a) * d, y, sin(a) * d), Vector3(1.0, 0.8, 1.0), 8)
+	var twig := Mats.solid(col.darkened(0.45).lerp(Color(0.4, 0.32, 0.22), 0.4), 0.9)
+	for i in 7:
+		var a := TAU * i / 7.0 + rng.randf()
+		var tip := Vector3(cos(a) * rng.randf_range(0.35, 0.55), rng.randf_range(0.3, 0.55), sin(a) * rng.randf_range(0.35, 0.55))
+		Build.segment(n, Vector3(cos(a) * 0.12, 0.12, sin(a) * 0.12), tip, 0.01, twig)
+		Build.sphere(n, 0.025, Mats.solid(Color(0.85, 0.78, 0.45), 0.8), tip, Vector3.ONE, 5)
+
+
+## Veilbloom: a slender curved stem, two leaves and a pale drooping bell that glows faintly.
+func _veil(n: Node3D, st: String) -> void:
+	var stem := Mats.solid(_tint(Color(0.42, 0.58, 0.48), st), 0.7)
+	var p0 := Vector3(0, 0, 0)
+	var p1 := Vector3(0.03, 0.45, 0)
+	var p2 := Vector3(0.12, 0.82, 0)
+	var p3 := Vector3(0.2, 0.88, 0)
+	Build.segment(n, p0, p1, 0.03, stem)
+	Build.segment(n, p1, p2, 0.025, stem)
+	Build.segment(n, p2, p3, 0.02, stem)
+	for s2 in [-1.0, 1.0]:
+		var lf := Node3D.new()
+		lf.position = Vector3(0.0, 0.18 + (0.1 if s2 > 0 else 0.0), 0)
+		lf.rotation_degrees = Vector3(0, 90.0 * s2, 55.0 * s2)
+		n.add_child(lf)
+		_leaf(lf, 0.34, 0.14, _tint(Color(0.4, 0.6, 0.45), st))
+	var glow := 0.55 if st == "thriving" else 0.18
+	var bell := Mats.emissive(Color(0.9, 0.95, 1.0), glow)
+	Build.sphere(n, 0.15, bell, p3 + Vector3(0.02, -0.1, 0), Vector3(1.0, 1.25, 1.0), 12)
+	Build.sphere(n, 0.1, Mats.emissive(Color(0.7, 0.9, 1.0), glow * 1.6), p3 + Vector3(0.02, -0.2, 0), Vector3(1.0, 0.5, 1.0), 10)
+	Build.omni(n, p3 + Vector3(0, -0.1, 0), Color(0.75, 0.9, 1.0), 0.25, 2.5)
+
+
+## Moss and seedling carpet under a patch: muted greens speckled with sand, fading softly
+## into the ground at a patchy edge (no hard rim).
+func _ground_patch(c: Vector2, radius: float, density_or_tint: Variant) -> MeshInstance3D:
+	var density := 1.0 if density_or_tint is Color else float(density_or_tint)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := maxi(int(radius / 0.4), 4)
+	var segs := 56
+	var noise := FastNoiseLite.new()
+	noise.seed = int(c.x * 13.0 + c.y * 7.0)
+	noise.frequency = 0.9
+	var moss_a := Color(0.36, 0.43, 0.24)
+	var moss_b := Color(0.28, 0.38, 0.22)
+	var sand := Color(0.6, 0.48, 0.36)
+	if density_or_tint is Color:  # plain dug earth
+		moss_a = density_or_tint
+		moss_b = (density_or_tint as Color).darkened(0.15)
+		sand = moss_a
+	var pts := []
+	for ri in rings + 1:
+		var row := []
+		var r := radius * float(ri) / rings
+		for si in segs:
+			var a := TAU * si / segs
+			var q := c + Vector2(cos(a), sin(a)) * r
+			var n1 := noise.get_noise_2dv(q)
+			var n2 := noise.get_noise_2dv(q * 3.1 + Vector2(40, 40))
+			var edge := 1.0 - smoothstep(radius * 0.35, radius * (1.0 + 0.25 * n1), r)
+			var col := moss_a.lerp(moss_b, 0.5 + 0.5 * n2).lerp(sand, clampf(0.25 - n2 * 0.5, 0.0, 0.6) * (1.0 - density * 0.5))
+			col.a = clampf(edge * (0.75 + 0.35 * n1) * (0.55 + 0.45 * density), 0.0, 0.92)
+			row.append([Vector3(q.x, Terrain.height(q.x, q.y) + 0.04, q.y), col])
+		pts.append(row)
+	for ri in rings:
+		for si in segs:
+			var s2 := (si + 1) % segs
+			var a0: Array = pts[ri][si]
+			var a1: Array = pts[ri][s2]
+			var b0: Array = pts[ri + 1][si]
+			var b1: Array = pts[ri + 1][s2]
+			for v: Array in [a0, b0, b1, a0, b1, a1]:
+				st.set_color(v[1])
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _moss
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+# -------------------------------------------------------------- irrigation
+
+func _line_on_ground(n: Node3D, pts: Array, r: float, mat: Material, lift := 0.08) -> void:
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
+		var steps := maxi(int(a.distance_to(b) / 2.0), 1)
+		for s in steps:
+			var p0 := a.lerp(b, float(s) / steps)
+			var p1 := a.lerp(b, float(s + 1) / steps)
+			var seg := Build.segment(n, Chapter3.ground(p0, lift), Chapter3.ground(p1, lift), r, mat)
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Drip tape follows the shore round the lake, then runs out to the patch.
+func branch_path(p: String) -> Array:
+	var b := WorldLayout.basin_site()
+	var m := Habitat.MANIFOLD
+	var t := Habitat.patch_pos(p)
+	var a0 := (m - b).angle()
+	var a1 := (t - b).angle()
+	var da := wrapf(a1 - a0, -PI, PI)
+	var pts := [m]
+	var steps := int(absf(da) / 0.25)
+	for i in range(1, steps + 1):
+		var a := a0 + da * float(i) / float(steps)
+		pts.append(b + Vector2(cos(a), sin(a)) * 13.0)
+	pts.append(t)
+	return pts
+
+
+func _build_irrigation(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter3.IRR_TALK):
+		return
+	var m := Habitat.MANIFOLD
+	var mp := Chapter3.ground(m)
+	var built := GameState.has_flag(Chapter3.MANIFOLD)
+	if not built:
+		Build.cyl(n, 0.05, 0.05, 1.6, _steel, mp + Vector3(0, 0.8, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.5, 0.3, 0.03), _orange, mp + Vector3(0.27, 1.42, 0))
+		Build.label3d(n, "DRIP MANIFOLD SITE", mp + Vector3(0, 2.2, 0), 32, Color(1.0, 0.75, 0.4), 0.008, true)
+		var j := Works.find_job("install_manifold")
+		if not j.is_empty() and Works.job_progress(j) > 0.0:
+			var pr := Works.job_progress(j)
+			n.add_child(_ground_patch(m, 1.0 + 2.0 * pr, Color(0.36, 0.28, 0.23)))
+			_line_on_ground(n, [m, m.lerp(Vector2(14.0, 4.0), pr)], 0.06, _dark, 0.06)
+	else:
+		# Manifold: a squat tank with a small pump, valve wheels and a status lamp.
+		Build.box(n, Vector3(1.6, 0.12, 1.2), Mats.solid(Color(0.3, 0.29, 0.28), 0.8), mp + Vector3(0, 0.06, 0))
+		Build.static_box(n, Vector3(1.5, 1.0, 1.1), mp + Vector3(0, 0.5, 0))
+		Build.cyl(n, 0.42, 0.42, 0.8, Mats.solid(Color(0.85, 0.86, 0.84), 0.45, 0.2), mp + Vector3(-0.3, 0.52, 0), Vector3.ZERO, 16)
+		Build.box(n, Vector3(0.5, 0.4, 0.5), _orange, mp + Vector3(0.45, 0.32, 0))
+		for i in 3:
+			Build.torus(n, 0.08, 0.12, Mats.solid(Color(0.8, 0.2, 0.15), 0.6), mp + Vector3(-0.3 + (i - 1) * 0.3, 1.0, 0.43), Vector3(90, 0, 0))
+		var ok := Habitat.manifold_ok()
+		var lamp := Mats.emissive(Color(0.3, 1.0, 0.5) if ok else Color(1.0, 0.3, 0.2), 2.0)
+		Build.sphere(n, 0.09, lamp, mp + Vector3(0.45, 0.62, 0), Vector3.ONE, 8)
+		var txt := "DRIP MANIFOLD\n%.1f / %.1f L/min" % [minf(Habitat.total_demand(), Habitat.CAPACITY), Habitat.CAPACITY] if ok else "DRIP MANIFOLD\nSTOPPED — AIR IN LINE"
+		Build.label3d(n, txt, mp + Vector3(0, 1.9, 0), 30, Color(0.6, 1.0, 0.7) if ok else Color(1.0, 0.45, 0.35), 0.008, true)
+		# Intake hose into the lake and the feed line to the ship's tank.
+		var b := WorldLayout.basin_site()
+		_line_on_ground(n, [m, m.lerp(b, 0.25)], 0.05, _dark, 0.06)
+		_line_on_ground(n, [m, Vector2(16.0, 8.0), Vector2(14.0, 4.0)], 0.07, Mats.solid(Color(0.75, 0.73, 0.68), 0.5, 0.2), 0.08)
+		for p in Habitat.PATCH_ORDER:
+			if Habitat.has_branch(p):
+				var on := bool(Habitat.branches()[p]["on"])
+				_line_on_ground(n, branch_path(p), 0.03, _drip if on else Mats.solid(Color(0.45, 0.3, 0.25), 0.7), 0.05)
+				# Drip emitters ring the patch.
+				var c := Habitat.patch_pos(p)
+				for i in 8:
+					var a := TAU * i / 8.0
+					var q := c + Vector2(cos(a), sin(a)) * 2.6
+					Build.cyl(n, 0.04, 0.04, 0.1, Mats.solid(Color(0.2, 0.5, 0.9), 0.5), Chapter3.ground(q, 0.05), Vector3.ZERO, 6)
+	Interactable.make(n, "manifold", "Drip manifold" if built else "Lake shore: manifold site", mp, 2.4,
+		"Drip manifold: draws from the lake, feeds the shore patches and the ship tank." if built else "")
+
+
+func _build_shore(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter3.COMPARED):
+		return
+	var s := Chapter3.lake_shore()
+	var sp := Chapter3.ground(s)
+	Build.cyl(n, 0.05, 0.05, 1.0, _steel, sp + Vector3(0, 0.5, 0), Vector3.ZERO, 6)
+	Build.box(n, Vector3(0.32, 0.22, 0.03), Mats.solid(Color(0.25, 0.6, 1.0), 0.6), sp + Vector3(0.18, 0.9, 0))
+	Build.label3d(n, "WATER POINT", sp + Vector3(0, 1.4, 0), 26, Color(0.6, 0.85, 1.0), 0.007, true)
+	Interactable.make(n, "lake_shore", "Lake edge", sp, 2.0, "")
+
+
+## Cargo pad beside the ramp foot: a roller conveyor runs down from the ship's hatch
+## along the ramp edge to a steel deck with a beacon. Cargo for the rover arrives here.
+func _build_loader(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter3.IRR_TALK):
+		return
+	var lp := Chapter3.ground(Habitat.LOADER)
+	var deck := Mats.solid(Color(0.42, 0.44, 0.47), 0.5, 0.5)
+	# Deck on four feet, hazard-striped rim.
+	Build.box(n, Vector3(1.9, 0.14, 1.9), deck, lp + Vector3(0, 0.22, 0))
+	for k in 8:
+		var col := _orange if k % 2 == 0 else _dark
+		var t := -0.83 + k * 0.237
+		Build.box(n, Vector3(0.24, 0.05, 0.1), col, lp + Vector3(t, 0.3, 0.92))
+		Build.box(n, Vector3(0.24, 0.05, 0.1), col, lp + Vector3(t, 0.3, -0.92))
+	for x in [-0.8, 0.8]:
+		for z in [-0.8, 0.8]:
+			Build.box(n, Vector3(0.16, 0.3, 0.16), _dark, lp + Vector3(x, 0.08, z))
+	# Conveyor from the hatch collar down along the ramp's east edge.
+	var top := Vector3(Terrain.RAMP_X + 1.95, 1.45, 4.3)
+	var bot := Vector3(lp.x - 0.2, lp.y + 0.36, lp.z - 0.95)
+	var frame := Mats.solid(Color(0.3, 0.31, 0.33), 0.5, 0.6)
+	var dir := (bot - top)
+	var len := dir.length()
+	for s2 in [-1.0, 1.0]:
+		var off := Vector3(0.3 * s2, 0, 0)
+		Build.segment(n, top + off, bot + off, 0.04, frame)
+	var slope := rad_to_deg(atan2(top.y - bot.y, bot.z - top.z))
+	Build.box(n, Vector3(0.5, 0.025, len), Mats.solid(Color(0.13, 0.13, 0.14), 0.9), top.lerp(bot, 0.5) + Vector3(0, 0.075, 0), Vector3(slope, 0, 0))
+	var rollers := int(len / 0.35)
+	for i in rollers + 1:
+		var q := top.lerp(bot, float(i) / rollers)
+		Build.cyl(n, 0.045, 0.045, 0.56, _steel, q + Vector3(0, 0.02, 0), Vector3(0, 0, 90), 8)
+	for i in 4:
+		var q := top.lerp(bot, 0.15 + i * 0.25)
+		Build.segment(n, q + Vector3(0, -0.04, 0), Vector3(q.x, Terrain.height(q.x, q.z), q.z), 0.035, frame)
+	Build.static_box(n, Vector3(0.7, 0.5, len), top.lerp(bot, 0.5) + Vector3(0, -0.1, 0), Vector3(slope, 0, 0))
+	# Beacon post.
+	Build.cyl(n, 0.04, 0.05, 1.3, _steel, lp + Vector3(0.85, 0.75, 0.85), Vector3.ZERO, 6)
+	var on := GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED)
+	Build.sphere(n, 0.09, Mats.emissive(Color(1.0, 0.65, 0.2), 2.5 if on else 0.3), lp + Vector3(0.85, 1.45, 0.85), Vector3.ONE, 8)
+	Build.label3d(n, "CARGO PAD", lp + Vector3(0, 1.6, 0), 26, Color(1.0, 0.8, 0.45), 0.007, true)
+	_pad_pot = null
+	if on:
+		_pad_pot = Node3D.new()
+		n.add_child(_pad_pot)
+		_pad_pot.position = lp + Vector3(0, 0.29, 0)
+		_pot(_pad_pot)
+		if not GameState.has_flag("ch3_pot_out") and not Settings.reduced_motion:
+			# First time E-1 sees it: the pot rolls out of the hatch and down the belt.
+			_pad_pot.position = top + Vector3(0, 0.05, 0)
+			var tw := _pad_pot.create_tween()
+			tw.tween_interval(0.8)
+			tw.tween_property(_pad_pot, "position", bot + Vector3(0, 0.05, 0), 3.2)
+			tw.tween_property(_pad_pot, "position", lp + Vector3(0, 0.29, 0), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_callback(func() -> void: Audio.play("clunk", -8.0, 1.3))
+		GameState.set_flag("ch3_pot_out")
+	Interactable.make(n, "loader", "Cargo pad", lp, 2.2, "")
+
+
+func _pot(n: Node3D) -> void:
+	Build.cyl(n, 0.26, 0.2, 0.36, Mats.solid(Color(0.72, 0.42, 0.26), 0.8), Vector3(0, 0.18, 0), Vector3.ZERO, 12)
+	Build.cyl(n, 0.24, 0.24, 0.04, Mats.solid(Color(0.3, 0.22, 0.16), 0.95), Vector3(0, 0.35, 0), Vector3.ZERO, 12)
+	var v := Node3D.new()
+	v.position = Vector3(0, 0.36, 0)
+	v.scale = Vector3.ONE * 0.7
+	n.add_child(v)
+	_veil(v, "thriving")
+	Build.box(n, Vector3(0.45, 0.28, 0.32), Mats.solid(Color(0.75, 0.68, 0.5), 0.95), Vector3(0.45, 0.14, 0.0))
+
+
+# -------------------------------------------------------------- pod, rover
+
+func _build_pod(n: Node3D, rs: String) -> void:
+	if not rs in ["landed", "active"]:
+		return
+	var lp := Chapter3.ground(Habitat.LANDING)
+	var pod := Node3D.new()
+	pod.position = lp
+	n.add_child(pod)
+	var shell := Mats.solid(Color(0.9, 0.9, 0.88), 0.45, 0.2)
+	var scorch := Mats.solid(Color(0.22, 0.18, 0.16), 0.9)
+	Build.cyl(pod, 1.1, 1.5, 1.6, shell, Vector3(0, 0.8, 0), Vector3.ZERO, 16)
+	Build.static_box(pod, Vector3(2.4, 2.2, 2.4), Vector3(0, 1.1, 0), Vector3(0, 45, 0))
+	Build.cyl(pod, 1.55, 1.55, 0.25, scorch, Vector3(0, 0.12, 0), Vector3.ZERO, 16)
+	Build.cyl(pod, 0.6, 1.1, 0.5, shell, Vector3(0, 1.85, 0), Vector3.ZERO, 16)
+	Build.box(pod, Vector3(0.3, 0.6, 2.2), _orange, Vector3(0, 0.9, 0), Vector3(0, 45, 0))
+	Build.label3d(pod, "R-2", Vector3(0, 1.1, 1.36), 40, Color(0.15, 0.15, 0.15), 0.008)
+	var open := rs == "active"
+	var door := Node3D.new()
+	door.position = Vector3(0, 0.1, 1.3)
+	pod.add_child(door)
+	Build.box(door, Vector3(1.4, 1.3, 0.08), shell, Vector3(0, 0.65, 0))
+	door.rotation_degrees.x = 80.0 if open else 0.0
+	# Parachute lying across the ground behind the pod, striped.
+	for i in 6:
+		var a := -0.9 + i * 0.36
+		var q := Habitat.LANDING + Vector2(cos(a), sin(a) - 1.4) * 3.2
+		Build.box(n, Vector3(1.3, 0.04, 2.4), Mats.solid(Color(1.0, 0.45, 0.15) if i % 2 == 0 else Color(0.95, 0.95, 0.92), 0.95),
+			Chapter3.ground(q, 0.05), Vector3(0, -rad_to_deg(a) + 90.0, 0))
+	for i in 3:
+		Build.segment(n, lp + Vector3(0, 1.9, 0), Chapter3.ground(Habitat.LANDING + Vector2(-1.5 + i * 1.5, -3.0), 0.05), 0.01, _dark)
+	if rs == "landed":
+		Interactable.make(n, "rover", "Landing pod R-2", lp + Vector3(0, 0, 1.6), 2.6, "Earth landing pod: one rover inside, intact.")
+		if _pod_anim and not Settings.reduced_motion:
+			_pod_anim = false
+			pod.position.y += 60.0
+			var tw := pod.create_tween()
+			tw.tween_property(pod, "position:y", lp.y, 3.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_callback(func() -> void:
+				if camera != null:
+					camera.shake = 0.5
+				Audio.play("clunk", -2.0, 0.7))
+
+
+func _build_rover() -> void:
+	_rover = Node3D.new()
+	_rover.name = "Rover"
+	add_child(_rover)
+	var body := Mats.solid(Color(0.9, 0.9, 0.87), 0.4, 0.2)
+	var dark := Mats.solid(Color(0.15, 0.15, 0.16), 0.8)
+	var glass := Mats.solid(Color(0.08, 0.12, 0.16), 0.1, 0.7)
+	# Chassis: a rounded tub with a sloped nose, an orange belt line and a cargo bed.
+	Build.box(_rover, Vector3(1.2, 0.34, 1.9), body, Vector3(0, 0.66, 0.05))
+	Build.box(_rover, Vector3(1.1, 0.22, 0.5), body, Vector3(0, 0.62, -0.98), Vector3(-28, 0, 0))
+	Build.box(_rover, Vector3(1.24, 0.07, 1.94), _orange, Vector3(0, 0.5, 0.05))
+	Build.box(_rover, Vector3(1.05, 0.05, 1.15), dark, Vector3(0, 0.85, 0.38))
+	for x in [-0.55, 0.55]:
+		Build.box(_rover, Vector3(0.06, 0.16, 1.15), _steel, Vector3(x, 0.92, 0.38))
+	Build.box(_rover, Vector3(1.05, 0.16, 0.06), _steel, Vector3(0, 0.92, 0.95))
+	# Headlights and a dark sensor visor on the nose.
+	for x in [-0.36, 0.36]:
+		Build.box(_rover, Vector3(0.2, 0.08, 0.04), Mats.emissive(Color(1.0, 0.95, 0.8), 1.4), Vector3(x, 0.66, -1.2))
+	Build.box(_rover, Vector3(0.5, 0.1, 0.05), glass, Vector3(0, 0.78, -1.08), Vector3(-28, 0, 0))
+	# Rocker beams and six wheels under orange fenders.
+	for x in [-0.72, 0.72]:
+		Build.box(_rover, Vector3(0.08, 0.1, 1.7), _steel, Vector3(x, 0.45, 0.0))
+	for z in [-0.72, 0.0, 0.72]:
+		for x in [-0.78, 0.78]:
+			var w := Node3D.new()
+			w.position = Vector3(x, 0.28, z)
+			_rover.add_child(w)
+			Build.cyl(w, 0.28, 0.28, 0.24, dark, Vector3.ZERO, Vector3(0, 0, 90), 14)
+			Build.cyl(w, 0.13, 0.13, 0.26, _steel, Vector3.ZERO, Vector3(0, 0, 90), 8)
+			for k in 4:
+				Build.box(w, Vector3(0.25, 0.06, 0.06), Mats.solid(Color(0.22, 0.22, 0.23), 0.9), Vector3.ZERO, Vector3(k * 45.0, 0, 0))
+			_rover_wheels.append(w)
+			Build.box(_rover, Vector3(0.28, 0.05, 0.46), _orange, Vector3(x, 0.6, z))
+	# Mast with a camera head facing forward (-z), and a whip antenna.
+	Build.cyl(_rover, 0.035, 0.045, 0.75, _steel, Vector3(0.38, 1.2, -0.7), Vector3.ZERO, 6)
+	Build.box(_rover, Vector3(0.34, 0.18, 0.2), body, Vector3(0.38, 1.64, -0.72))
+	Build.box(_rover, Vector3(0.3, 0.1, 0.03), glass, Vector3(0.38, 1.64, -0.83))
+	_rover_light = Mats.emissive(Color(0.4, 0.95, 1.0), 1.8)
+	Build.sphere(_rover, 0.045, _rover_light, Vector3(0.3, 1.65, -0.85), Vector3.ONE, 6)
+	Build.sphere(_rover, 0.045, _rover_light, Vector3(0.46, 1.65, -0.85), Vector3.ONE, 6)
+	Build.cyl(_rover, 0.008, 0.012, 0.9, _dark, Vector3(0.48, 1.3, 0.85), Vector3.ZERO, 4)
+	Build.box(_rover, Vector3(0.28, 0.18, 0.3), Mats.solid(Color(0.75, 0.68, 0.5), 0.95), Vector3(0.32, 0.97, 0.7))
+	_build_arm(body, dark)
+	_rover_cargo = Node3D.new()
+	_rover_cargo.position = BED
+	_rover.add_child(_rover_cargo)
+	_pot(_rover_cargo)
+	_rover_cargo.visible = false
+	_rover_it = Interactable.make(_rover, "rover", "Rover R-2", Vector3.ZERO, 2.2, "Rover R-2: six wheels, a cargo bed, a folding arm, a follow camera.")
+	_rover_it.focus_bias = 1.0
+	var rp := Habitat.rover_pos()
+	_rover.position = Chapter3.ground(rp)
+	_rover.rotation.y = float(Habitat.rover().get("yaw", 0.0))
+
+
+## Painted bay beside the ramp where the rover waits while E-1 is inside.
+func _build_park(n: Node3D) -> void:
+	var c := Habitat.ROVER_PARK
+	var paint := Mats.solid(Color(0.95, 0.8, 0.35), 0.8)
+	for s2 in [-1.0, 1.0]:
+		_line_on_ground(n, [c + Vector2(1.05 * s2, -1.4), c + Vector2(1.05 * s2, 1.4)], 0.05, paint, 0.03)
+	_line_on_ground(n, [c + Vector2(-1.05, -1.4), c + Vector2(1.05, -1.4)], 0.05, paint, 0.03)
+	var lbl := Build.label3d(n, "R-2", Chapter3.ground(c + Vector2(0, 0.9), 0.06), 60, Color(0.95, 0.8, 0.35, 0.8), 0.01)
+	lbl.rotation_degrees = Vector3(-90, 0, 0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+
+
+## A two-link arm on a turret at the front-left corner; folded flat when idle.
+func _build_arm(body: Material, dark: Material) -> void:
+	Build.cyl(_rover, 0.16, 0.18, 0.12, dark, ARM_SHOULDER + Vector3(0, -0.1, 0), Vector3.ZERO, 12)
+	_arm_base = Node3D.new()
+	_arm_base.position = ARM_SHOULDER
+	_rover.add_child(_arm_base)
+	Build.box(_arm_base, Vector3(0.2, 0.16, 0.2), _orange, Vector3.ZERO)
+	_arm_upper = Node3D.new()
+	_arm_base.add_child(_arm_upper)
+	Build.box(_arm_upper, Vector3(0.1, 0.1, ARM_L1), body, Vector3(0, 0, -ARM_L1 * 0.5))
+	Build.cyl(_arm_upper, 0.07, 0.07, 0.16, dark, Vector3.ZERO, Vector3(0, 0, 90), 10)
+	_arm_elbow = Node3D.new()
+	_arm_elbow.position = Vector3(0, 0, -ARM_L1)
+	_arm_upper.add_child(_arm_elbow)
+	Build.cyl(_arm_elbow, 0.06, 0.06, 0.15, _orange, Vector3.ZERO, Vector3(0, 0, 90), 10)
+	Build.box(_arm_elbow, Vector3(0.08, 0.08, ARM_L2), _steel, Vector3(0, 0, -ARM_L2 * 0.5))
+	_arm_grip = Node3D.new()
+	_arm_grip.position = Vector3(0, 0, -ARM_L2)
+	_arm_elbow.add_child(_arm_grip)
+	Build.box(_arm_grip, Vector3(0.2, 0.08, 0.08), dark, Vector3.ZERO)
+	for s2 in [-1.0, 1.0]:
+		var fz := Node3D.new()
+		fz.position = Vector3(0.09 * s2, 0, 0)
+		_arm_grip.add_child(fz)
+		Build.box(fz, Vector3(0.03, 0.05, 0.2), _steel, Vector3(0, 0, -0.1))
+		_fingers.append(fz)
+	_arm_now = ARM_STOW
+	_arm_from = ARM_STOW
+	_arm_pose(ARM_STOW)
+
+
+## Two-link IK: point the gripper at a rover-local target, elbow up, gripper down.
+func _arm_pose(target: Vector3) -> void:
+	var d := target - ARM_SHOULDER
+	_arm_base.rotation.y = atan2(-d.x, -d.z)
+	var f := Vector2(d.x, d.z).length()
+	var h := d.y
+	var dist := clampf(Vector2(f, h).length(), 0.15, ARM_L1 + ARM_L2 - 0.02)
+	var c2 := clampf((dist * dist - ARM_L1 * ARM_L1 - ARM_L2 * ARM_L2) / (2.0 * ARM_L1 * ARM_L2), -1.0, 1.0)
+	var t2 := acos(c2)
+	var phi := atan2(h, f)
+	_arm_upper.rotation.x = phi + atan2(ARM_L2 * sin(t2), ARM_L1 + ARM_L2 * cos(t2))
+	_arm_elbow.rotation.x = -t2
+	_arm_grip.rotation.x = -(_arm_upper.rotation.x + _arm_elbow.rotation.x) - PI * 0.5
+
+
+func _set_fingers(open: bool) -> void:
+	for i in _fingers.size():
+		_fingers[i].position.x = (0.15 if open else 0.09) * (-1.0 if i == 0 else 1.0)
+
+
+## Rover errand: drive beside `at` (world), then run arm `moves`:
+## each is [rover-local target or Callable returning one, seconds, event].
+func _start_job(at: Vector3, moves: Array) -> void:
+	if _rover == null:
+		return
+	_job = {"at": Vector2(at.x, at.z), "moves": moves, "i": -1, "t": 0.0, "drive": true}
+
+
+func _world_to_rover(p: Vector3) -> Vector3:
+	return _rover.global_transform.affine_inverse() * p
+
+
+func _run_job(delta: float) -> bool:
+	if _job.is_empty():
+		return false
+	var cur := Vector2(_rover.position.x, _rover.position.z)
+	if bool(_job["drive"]):
+		# Stop so the target sits ~1.3 m off the arm's side of the nose.
+		var at: Vector2 = _job["at"]
+		var to := at - cur
+		var dist := to.length()
+		var want := atan2(-to.x, -to.y) - 0.55
+		_rover.rotation.y = lerp_angle(_rover.rotation.y, want, clampf(delta * 4.0, 0.0, 1.0))
+		if dist > 1.9:
+			var stepv := to.normalized() * minf(2.5 * delta, dist - 1.9)
+			_rover.position = Chapter3.ground(cur + stepv)
+			for w in _rover_wheels:
+				w.rotation.x -= 2.5 * delta / 0.28
+		elif absf(angle_difference(_rover.rotation.y, want)) < 0.05:
+			_job["drive"] = false
+		Habitat.set_rover_pos(Vector2(_rover.position.x, _rover.position.z), _rover.rotation.y)
+		return true
+	var moves: Array = _job["moves"]
+	var i := int(_job["i"])
+	if i >= 0:
+		var mv: Array = moves[i]
+		_job["t"] = float(_job["t"]) + delta
+		var k := clampf(float(_job["t"]) / float(mv[1]), 0.0, 1.0)
+		var tgt: Vector3 = (mv[0] as Callable).call() if mv[0] is Callable else mv[0]
+		_arm_now = _arm_from.lerp(tgt, k * k * (3.0 - 2.0 * k))
+		_arm_pose(_arm_now)
+		if k < 1.0:
+			return true
+		_arm_event(str(mv[2]))
+	i += 1
+	if i >= moves.size():
+		_job = {}
+		_sync(true)
+		return false
+	_job["i"] = i
+	_job["t"] = 0.0
+	_arm_from = _arm_now
+	return true
+
+
+func _arm_event(e: String) -> void:
+	match e:
+		"open":
+			_set_fingers(true)
+		"grip_pad":
+			_set_fingers(false)
+			if _standin != null:
+				_standin.queue_free()
+				_standin = null
+			_carry = Node3D.new()
+			add_child(_carry)
+			_pot(_carry)
+			Audio.play("clunk", -10.0, 1.5)
+		"grip_bed":
+			_set_fingers(false)
+			_rover_cargo.visible = false
+			_carry = Node3D.new()
+			add_child(_carry)
+			_pot(_carry)
+		"drop_bed":
+			_set_fingers(true)
+			if _carry != null:
+				_carry.queue_free()
+				_carry = null
+			_rover_cargo.visible = true
+			Audio.play("clunk", -8.0, 1.2)
+		"drop_ground":
+			_set_fingers(true)
+			if _carry != null:
+				var c := _carry
+				_carry = null
+				var tw := c.create_tween()
+				tw.tween_property(c, "scale", Vector3.ONE * 0.05, 0.6).set_delay(0.3)
+				tw.tween_callback(c.queue_free)
+				_burst(c.global_position, Color(0.5, 0.4, 0.3, 0.9), 24, 1.4, 0.1)
+		"stow":
+			_set_fingers(false)
+
+
+func _update_rover(delta: float) -> void:
+	if _rover == null:
+		return
+	if _carry != null:
+		_carry.global_position = _arm_grip.global_position - Vector3(0, 0.5, 0)
+		_carry.rotation.y = _rover.rotation.y
+	if _run_job(delta):
+		return
+	var r := Habitat.rover()
+	var cur := Vector2(_rover.position.x, _rover.position.z)
+	var speed := 0.0
+	if bool(r["follow"]) and player != null:
+		var back := player.global_position + player.global_basis.z * 3.2
+		var goal := Vector2(back.x, back.z)
+		var to := goal - cur
+		var dist := to.length()
+		var pdist := cur.distance_to(Vector2(player.global_position.x, player.global_position.z))
+		if dist > 0.6 and pdist > 2.6:
+			speed = clampf(dist * 1.8, 0.0, 8.0)
+			var stepv := to.normalized() * minf(speed * delta, dist)
+			var nxt := cur + stepv
+			# Never drive into the ship hull.
+			if not Works.SHIP_KEEP_OUT.grow(-2.0).has_point(nxt):
+				cur = nxt
+			var want := atan2(-to.x, -to.y)
+			_rover.rotation.y = lerp_angle(_rover.rotation.y, want, clampf(delta * 5.0, 0.0, 1.0))
+	if absf(cur.x) > Terrain.BOUND - 2.0 or absf(cur.y) > Terrain.BOUND - 2.0:
+		cur = cur.clamp(Vector2.ONE * -(Terrain.BOUND - 2.0), Vector2.ONE * (Terrain.BOUND - 2.0))
+	var g := Terrain.height(cur.x, cur.y)
+	_rover.position = Vector3(cur.x, g, cur.y)
+	# Pitch with the ground along the heading.
+	var fwd := Vector2(-sin(_rover.rotation.y), -cos(_rover.rotation.y))
+	var pitch := atan2(Terrain.height(cur.x + fwd.x, cur.y + fwd.y) - Terrain.height(cur.x - fwd.x, cur.y - fwd.y), 2.0)
+	_rover.rotation.x = lerpf(_rover.rotation.x, pitch, clampf(delta * 4.0, 0.0, 1.0))
+	for w in _rover_wheels:
+		w.rotation.x -= speed * delta / 0.3
+	if _rover_light != null:
+		_rover_light.emission_energy_multiplier = 1.8 if bool(r["follow"]) else (0.6 + 0.6 * sin(_t * 3.0))
+	Habitat.set_rover_pos(cur, _rover.rotation.y)
+
+
+# ---------------------------------------------------------------- effects
+
+func _on_fx(kind: String, pos: Vector3) -> void:
+	match kind:
+		"water", "fill":
+			_burst(pos + Vector3(0, 0.6, 0), Color(0.55, 0.8, 1.0, 0.9), 40, 2.2, 0.08)
+			if kind == "water":
+				var near: Array = Habitat.nearest_patch(Vector2(pos.x, pos.z))
+				_unfold[str(near[0])] = Time.get_ticks_msec() / 1000.0
+				_sync(true)
+		"plant", "sample", "unload":
+			_burst(pos + Vector3(0, 0.2, 0), Color(0.5, 0.4, 0.3, 0.9), 30, 1.6, 0.1)
+			if kind == "unload" and _rover != null and not Settings.reduced_motion:
+				var spot := Chapter3.ground(Vector2(pos.x, pos.z))
+				var above := func() -> Vector3: return _world_to_rover(spot + Vector3(0, 1.1, 0))
+				var down := func() -> Vector3: return _world_to_rover(spot + Vector3(0, 0.55, 0))
+				_start_job(spot, [
+					[BED + Vector3(0, 1.0, 0), 0.8, "open"],
+					[BED + Vector3(0, 0.5, 0), 0.5, "grip_bed"],
+					[BED + Vector3(0, 1.0, 0), 0.5, ""],
+					[above, 1.0, ""],
+					[down, 0.6, "drop_ground"],
+					[above, 0.5, ""],
+					[ARM_STOW, 0.8, "stow"],
+				])
+			if kind != "sample":
+				var near2: Array = Habitat.nearest_patch(Vector2(pos.x, pos.z))
+				_unfold[str(near2[0])] = Time.get_ticks_msec() / 1000.0
+		"bleed":
+			_burst(pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 0.95, 0.7), 50, 3.0, 0.14)
+		"load":
+			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 16, 1.2, 0.1)
+			if _rover != null and not Settings.reduced_motion:
+				var pad := pos + Vector3(0, 0.29, 0)
+				_rover_cargo.visible = false
+				var stand := func() -> Vector3: return _world_to_rover(pad + Vector3(0, 1.0, 0))
+				var grab := func() -> Vector3: return _world_to_rover(pad + Vector3(0, 0.5, 0))
+				_start_job(pos, [
+					[ARM_STOW + Vector3(0, 0.5, -0.3), 0.6, "open"],
+					[stand, 0.9, ""],
+					[grab, 0.6, "grip_pad"],
+					[stand, 0.6, ""],
+					[BED + Vector3(0, 1.0, 0), 1.0, ""],
+					[BED + Vector3(0, 0.5, 0), 0.5, "drop_bed"],
+					[BED + Vector3(0, 1.0, 0), 0.4, ""],
+					[ARM_STOW, 0.8, "stow"],
+				])
+				_standin = Node3D.new()
+				add_child(_standin)
+				_standin.position = pad
+				_pot(_standin)
+		"unpack", "branch":
+			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 30, 2.0, 0.12)
+
+
+func _burst(pos: Vector3, c: Color, amount: int, speed: float, size: float) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = amount if not Settings.reduced_motion else amount / 3
+	p.lifetime = 1.2
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 50.0
+	p.gravity = Vector3(0, -6, 0)
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	q.material = Mats.particle(c)
+	p.mesh = q
+	p.color = c
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
+
+
+func _on_effect(e: String) -> void:
+	if e == "pod_landed":
+		_pod_anim = true
+		_sync(true)
