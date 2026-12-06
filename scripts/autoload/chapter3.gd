@@ -297,7 +297,7 @@ func handles(id: String) -> bool:
 		return false
 	if id.begins_with("patch_"):
 		return Habitat.PATCHES.has(id.substr(6))
-	return id in ["terminal", "lab", "grow_room", "seed_bank", "grow_tray", "lake_shore", "manifold", "rover", "loader"]
+	return id in ["terminal", "lab", "grow_room", "seed_bank", "grow_tray", "lake_shore", "manifold", "rover", "loader", "rover_bay"]
 
 
 ## What [E] does at a survey flag right now.
@@ -373,6 +373,10 @@ func prompt(id: String) -> String:
 			if f(POTTED) and not f(LOADED):
 				return "Load the Veilbloom onto the rover"
 			return "Cargo pad"
+		"rover_bay":
+			if rover_parked():
+				return "Call R-2 out: follow me"
+			return "Park R-2 here (it waits in its bay)"
 	return "Interact"
 
 
@@ -384,8 +388,13 @@ func availability(id: String) -> String:
 				if int(hb()["canister"]) <= 0:
 					return "The canister is empty. Fill it at the lake edge."
 			"veil":
+				if Habitat.is_night():
+					return _dark_text()
 				if not Habitat.rover_near(Habitat.patch_pos(p), 8.0):
 					return "The Veilbloom is on the rover. Bring the rover here first (it follows you)."
+			"plant":
+				if Habitat.is_night():
+					return _dark_text()
 		return ""
 	match id:
 		"grow_tray", "seed_bank":
@@ -403,6 +412,10 @@ func availability(id: String) -> String:
 			if f(POTTED) and not f(LOADED) and not Habitat.rover_near(Habitat.LOADER, 7.0):
 				return "Bring the rover to the cargo pad first. It follows you; call it with [E] if it is waiting."
 	return ""
+
+
+func _dark_text() -> String:
+	return "Too dark and too cold to plant: the ground is near freezing and the roots would not take. Plant by daylight (sunrise in %d min; the terminal can rest until morning)." % int(ceil(Habitat.until_sunrise()))
 
 
 func act(id: String, _args: Dictionary = {}) -> Dictionary:
@@ -439,7 +452,25 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 			return _rover()
 		"loader":
 			return _loader()
+		"rover_bay":
+			var r := Habitat.rover()
+			if rover_parked():
+				r["follow"] = true
+				r["goto"] = []
+				Habitat.changed.emit()
+				return {"ok": true, "info": "R-2 rolls out of its bay and follows you."}
+			r["follow"] = false
+			r["goto"] = [Habitat.ROVER_PARK.x, Habitat.ROVER_PARK.y, PI]
+			Habitat.changed.emit()
+			Mission.autosave_requested.emit("rover_bay")
+			return {"ok": true, "info": "R-2 parks in its bay and waits there. Call it from this post, or press [E] beside it."}
 	return {"ok": false, "reason": "Nothing to do here."}
+
+
+## R-2 is waiting in (or driving into) its bay beside the ramp.
+func rover_parked() -> bool:
+	var r := Habitat.rover()
+	return not bool(r["follow"]) and (not (r.get("goto", []) as Array).is_empty() or Habitat.rover_near(Habitat.ROVER_PARK, 1.5))
 
 
 func _veil_text() -> String:
@@ -639,6 +670,7 @@ func _rover() -> Dictionary:
 		Mission.autosave_requested.emit("rover")
 		return {"ok": true, "anim": "happy", "info": "Rover unpacked. It follows you; press [E] beside it to make it wait."}
 	r["follow"] = not bool(r["follow"])
+	r["goto"] = []
 	Habitat.changed.emit()
 	var cargo := " Carrying: Veilbloom pot." if str(r["cargo"]) == "veil" else " Cargo bed empty."
 	return {"ok": true, "info": ("Rover following." if bool(r["follow"]) else "Rover waiting here.") + cargo}

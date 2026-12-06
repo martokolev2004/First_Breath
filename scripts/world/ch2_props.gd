@@ -444,6 +444,14 @@ func _sync_all(force: bool) -> void:
 	n = _group("basin", sig, force)
 	if n != null:
 		_build_basin(n)
+	# Boulders choking the Long Dune's saddle (fewer as the heavy unit breaks them).
+	sig = str(Works.w()["cleared"])
+	var cj := Works.robot_job()
+	if not cj.is_empty() and str(cj["kind"]) == "clear_boulders" and str(cj["state"]) == "working":
+		sig += "p%d" % int(Works.job_progress(cj) * 4.0)
+	n = _group("saddle", sig, force)
+	if n != null:
+		_build_saddle(n)
 	# Route: draft ghost, laid pipe, pump.
 	var rt: Dictionary = Works.w()["route"]
 	sig = str(rt["draft"]) + str(rt["confirmed"]) + str(rt["laid"]) + str(Works.w()["water"]["pump"]) + _fl(Chapter2.WATER_TALK) + _fl(Chapter2.INSTALLED) + _fl(Chapter2.ROCK_CLEAR)
@@ -814,6 +822,39 @@ func _pipe_body(parent: Node3D, a: Vector3, b: Vector3) -> void:
 func _route_anchor(parent: Node3D, p: Vector3, mat: Material) -> void:
 	Build.box(parent, Vector3(0.3, 0.5, 0.3), mat, p + Vector3(0, 0.25, 0))
 	Build.box(parent, Vector3(0.5, 0.06, 0.5), mat, p + Vector3(0, 0.02, 0))
+
+
+func _build_saddle(n: Node3D) -> void:
+	var stones := WorldLayout.saddle_boulders()
+	var gone := 0
+	if Works.cleared("saddle"):
+		gone = stones.size()
+	else:
+		var cj := Works.robot_job()
+		if not cj.is_empty() and str(cj["kind"]) == "clear_boulders" and str(cj["state"]) == "working":
+			gone = int(Works.job_progress(cj) * 4.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	for i in stones.size():
+		var q: Vector2 = stones[i]["pos"]
+		var yaw := rng.randf_range(0, 360)
+		if i >= gone:
+			var s := rng.randf_range(1.5, 1.9)
+			RockFactory.place(n, Chapter2.ground(q, -0.35), Vector3(s * 1.1, s * 0.9, s), yaw, i % 8, true, Color(0.55, 0.47, 0.4))
+			RockFactory.place(n, Chapter2.ground(q + Vector2(0.9, 0.6), -0.1), Vector3(0.6, 0.45, 0.5), yaw + 40.0, (i + 3) % 8, false, Color(0.5, 0.43, 0.37))
+		else:
+			# Rubble left where a boulder was broken.
+			for k in 5:
+				var o := Vector2(rng.randf_range(-1.3, 1.3), rng.randf_range(-1.3, 1.3))
+				var sc := rng.randf_range(0.2, 0.45)
+				RockFactory.place(n, Chapter2.ground(q + o, -0.05), Vector3(sc, sc * 0.6, sc), rng.randf_range(0, 360), k % 8, false, Color(0.52, 0.45, 0.39))
+	var c := WorldLayout.saddle()
+	if gone < stones.size():
+		Interactable.make(n, "", "Boulders in the saddle", Chapter2.ground(c + Vector2(-3.2, 0.0)), 3.0,
+			"The Long Dune's only low saddle, choked with loose boulders. The pump cannot lift water over the dune's crest, so a pipe has to come through here or go around the north end. The heavy unit could break them.", false).scan_range = 24.0
+	else:
+		Interactable.make(n, "", "Dune saddle", Chapter2.ground(c + Vector2(-3.2, 0.0)), 3.0,
+			"The saddle through the Long Dune, cleared by the heavy unit. A pipe can pass here.", false).scan_range = 18.0
 
 
 func _build_route(n: Node3D) -> void:

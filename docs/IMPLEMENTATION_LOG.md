@@ -428,3 +428,31 @@
   the heavy unit's place. The work area is a proper workshop: steel bench with drawers, vice,
   fabricator with a glowing build plate, work lamp, red tool cabinet, parts bins and a marked zone.
 - Checks: `test_runner` 210/210; `playthrough` 51/51; `playthrough_ch2` 74/74; `playthrough_ch3` 45/45.
+
+## Feedback round — longer chapters (part 1)
+
+- **Deeper cave**: east of the cavity floor a sloping passage leads down to a lower hall
+  (`Cave.DEEP_Y`, colder: drain ×2.3). Teal crystal prisms beside a dark ore seam (scan/E: journal
+  reading, hint for the future mine) and a frozen ice stream with a meltwater trickle, cascade and
+  sink. Chalk arrows, stalagmites, icicles, lights.
+- **Pipe route**: the Long Dune (`Terrain.ridge`) west of the basin rises above `Works.LIFT_MAX`
+  (2.6 m over the intake): segments over it are refused ("too high to pump over"). Its saddle is
+  blocked by four boulders; a route through it queues `clear_boulders` (needs the drill) before
+  the pipe goes in. The construction view draws the crest, the saddle and the boulders.
+- **Lake care**: slower pump (14 m³/min); after the first clog silt builds up in the strainer
+  (warning at 80%, clog at 100%; "clean the strainer" resets it). Evaporation by daylight,
+  strongest at noon, none at night.
+- **Day/night**: `Habitat.is_night()`; no growth at night, drying at half speed; planting and
+  planting-out refused in the dark with time to sunrise; colder outside at night (drain ×1.5,
+  HUD cold panel); Dewfan folds, Shelterbrush huddles, Veilbloom glows brighter.
+- **Stuck at the cargo pad**: the tilted conveyor collider was a wedge E-1 could get trapped under
+  (probe: zero movement in all 8 directions beside the ramp). It is now an upright wall that stops
+  short of the pad, and the narrow wedge between the ramp's east edge and that wall is filled.
+- **Safety net**: the pause menu has "Stuck? Move E-1 to a safe spot" (ramp foot outside, cave
+  entry, start spot aboard); time, charge and progress are kept.
+- **R-2 bay**: a call post beside the bay parks R-2 there (it drives in and waits) or calls it out
+  to follow again.
+- **Garage**: the broken MX-3 mining unit (teaser); design of the mine/furnace chapter in
+  `docs/FUTURE_CHAPTER.md`.
+- Not wired in yet: `scripts/autoload/weather.gd` (storms) is written but not registered as an
+  autoload; storms, new species, far beds and the ship-parts side quest come next.

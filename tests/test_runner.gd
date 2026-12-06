@@ -194,6 +194,9 @@ func _run_all() -> void:
 
 
 ## Runs the Works simulation in game minutes until cond() holds (or the limit passes).
+var maintain_strainer := true
+
+
 func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
 	var t := 0.0
 	while t < limit_minutes:
@@ -202,28 +205,45 @@ func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
 		Works.step(0.5)
 		GameState.advance_clock(0.5)
 		t += 0.5
+		# Over the long Chapter 3 runs E-1 keeps the intake strainer clean, as a player would.
+		if maintain_strainer and GameState.has_flag(Chapter3.BRIEF) and Works.pump_fault() == "clog":
+			Works.clear_clog()
 	return cond.call()
 
 
-## Greedy route search used only by the tests: proves a valid route exists.
+## Greedy route search used only by the tests: proves a valid route exists. It heads for
+## the Long Dune's saddle first (the crest is too high to pump over), then the basin.
 static func find_route() -> Array:
 	var anchors := []
 	var p := WorldLayout.intake()
-	var goal := WorldLayout.basin_site()
+	var sd := WorldLayout.saddle()
+	var goals := [sd + Vector2(-7.0, 0.0), sd + Vector2(7.0, 0.0), WorldLayout.basin_site()]
+	var gi := 0
 	for step in 12:
+		var goal: Vector2 = goals[gi]
+		if gi < goals.size() - 1 and p.distance_to(goal) < 4.0:
+			gi += 1
+			goal = goals[gi]
 		if p.distance_to(goal) < 20.0:
 			var c := Works.check_route(anchors + [[goal.x, goal.y]])
-			if bool(c["valid"]):
-				return anchors + [[goal.x, goal.y]]
+			var sg: Dictionary = (c["segments"] as Array).back()
+			var an: Dictionary = (c["anchors"] as Array).back()
+			if str(sg["reason"]) == "" and str(an["reason"]) == "":
+				anchors.append([goal.x, goal.y])
+				p = goal
+				if gi == goals.size() - 1:
+					return anchors
+				gi += 1
+				continue
 		var best: Variant = null
 		for dist in [20.0, 16.0, 12.0, 8.0]:
 			for off in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0, 60.0, -60.0]:
 				var dir := (goal - p).normalized().rotated(deg_to_rad(off))
 				var q: Vector2 = p + dir * minf(dist, p.distance_to(goal))
 				var c2 := Works.check_route(anchors + [[q.x, q.y]])
-				var sg: Dictionary = (c2["segments"] as Array).back()
-				var an: Dictionary = (c2["anchors"] as Array).back()
-				if str(sg["reason"]) == "" and str(an["reason"]) == "":
+				var sg2: Dictionary = (c2["segments"] as Array).back()
+				var an2: Dictionary = (c2["anchors"] as Array).back()
+				if str(sg2["reason"]) == "" and str(an2["reason"]) == "":
 					best = q
 					break
 			if best != null:
@@ -363,12 +383,20 @@ func _chapter2() -> void:
 	var route := find_route()
 	var rc := Works.check_route(route)
 	check(bool(rc["valid"]), "a valid route exists (%d anchors, %.0f m)" % [route.size(), float(rc["length"])])
+	print("-- chapter 2: the Long Dune")
+	var over := Works.check_route([[-40.0, 16.0], [-20.0, 16.0]])
+	var over_why := str(over["segments"][1]["reason"])
+	check(over_why.contains("lifts"), "a pipe over the dune crest is refused: %s" % over_why)
+	check((rc["clearing"] as Array).has("saddle"), "the route through the saddle needs the boulders cleared")
+	var thru := Works.check_route([[-36.0, 6.0], [WorldLayout.saddle().x + 7.0, 6.0]])
+	check(str(thru["segments"][1]["reason"]) == "" and (thru["segments"][1]["clear"] as Array).has("saddle"), "boulders in the saddle are clearable, not a dead end")
 	Works.set_draft(route)
 
 	print("-- chapter 2: save during a queued job charges once")
 	var alloy0 := Works.inv("alloy")
 	var poly0 := Works.inv("polymer")
 	check(bool(Works.confirm_route()["ok"]), "route confirmed: fabrication and installation queued")
+	check(Works.has_open("clear_boulders"), "confirming the route queues the saddle clearing")
 	check(Works.reserved("polymer") == int(rc["cost"]["polymer"]), "pipe inputs reserved on confirm")
 	Works.step(1.0)
 	GameState.data["player"] = {"scene": "exterior", "spawn": "", "pos": [0.0, 0.5, 12.0], "yaw": 0.0}
@@ -392,6 +420,7 @@ func _chapter2() -> void:
 	run_until(func() -> bool: return GameState.has_flag(Chapter2.INSTALLED), 300.0)
 	check(GameState.has_flag(Chapter2.BASIN_DUG) and GameState.has_flag(Chapter2.ROCK_CLEAR), "basin dug and rockfall cleared")
 	check(GameState.has_flag(Chapter2.INSTALLED) and Works.pipeline_complete(), "pipeline installed and connected")
+	check(Works.cleared("saddle") and Works.anchor_ok_on_saddle(), "the heavy unit cleared the saddle before the pipe went through")
 	check(Works.inv("pump_unit") == 0 and Works.inv("pipe_segment") == 0, "installation used the pump and the pipe once")
 
 	print("-- chapter 2: interrupted pump")
@@ -417,6 +446,22 @@ func _chapter2() -> void:
 	print("-- chapter 2: lake and verification")
 	run_until(func() -> bool: return GameState.has_flag(Chapter2.LAKE_FULL), 60.0)
 	check(Works.lake() >= Works.LAKE_TARGET, "lake reaches %d m³" % int(Works.lake()))
+	print("-- chapter 2: lake care")
+	check(Works.silt() > 0.05, "pumping silts the strainer up again (%d%%)" % int(Works.silt() * 100.0))
+	var clock0 := GameState.clock()
+	GameState.data["clock"] = floorf(clock0 / 1440.0) * 1440.0 + 12.0 * 60.0
+	var evap_noon := Works.evaporation()
+	GameState.data["clock"] = floorf(clock0 / 1440.0) * 1440.0 + 1440.0 + 60.0
+	var evap_night := Works.evaporation()
+	GameState.data["clock"] = clock0
+	check(evap_noon > evap_night * 4.0, "the sun drives evaporation (noon %.2f, night %.2f m³/min)" % [evap_noon, evap_night])
+	Works.w()["water"]["silt"] = 0.98
+	Works.set_pump(true)
+	run_until(func() -> bool: return Works.pump_fault() == "clog", 20.0)
+	check(Works.pump_fault() == "clog", "a full strainer stops the pump again")
+	Mission.act("strainer")
+	check(Works.pump_fault() == "" and Works.silt() == 0.0, "cleaning resets the strainer")
+	Works.set_pump(false)
 	Mission.act("lake_gauge")
 	check(GameState.has_flag(Chapter2.INSPECTED), "lake readings inspected")
 	var done := [false]
@@ -464,6 +509,22 @@ func _chapter3() -> void:
 		check(sl < 12.0 and not blocked, "patch %s is open, drivable ground (slope %.0f°)" % [p, sl])
 	check(Habitat.unsuitable("dunes", "dewfan") != "" and Habitat.unsuitable("dunes", "brush") != "", "the far dunes suit neither plant")
 
+	print("-- chapter 3: day and night")
+	var cn0 := GameState.clock()
+	var dn0 := floorf(cn0 / 1440.0) * 1440.0
+	GameState.data["clock"] = dn0 + 23.0 * 60.0
+	check(Habitat.is_night() and is_equal_approx(Habitat.until_sunrise(), 420.0), "23:00 is night, sunrise in 7 h")
+	Habitat.water("inlet")
+	var pl := {"cov": 0.2, "dry": 0.0, "state": "thriving", "grace": 0.0, "watered": true, "origin": "test", "since": 0.0}
+	Habitat._grow("inlet", "dewfan", pl, 30.0, 240.0)
+	check(is_equal_approx(float(pl["cov"]), 0.2), "plants are closed at night: no growth")
+	GameState.data["clock"] = dn0 + 1440.0 + 8.0 * 60.0
+	Habitat.water("inlet")
+	Habitat._grow("inlet", "dewfan", pl, 30.0, 240.0)
+	check(float(pl["cov"]) > 0.2, "by day they grow again (cover %.3f)" % float(pl["cov"]))
+	(Habitat.h()["hand"] as Dictionary).clear()
+	GameState.data["clock"] = cn0
+
 	print("-- chapter 3: samples and comparison")
 	check(Mission.prompt("patch_inlet").begins_with("Take a ground sample"), "flags offer ground samples")
 	Mission.act("patch_inlet")
@@ -485,6 +546,11 @@ func _chapter3() -> void:
 	check(GameState.has_flag(Chapter3.STARTERS_TAKEN), "E-1 carries the seedling trays out")
 
 	print("-- chapter 3: planting and hand watering")
+	var cday := GameState.clock()
+	GameState.data["clock"] = floorf(cday / 1440.0) * 1440.0 + 21.0 * 60.0
+	var dark := Mission.act("patch_inlet")
+	check(not bool(dark["ok"]) and str(dark["reason"]).contains("daylight"), "no planting in the dark: %s" % dark.get("reason", ""))
+	GameState.data["clock"] = cday
 	check(Mission.prompt("patch_inlet").contains("Plant Dewfan") and Mission.prompt("patch_inlet").contains("good"), "prompt shows suitability: %s" % Mission.prompt("patch_inlet"))
 	check(Mission.prompt("patch_east").contains("poor"), "a poor site says why: %s" % Mission.prompt("patch_east"))
 	Mission.act("patch_inlet")
@@ -543,6 +609,12 @@ func _chapter3() -> void:
 	check(GameState.has_flag(Chapter3.ROVER_LANDED) and GameState.clock() >= eta, "rover pod lands in its window")
 	Mission.act("rover")
 	check(GameState.has_flag(Chapter3.ROVER_ACTIVE) and bool(Habitat.rover()["follow"]), "rover unpacked, following")
+	check(Mission.prompt("rover_bay").begins_with("Park R-2"), "the bay post offers to park R-2")
+	Mission.act("rover_bay")
+	check(not bool(Habitat.rover()["follow"]) and Chapter3.rover_parked(), "R-2 drives into its bay and waits")
+	check(Mission.prompt("rover_bay").begins_with("Call R-2"), "the post then calls it out again")
+	Mission.act("rover_bay")
+	check(bool(Habitat.rover()["follow"]) and (Habitat.rover()["goto"] as Array).is_empty(), "called out: R-2 follows again")
 	run_until(func() -> bool: return GameState.has_flag(Chapter3.VEIL_READY), 600.0)
 	check(GameState.has_flag(Chapter3.VEIL_READY), "Veilbloom raised in the grow room")
 	Mission.act("grow_tray")

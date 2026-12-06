@@ -612,6 +612,21 @@ func close_pause() -> void:
 		player.controls_locked = false
 
 
+## Safety net when E-1 is wedged somewhere: back to the scene's safe spawn (the ramp foot
+## outside, the cave entry, the start spot aboard). Time, charge and progress are kept.
+func can_unstick() -> bool:
+	return world != null and GameState.active and _mode_before_menu == Mode.PLAY and player != null and not player.is_climbing()
+
+
+func unstick() -> void:
+	if not can_unstick():
+		return
+	close_pause()
+	var spawn: String = str({"exterior": "ramp_outside", "cave": "entry"}.get(world_name, "start"))
+	await enter_world(world_name, spawn)
+	ui.hud.toast("E-1 moved to a safe spot.", "info")
+
+
 func save_block_reason() -> String:
 	if world == null or not GameState.active:
 		return "Nothing to save."

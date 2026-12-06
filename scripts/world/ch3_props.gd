@@ -105,14 +105,15 @@ func _sync(force: bool) -> void:
 	if not brief:
 		return
 	var folded := Habitat.is_folded()
+	var night := Habitat.is_night()
 	for p in Habitat.PATCH_ORDER:
-		var sig := "f%s" % folded
+		var sig := "f%s%s" % [folded, night]
 		for k in Habitat.plants_in(p):
 			var pl: Dictionary = Habitat.plants_in(p)[k]
 			sig += "|%s%.2f%s%s" % [k, snappedf(float(pl["cov"]), 0.02), pl["state"], pl["watered"]]
 		n = _group("plants_" + p, sig, force)
 		if n != null:
-			_build_patch(n, p, folded)
+			_build_patch(n, p, folded, night)
 	var hb := Habitat.h()
 	var sig2 := _fl(Chapter3.IRR_TALK) + _fl(Chapter3.MANIFOLD_MARK) + _fl(Chapter3.MANIFOLD) + str(hb["branches"]) + str(hb["fault"])
 	var j := Works.find_job("install_manifold")
@@ -163,7 +164,7 @@ func _rng_for(p: String, k: String) -> RandomNumberGenerator:
 	return r
 
 
-func _build_patch(n: Node3D, p: String, folded: bool) -> void:
+func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 	var plants := Habitat.plants_in(p)
 	if plants.is_empty():
 		return
@@ -191,12 +192,14 @@ func _build_patch(n: Node3D, p: String, folded: bool) -> void:
 			n.add_child(node)
 			match k:
 				"dewfan":
-					_dewfan(node, st, folded or st == "seedling", rng)
+					_dewfan(node, st, folded or night or st == "seedling", rng)
 				"brush":
 					_brush(node, st, rng)
 				"veil":
-					_veil(node, st)
+					_veil(node, st, night)
 			node.scale = Vector3.ONE * scl
+			if night and k == "brush":
+				node.scale = Vector3(scl * 0.9, scl * 0.72, scl * 0.9)  # huddled against the cold
 			_sway.append([node, rng.randf() * TAU, {"dewfan": 0.07, "brush": 0.025, "veil": 0.1}.get(k, 0.05)])
 			if grow and not Settings.reduced_motion:
 				node.scale = Vector3.ONE * scl * 0.35
@@ -288,7 +291,7 @@ func _brush(n: Node3D, st: String, rng: RandomNumberGenerator) -> void:
 
 
 ## Veilbloom: a slender curved stem, two leaves and a pale drooping bell that glows faintly.
-func _veil(n: Node3D, st: String) -> void:
+func _veil(n: Node3D, st: String, night := false) -> void:
 	var stem := Mats.solid(_tint(Color(0.42, 0.58, 0.48), st), 0.7)
 	var p0 := Vector3(0, 0, 0)
 	var p1 := Vector3(0.03, 0.45, 0)
@@ -303,7 +306,7 @@ func _veil(n: Node3D, st: String) -> void:
 		lf.rotation_degrees = Vector3(0, 90.0 * s2, 55.0 * s2)
 		n.add_child(lf)
 		_leaf(lf, 0.34, 0.14, _tint(Color(0.4, 0.6, 0.45), st))
-	var glow := 0.55 if st == "thriving" else 0.18
+	var glow := (0.55 if st == "thriving" else 0.18) * (2.2 if night else 1.0)
 	var bell := Mats.emissive(Color(0.9, 0.95, 1.0), glow)
 	Build.sphere(n, 0.15, bell, p3 + Vector3(0.02, -0.1, 0), Vector3(1.0, 1.25, 1.0), 12)
 	Build.sphere(n, 0.1, Mats.emissive(Color(0.7, 0.9, 1.0), glow * 1.6), p3 + Vector3(0.02, -0.2, 0), Vector3(1.0, 0.5, 1.0), 10)
@@ -483,7 +486,37 @@ func _build_loader(n: Node3D) -> void:
 	for i in 4:
 		var q := top.lerp(bot, 0.15 + i * 0.25)
 		Build.segment(n, q + Vector3(0, -0.04, 0), Vector3(q.x, Terrain.height(q.x, q.z), q.z), 0.035, frame)
-	Build.static_box(n, Vector3(0.7, 0.5, len), top.lerp(bot, 0.5) + Vector3(0, -0.1, 0), Vector3(slope, 0, 0))
+	# Collision: an upright wall under the belt, flat on the ground and stopping short of
+	# the deck, so nothing can wedge itself between the tilted belt, the ramp and the pad.
+	var ta := Vector2(top.x, top.z)
+	var tb := Vector2(bot.x, bot.z) - Vector2(bot.x - top.x, bot.z - top.z).normalized() * 0.35
+	var flat := ta.distance_to(tb)
+	var mid2 := (ta + tb) * 0.5
+	var yaw := rad_to_deg(atan2(tb.x - ta.x, tb.y - ta.y))
+	Build.static_box(n, Vector3(0.6, 1.4, flat), Vector3(mid2.x, Terrain.height(mid2.x, mid2.y) + 0.6, mid2.y), Vector3(0, yaw, 0))
+	# Fill the narrow wedge between the ramp's east edge and that wall, so E-1 cannot drive
+	# into it and jam: a solid block from the ramp edge to the wall's west face, up to where
+	# the gap is wide enough to turn round in.
+	var along := (tb - ta).normalized()
+	var west := Vector2(-along.y, along.x) if along.y > 0.0 else Vector2(along.y, -along.x)
+	var edge_x := Terrain.RAMP_X + 1.52
+	var z_end := ta.y + (tb.y - ta.y) * 0.75
+	var w0 := ta + west * 0.3
+	var w1 := w0 + along * ((z_end - ta.y) / maxf(along.y, 0.01))
+	var pts := PackedVector3Array()
+	for y in [-0.3, 1.3]:
+		pts.append(Vector3(edge_x, y, ta.y))
+		pts.append(Vector3(maxf(w0.x, edge_x + 0.05), y, w0.y))
+		pts.append(Vector3(w1.x, y, w1.y))
+		pts.append(Vector3(edge_x, y, w1.y))
+	var fill := StaticBody3D.new()
+	fill.collision_mask = 0
+	var fcs := CollisionShape3D.new()
+	var fsh := ConvexPolygonShape3D.new()
+	fsh.points = pts
+	fcs.shape = fsh
+	fill.add_child(fcs)
+	n.add_child(fill)
 	# Beacon post.
 	Build.cyl(n, 0.04, 0.05, 1.3, _steel, lp + Vector3(0.85, 0.75, 0.85), Vector3.ZERO, 6)
 	var on := GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED)
@@ -627,6 +660,12 @@ func _build_park(n: Node3D) -> void:
 	var lbl := Build.label3d(n, "R-2", Chapter3.ground(c + Vector2(0, 0.9), 0.06), 60, Color(0.95, 0.8, 0.35, 0.8), 0.01)
 	lbl.rotation_degrees = Vector3(-90, 0, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	# A small call post beside the bay: park R-2 here or call it out again.
+	var post := Chapter3.ground(c + Vector2(1.7, 1.2))
+	Build.cyl(n, 0.05, 0.06, 1.0, _steel, post + Vector3(0, 0.5, 0), Vector3.ZERO, 8)
+	Build.box(n, Vector3(0.28, 0.2, 0.12), _dark, post + Vector3(0, 1.05, 0))
+	Build.sphere(n, 0.05, Mats.emissive(Color(0.95, 0.8, 0.35), 1.5), post + Vector3(0, 1.2, 0), Vector3.ONE, 8)
+	Interactable.make(n, "rover_bay", "R-2 bay", post, 2.2, "R-2's bay beside the ramp. The call post parks the rover here, or calls it out to follow you.")
 
 
 ## A two-link arm on a turret at the front-left corner; folded flat when idle.
@@ -785,7 +824,22 @@ func _update_rover(delta: float) -> void:
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
 	var speed := 0.0
-	if bool(r["follow"]) and player != null:
+	var park: Array = r.get("goto", [])
+	if not park.is_empty():
+		# Driving itself into its bay, then waiting there.
+		var goal := Vector2(float(park[0]), float(park[1]))
+		var to := goal - cur
+		var dist := to.length()
+		if dist > 0.15:
+			speed = clampf(dist * 1.8, 1.2, 6.0)
+			cur += to.normalized() * minf(speed * delta, dist)
+			if dist > 1.2:
+				_rover.rotation.y = lerp_angle(_rover.rotation.y, atan2(-to.x, -to.y), clampf(delta * 5.0, 0.0, 1.0))
+		else:
+			_rover.rotation.y = lerp_angle(_rover.rotation.y, float(park[2]), clampf(delta * 4.0, 0.0, 1.0))
+			if absf(angle_difference(_rover.rotation.y, float(park[2]))) < 0.05:
+				r["goto"] = []
+	elif bool(r["follow"]) and player != null:
 		var back := player.global_position + player.global_basis.z * 3.2
 		var goal := Vector2(back.x, back.z)
 		var to := goal - cur

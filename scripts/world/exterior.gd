@@ -156,6 +156,8 @@ func update_time() -> void:
 	env.ambient_light_color = Color(0.45, 0.48, 0.65).lerp(Color(0.74, 0.62, 0.56), light)
 	if player != null:
 		player.model.headlamp.light_energy = lerpf(2.6, 0.7, light)
+	# Nights are cold: charge drains faster outside until the sun is back up.
+	GameState.env_drain = 1.0 + 0.5 * clampf(-day * 4.0, 0.0, 1.0) if GameState.active else 1.0
 
 
 # --------------------------------------------------------------------- ship

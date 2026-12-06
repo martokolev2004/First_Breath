@@ -19,6 +19,15 @@ const SKID_A := Vector2(-44, -30)
 const SKID_B := Vector2(-6, -3)
 const PLATEAU := Vector2(-30, -265)
 const SPIRES := [Vector2(-40, -76), Vector2(-33, -80), Vector2(-46, -83)]
+## The Long Dune: a sand ridge between the ravine and the basin, crossed by one low saddle
+## (choked with boulders until the heavy unit clears it). The pump cannot lift water over
+## its crest, so the pipe goes through the saddle or around the dune's north end.
+const RIDGE_X := -30.0
+const RIDGE_Z0 := -10.0
+const RIDGE_Z1 := 22.0
+const RIDGE_H := 3.6
+const RIDGE_W := 14.0
+const SADDLE_Z := 6.0
 
 # Clue trail from the ship to the antenna ledge.
 const DRAG_PATH := [Vector2(9, -5), Vector2(15, -11), Vector2(21, -17), Vector2(27, -24),
@@ -146,6 +155,17 @@ static func antenna_pos() -> Vector3:
 	return Vector3(p.x, height(p.x, p.y), p.y)
 
 
+## Height the Long Dune adds at (x, z).
+static func ridge(x: float, z: float) -> float:
+	var along := smoothstep(RIDGE_Z0 - 6.0, RIDGE_Z0, z) * (1.0 - smoothstep(RIDGE_Z1, RIDGE_Z1 + 5.0, z))
+	if along <= 0.0:
+		return 0.0
+	var cx := RIDGE_X + sin(z * 0.11) * 2.0
+	var prof := 1.0 - smoothstep(0.0, RIDGE_W, absf(x - cx))
+	var saddle := 1.0 - smoothstep(1.0, 6.0, absf(z - SADDLE_Z))
+	return RIDGE_H * prof * along * (1.0 - 0.9 * saddle)
+
+
 static func height(x: float, z: float) -> float:
 	var n := _n()
 	var p := Vector2(x, z)
@@ -168,6 +188,8 @@ static func height(x: float, z: float) -> float:
 	# Low plain far to the south (only seen from a distance in Chapter 1).
 	if z > 60.0:
 		h = lerpf(h, -7.0 + n.get_noise_2d(x * 0.5, z * 0.5) * 2.0, smoothstep(118.0, 200.0, z))
+
+	h += ridge(x, z)
 
 	# Skid trench the ship cut while sliding in from the north-west.
 	var sk := seg(p, SKID_A, SKID_B)

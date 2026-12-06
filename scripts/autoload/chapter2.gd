@@ -11,6 +11,8 @@ const CORE := "ch2_core_sample"
 const HOLLOW := "ch2_hollow_found"
 const DRILL_LOST := "ch2_drill_lost"
 const CAVE_IN := "ch2_cave_entered"
+const CRYSTAL := "cave_crystal_shard"
+const STREAM := "cave_ice_stream"
 const HEAD := "ch2_drill_head_found"
 const ICE := "ch2_ice_sample"
 const REFIT := "ch2_drill_refit"
@@ -307,7 +309,7 @@ func _gauge_pos() -> Vector2:
 
 const IDS := ["terminal", "cargo_bay", "lab", "workbench", "rockfall", "bore_spot", "bore_1", "bore_2", "bore_3",
 	"cave_gap", "cave_exit", "cave_down_1", "cave_down_2", "cave_down_3", "cave_lip_up",
-	"drill_head", "ice_sample", "heavy_robot", "basin_marker", "pump_switch", "strainer", "lake_gauge",
+	"drill_head", "ice_sample", "deep_crystals", "ice_stream", "heavy_robot", "basin_marker", "pump_switch", "strainer", "lake_gauge",
 	"crate_C1", "crate_C2", "crate_C3", "crate_C4", "crate_C5", "crate_C6"]
 
 
@@ -357,6 +359,10 @@ func prompt(id: String) -> String:
 			return "Climb the lip"
 		"drill_head":
 			return "Pick up the drill head"
+		"deep_crystals":
+			return "Crystal cluster" if GameState.has_flag(CRYSTAL) else "Take a crystal shard"
+		"ice_stream":
+			return "Frozen stream" if GameState.has_flag(STREAM) else "Sample the frozen stream"
 		"ice_sample":
 			return "Take an ice sample" if not f(ICE) else "Sheltered ice"
 		"heavy_robot":
@@ -368,7 +374,9 @@ func prompt(id: String) -> String:
 				return "Reset the pump switch"
 			return "Stop the pump" if Works.pump_on() else "Start the pump"
 		"strainer":
-			return "Clear the intake strainer" if Works.pump_fault() == "clog" else "Intake strainer"
+			if Works.pump_fault() == "clog":
+				return "Clear the intake strainer"
+			return "Clean the intake strainer (%d%% silted)" % int(Works.silt() * 100.0) if Works.silt() >= 0.05 else "Intake strainer"
 		"lake_gauge":
 			return "Read the lake gauge"
 	return "Interact"
@@ -456,6 +464,22 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 				say("E-1", "Got it. The beacon is in my arms now. It is still beeping. So am I.", "explorer")
 				Mission.autosave_requested.emit("drill_head")
 			return {"ok": true, "anim": "tool", "info": "Drill head recovered: tungsten crown, three teeth chipped, beacon still pinging. Carried in the manipulator."}
+		"deep_crystals":
+			if _raise(CRYSTAL):
+				GameState.add_journal("note_crystals", "note", "Crystals",
+					"Below the cavern there is a second hall, colder, and in it crystals that glow by themselves. Something in the rock keeps them faintly lit. I broke off a shard the size of a finger. Behind the big cluster runs a dark seam that makes my compass twitch.")
+				say("VESTA", "Shard logged: calcite-like lattice, trace luminescent inclusions. Note: strong magnetic reading from the seam behind the cluster. Flagged for later.")
+				Mission.autosave_requested.emit("crystals")
+				return {"ok": true, "anim": "tool", "info": "Crystal shard taken. Faint teal glow. The dark seam behind the cluster reads strongly magnetic."}
+			return {"ok": true, "info": "The crystals glow teal. The dark seam behind them still makes the compass twitch."}
+		"ice_stream":
+			if _raise(STREAM):
+				GameState.add_journal("note_ice_stream", "note", "A stream under the valley",
+					"There is a stream down here. Frozen, mostly. A thin film of meltwater still runs over the ice toward a hole at the far end, and the ice under it is clear as glass. This is where the cavity's water comes from: the valley is drinking from below.")
+				say("VESTA", "Meltwater film measured: slow but continuous. This feeds the cavity the pump draws from.")
+				Mission.autosave_requested.emit("ice_stream")
+				return {"ok": true, "anim": "tool", "info": "Meltwater sample taken: clean, cold, almost no salt. It drains toward the cavity the pump draws from."}
+			return {"ok": true, "info": "Clear ice with a moving film of meltwater on top, draining toward a sink at the far end."}
 		"ice_sample":
 			if _raise(ICE):
 				GameState.add_journal("note_ice", "note", "Ice",
@@ -474,8 +498,10 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 			if Works.clear_clog():
 				say("E-1", "Silt. A lot of silt. Strainer clear. The pump can start again.", "explorer")
 				Mission.autosave_requested.emit("strainer")
-				return {"ok": true, "anim": "tool", "info": "Strainer cleared. Restart the pump at its switch."}
-			return {"ok": true, "info": "Intake strainer: clean. Water passes the mesh freely."}
+				return {"ok": true, "anim": "tool", "info": "Strainer cleared. Restart the pump at its switch" + (" (automatic mode restarts it by itself)." if bool(Works.w()["water"].get("auto", false)) else ".")}
+			if Works.clean_strainer():
+				return {"ok": true, "anim": "tool", "info": "Strainer cleaned before it blocked. The mesh is clear again."}
+			return {"ok": true, "info": "Intake strainer: clean. Water passes the mesh freely. Every cubic metre pumped leaves a little silt on it."}
 		"lake_gauge":
 			return _gauge()
 	return {"ok": false, "reason": "Nothing to do here."}
@@ -733,6 +759,8 @@ func on_job_started(j: Dictionary) -> void:
 			say("VESTA", "Excavation started at the basin.")
 		"clear_rockfall":
 			say("VESTA", "Rock breaking started at the ravine mouth.")
+		"clear_boulders":
+			say("VESTA", "%s in the dune saddle: breaking the boulders that choke it." % Mission.HEAVY_SERIAL)
 		"install_pipe":
 			say("VESTA", "Pipeline installation started at the intake.")
 
@@ -768,6 +796,8 @@ func on_job_done(j: Dictionary) -> void:
 		"clear_rockfall":
 			if _raise(ROCK_CLEAR):
 				say("VESTA", "Rockfall cleared. Intake site levelled at the ravine mouth.")
+		"clear_boulders":
+			say("VESTA", "Dune saddle cleared. The pipe can pass through it now.")
 		"fab_pipe":
 			Mission.toast.emit("Fabricator: %d pipe segments printed." % int(j.get("segments", 0)), "good")
 		"fab_pump":

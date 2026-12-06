@@ -20,6 +20,19 @@ const ICE := Vector3(28.0, FLOOR_Y, -4.6)
 const RAMP_LOW := Vector3(18.0, FLOOR_Y, 10.5)
 const RAMP_HIGH := Vector3(-2.0, LANDING_Y, 10.5)
 const COLD_DRAIN := 1.6
+## The deep hall: a sloping passage from the east side of the cavern floor down to a
+## lower hall with crystal clusters and a frozen stream. Colder still.
+const DEEP_Y := -9.8
+const PASS_X0 := 34.0
+const PASS_X1 := 44.0
+const PASS_Z0 := 4.0
+const PASS_Z1 := 8.0
+const HALL_X1 := 58.0
+const HALL_Z0 := -6.0
+const HALL_Z1 := 12.0
+const DEEP_DRAIN := 2.3
+const CRYSTALS := Vector3(48.0, DEEP_Y, -4.6)
+const STREAM := Vector3(51.5, DEEP_Y, 3.0)
 const GLINTS := [Vector3(3.0, 0.05, 1.8), Vector3(7.5, LEDGE_A_Y + 0.05, -2.2), Vector3(13.0, LEDGE_B_Y + 0.05, 2.2),
 	Vector3(18.5, FLOOR_Y + 0.05, -1.5), Vector3(22.0, FLOOR_Y + 0.05, 4.2), Vector3(24.5, FLOOR_Y + 0.05, -0.5),
 	Vector3(10.0, -3.9, 12.45), Vector3(2.0, -1.65, 12.45)]
@@ -36,6 +49,8 @@ var _t := 0.0
 var _ping_t := 0.0
 var _rock: StandardMaterial3D
 var _rock_dark: StandardMaterial3D
+var _crystal_mats: Array[StandardMaterial3D] = []
+var _melt_mat: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -50,6 +65,7 @@ func _ready() -> void:
 	_build_ramp()
 	_build_marks()
 	_build_items()
+	_build_deep()
 	GameState.flag_changed.connect(_on_flag)
 
 
@@ -75,7 +91,7 @@ func get_spawn(_spawn: String) -> Dictionary:
 
 
 func validate_position(pos: Vector3) -> Vector3:
-	if is_nan(pos.x) or pos.y < FLOOR_Y - 1.0 or pos.y > 1.5 or pos.x < -8.0 or pos.x > 33.0 or pos.z < -9.0 or pos.z > 14.0:
+	if is_nan(pos.x) or pos.y < DEEP_Y - 1.0 or pos.y > 1.5 or pos.x < -8.0 or pos.x > HALL_X1 + 1.0 or pos.z < -9.0 or pos.z > 14.0:
 		return get_spawn("entry")["pos"]
 	return pos + Vector3(0, 0.1, 0)
 
@@ -173,9 +189,11 @@ func _build_walls() -> void:
 	_block(-9.0, -8.0, -10.0, 15.0, 6.0, FLOOR_Y - 2.0)
 	_block(-8.0, 34.0, -11.0, -10.0, 6.0, FLOOR_Y - 2.0)
 	_block(-8.0, -6.0, -10.0, -3.0, 3.0)
-	_block(34.0, 35.0, -10.0, 15.0, FLOOR_Y + 1.5, FLOOR_Y - 2.0)
+	_block(34.0, 35.0, -10.0, PASS_Z0 - 0.3, FLOOR_Y + 1.5, FLOOR_Y - 2.0)
+	_block(34.0, 35.0, PASS_Z1 + 0.3, 15.0, FLOOR_Y + 1.5, FLOOR_Y - 2.0)
 	_block(-8.0, 34.0, 15.0, 16.0, FLOOR_Y + 1.5, FLOOR_Y - 2.0)
-	Build.static_box(self, Vector3(1, 14, 26), Vector3(34.5, 0, 2.5))
+	Build.static_box(self, Vector3(1, 14, PASS_Z0 - 0.3 + 10.5), Vector3(34.5, 0, (PASS_Z0 - 0.3 - 10.5) * 0.5))
+	Build.static_box(self, Vector3(1, 14, 15.5 - PASS_Z1 - 0.3), Vector3(34.5, 0, (15.5 + PASS_Z1 + 0.3) * 0.5))
 	Build.static_box(self, Vector3(42, 14, 1), Vector3(13, 0, 15.5))
 	for i in 34:
 		var t := float(i) / 33.0
@@ -285,7 +303,7 @@ func _build_items() -> void:
 # ------------------------------------------------------------- sculpted rock
 
 const ROCK_X0 := -11.0
-const ROCK_X1 := 37.0
+const ROCK_X1 := 61.0
 const ROCK_Z0 := -14.0
 const ROCK_Z1 := 18.0
 const ROCK_STEP := 0.25
@@ -330,6 +348,8 @@ func _level(x: float, z: float) -> Array:
 	if z < -3.0 and x < 16.0:
 		var lvl := 0.0 if x < 4.0 else (LEDGE_A_Y if x < 10.0 else LEDGE_B_Y)
 		return [lvl + minf((-3.0 - z) * 2.6, 7.0 - lvl * 0.3), 1]
+	if x > PASS_X0:
+		return _deep_level(x, z)
 	if z < -10.0:
 		return [FLOOR_Y + minf((-10.0 - z) * 2.6, 12.0), 1]
 	if x > 34.0:
@@ -341,6 +361,45 @@ func _level(x: float, z: float) -> Array:
 	if z > 13.0 and x < -2.0:
 		return [LANDING_Y + minf((z - 13.0) * 2.0, 2.0), 1]
 	return [FLOOR_Y, 0]
+
+
+func _pass_h(x: float) -> float:
+	return lerpf(FLOOR_Y, DEEP_Y, clampf((x - PASS_X0) / (PASS_X1 - PASS_X0), 0.0, 1.0))
+
+
+## Centre line of the frozen stream across the deep hall.
+static func stream_x(z: float) -> float:
+	return STREAM.x + sin(z * 0.33) * 1.3
+
+
+func _deep_level(x: float, z: float) -> Array:
+	if x <= PASS_X1 and z >= PASS_Z0 and z <= PASS_Z1:
+		return [_pass_h(x), 0]
+	if x >= PASS_X1 and x <= HALL_X1 and z >= HALL_Z0 and z <= HALL_Z1:
+		if absf(x - stream_x(z)) < 0.9:
+			return [DEEP_Y - 0.25, 3]  # the frozen stream's channel
+		return [DEEP_Y, 0]
+	if z < HALL_Z0 and x >= PASS_X1 - 2.0:
+		return [DEEP_Y + minf((HALL_Z0 - z) * 2.6, 15.0), 1]  # tall back wall of the hall
+	if x > HALL_X1:
+		return [DEEP_Y + minf((x - HALL_X1) * 1.4, 2.2), 1]
+	if z > HALL_Z1 and x >= PASS_X1:
+		return [DEEP_Y + minf((z - HALL_Z1) * 1.4, 2.2), 1]
+	if z > PASS_Z1:
+		return [_pass_h(x) + minf((z - PASS_Z1) * 1.4, 2.2), 1]
+	# The rock between the cavern, the passage and the hall.
+	var dc := x - PASS_X0
+	var dp := PASS_Z0 - z
+	var dh := PASS_X1 - x
+	var base := FLOOR_Y
+	var d := dc
+	if dp < d:
+		base = _pass_h(x)
+		d = dp
+	if dh < d:
+		base = DEEP_Y
+		d = dh
+	return [base + minf(maxf(d, 0.0) * 1.6, 2.6), 1]
 
 
 func rock_height(x: float, z: float) -> float:
@@ -357,6 +416,8 @@ func rock_height(x: float, z: float) -> float:
 			h += _noise.get_noise_2d(x * 0.9, z * 0.9) * 1.1 + _fine.get_noise_2d(x * 3.0, z * 3.0) * 0.35
 		2:
 			h += _noise.get_noise_2d(x * 1.3, z * 1.3) * 0.5
+		3:
+			h += _fine.get_noise_2d(x * 4.0, z * 4.0) * 0.03
 	return h
 
 
@@ -373,6 +434,12 @@ func _rock_color(x: float, z: float, h: float, ny: float) -> Color:
 	c = c.lerp(Color(0.62, 0.72, 0.8), (1.0 - smoothstep(2.0, 9.0, di)) * 0.55)
 	# Frost on high back-wall tops (cold air pools there).
 	c = c.lerp(Color(0.55, 0.6, 0.66), smoothstep(2.0, 6.0, h) * 0.35)
+	# The deep hall: bluish, with a teal cast near the crystals.
+	if x > PASS_X0:
+		c = c.lerp(Color(0.42, 0.46, 0.55), 0.45)
+		var dcr := Vector2(x - CRYSTALS.x, z - CRYSTALS.z).length()
+		c = c.lerp(Color(0.4, 0.62, 0.66), (1.0 - smoothstep(1.0, 7.0, dcr)) * 0.4)
+		return c
 	# The crevasse bottom is darkest.
 	c = c.darkened(clampf((FLOOR_Y - h) * 0.4, 0.0, 0.5))
 	return c
@@ -551,6 +618,12 @@ func _process(delta: float) -> void:
 				var dist := player.global_position.distance_to(DRILL_HEAD)
 				Audio.play("radio_blip", clampf(-4.0 - dist * 0.5, -22.0, -4.0), 1.6)
 	_ice_mat.emission_energy_multiplier = 0.45 + 0.1 * sin(_t * 0.8)
+	for i in _crystal_mats.size():
+		_crystal_mats[i].emission_energy_multiplier = 1.1 + (0.0 if Settings.reduced_flashes else 0.35 * sin(_t * 0.9 + i * 1.3))
+	if _melt_mat != null:
+		_melt_mat.uv1_offset.y = fmod(_t * 0.12, 1.0)
+	if player != null:
+		GameState.env_drain = DEEP_DRAIN if player.global_position.x > PASS_X1 - 2.0 else COLD_DRAIN
 
 
 ## Seconds of the 3 s beacon cycle, for the HUD ping display.
@@ -588,3 +661,182 @@ func _on_flag(flag: String) -> void:
 	if flag == Chapter2.HEAD:
 		_head_node.visible = false
 		_update_carry()
+
+
+# --------------------------------------------------------------- deep hall
+
+func _build_deep() -> void:
+	# Collision: the sloping passage, the hall floor and its walls.
+	var a := Vector3(PASS_X1, DEEP_Y, (PASS_Z0 + PASS_Z1) * 0.5)
+	var b := Vector3(PASS_X0, FLOOR_Y, a.z)
+	var length := Vector2(a.x - b.x, a.y - b.y).length()
+	var pitch := rad_to_deg(atan2(b.y - a.y, a.x - b.x))
+	var w := PASS_Z1 - PASS_Z0
+	Build.static_box(self, Vector3(length + 0.4, 0.4, w), (a + b) * 0.5 + Vector3(0, -0.2, 0), Vector3(0, 0, -pitch))
+	_block(PASS_X1, HALL_X1, HALL_Z0, HALL_Z1, DEEP_Y, DEEP_Y - 2.0)
+	var hm := (PASS_X0 + PASS_X1) * 0.5
+	Build.static_box(self, Vector3(PASS_X1 - PASS_X0, 6.0, 0.4), Vector3(hm, FLOOR_Y, PASS_Z0 - 0.2))
+	Build.static_box(self, Vector3(PASS_X1 - PASS_X0, 6.0, 0.4), Vector3(hm, FLOOR_Y, PASS_Z1 + 0.2))
+	var hx := (PASS_X1 + HALL_X1) * 0.5
+	Build.static_box(self, Vector3(HALL_X1 - PASS_X1 + 1.0, 14.0, 0.6), Vector3(hx, DEEP_Y, HALL_Z0 - 0.3))
+	Build.static_box(self, Vector3(HALL_X1 - PASS_X1 + 1.0, 6.0, 0.6), Vector3(hx, DEEP_Y, HALL_Z1 + 0.3))
+	Build.static_box(self, Vector3(0.6, 6.0, HALL_Z1 - HALL_Z0), Vector3(HALL_X1 + 0.3, DEEP_Y, (HALL_Z0 + HALL_Z1) * 0.5))
+	Build.static_box(self, Vector3(0.4, 6.0, PASS_Z0 - HALL_Z0), Vector3(PASS_X1 - 0.2, DEEP_Y, (HALL_Z0 + PASS_Z0) * 0.5))
+	Build.static_box(self, Vector3(0.4, 6.0, HALL_Z1 - PASS_Z1), Vector3(PASS_X1 - 0.2, DEEP_Y, (PASS_Z1 + HALL_Z1) * 0.5))
+	# Light: a cold blue fill, teal from the crystals, a pale glow over the stream.
+	for fp in [Vector3(39.0, -5.5, 6.0), Vector3(50.0, -6.5, 4.0), Vector3(55.0, -6.5, 9.0)]:
+		var fl := Build.omni(self, fp, Color(0.5, 0.62, 0.92), 1.0, 12.0)
+		fl.shadow_enabled = false
+	Build.omni(self, CRYSTALS + Vector3(0, 2.2, 1.2), Color(0.35, 0.95, 0.85), 2.2, 10.0).shadow_enabled = false
+	Build.omni(self, Vector3(STREAM.x, DEEP_Y + 1.5, -2.0), Color(0.6, 0.85, 1.0), 1.2, 9.0).shadow_enabled = false
+	# Chalk arrows down the passage.
+	var chalk := Mats.emissive(Color(0.9, 0.95, 1.0), 0.6)
+	for i in 4:
+		var p := b.lerp(a, 0.15 + i * 0.22) + Vector3(0, 0.03, 0)
+		var holder := Node3D.new()
+		holder.position = p
+		holder.rotation_degrees = Vector3(0, 90, pitch)
+		add_child(holder)
+		Build.box(holder, Vector3(0.08, 0.02, 0.5), chalk, Vector3(0.17, 0, -0.06), Vector3(0, 40, 0))
+		Build.box(holder, Vector3(0.08, 0.02, 0.5), chalk, Vector3(-0.17, 0, -0.06), Vector3(0, -40, 0))
+	_build_stream()
+	_build_crystals()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	# Stalagmites along the hall's edges and pebbles on its floor.
+	var stone := Mats.solid(Color(0.4, 0.4, 0.44), 0.9)
+	for cp in [Vector3(56.5, 0, -4.5), Vector3(56.8, 0, 10.5), Vector3(45.5, 0, 11.0), Vector3(54.0, 0, -5.0)]:
+		var c: Vector3 = cp
+		for k in rng.randi_range(3, 5):
+			var h := rng.randf_range(0.7, 2.4)
+			var p := c + Vector3(rng.randf_range(-1.0, 1.0), 0, rng.randf_range(-0.8, 0.8))
+			p.y = DEEP_Y + h * 0.5 - 0.1
+			Build.cyl(self, h * 0.012, h * 0.17, h, stone, p, Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5)), 7)
+	for i in 70:
+		var p := Vector3(rng.randf_range(PASS_X1 + 0.5, HALL_X1 - 0.5), 0, rng.randf_range(HALL_Z0 + 0.5, HALL_Z1 - 0.5))
+		if absf(p.x - stream_x(p.z)) < 1.3:
+			continue
+		p.y = rock_height(p.x, p.z)
+		var sc := rng.randf_range(0.08, 0.24)
+		RockFactory.place(self, p, Vector3(sc, sc * 0.6, sc), rng.randf_range(0, 360), i % 8, false, Color(0.5, 0.5, 0.55))
+	# Hanging ice along the back wall.
+	var icicle := Mats.glass(Color(0.78, 0.92, 1.0), 0.6)
+	for i in 16:
+		var x := lerpf(PASS_X1 + 1.0, HALL_X1 - 1.0, float(i) / 15.0)
+		var h := rng.randf_range(0.5, 1.6)
+		Build.cyl(self, h * 0.1, 0.01, h, icicle, Vector3(x, DEEP_Y + 4.2 - h * 0.5, HALL_Z0 - 0.9 - rng.randf_range(0, 0.5)), Vector3.ZERO, 6)
+	Interactable.make(self, "", "Sloping passage", b.lerp(a, 0.25), 2.5,
+		"A smooth tongue of rock slopes down from the cavern floor into the dark. Cold air flows up it. Gentle enough to drive.", false).scan_range = 14.0
+	Interactable.make(self, "deep_crystals", "Crystal cluster", CRYSTALS + Vector3(0.5, 0, 1.6), 2.2,
+		"Six-sided crystals as long as my arm, glowing teal. They grew in still water, very slowly, a long time ago.")
+	Interactable.make(self, "ice_stream", "Frozen stream", STREAM + Vector3(stream_x(STREAM.z) - STREAM.x + 1.6, 0, 0), 2.2,
+		"A stream frozen in its bed, clear enough to see bubbles in it. A thin film of meltwater still runs over the top.")
+
+
+## The frozen stream: a ribbon of clear ice in its channel, a moving film of meltwater on
+## top, a frozen cascade where it leaves the back wall and a dark sink where it goes under.
+func _build_stream() -> void:
+	var ice := Mats.glass(Color(0.62, 0.85, 1.0), 0.75)
+	ice.roughness = 0.05
+	ice.emission_enabled = true
+	ice.emission = Color(0.25, 0.5, 0.75)
+	ice.emission_energy_multiplier = 0.4
+	_melt_mat = Mats.beam(Color(0.85, 0.97, 1.0), 0.22)
+	_melt_mat.uv1_scale = Vector3(1, 6, 1)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mt := SurfaceTool.new()
+	mt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 48
+	for i in n:
+		var z0 := lerpf(HALL_Z0 - 0.2, HALL_Z1 + 0.2, float(i) / n)
+		var z1 := lerpf(HALL_Z0 - 0.2, HALL_Z1 + 0.2, float(i + 1) / n)
+		var y := DEEP_Y - 0.1
+		var q := [Vector3(stream_x(z0) - 0.95, y, z0), Vector3(stream_x(z0) + 0.95, y, z0),
+			Vector3(stream_x(z1) - 0.95, y, z1), Vector3(stream_x(z1) + 0.95, y, z1)]
+		for v in [q[0], q[2], q[1], q[1], q[2], q[3]]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+		var v0 := float(i) / n
+		var v1 := float(i + 1) / n
+		var m := [Vector3(stream_x(z0) - 0.35, y + 0.02, z0), Vector3(stream_x(z0) + 0.35, y + 0.02, z0),
+			Vector3(stream_x(z1) - 0.35, y + 0.02, z1), Vector3(stream_x(z1) + 0.35, y + 0.02, z1)]
+		var uv := [Vector2(0, v0), Vector2(1, v0), Vector2(0, v1), Vector2(1, v1)]
+		for k in [0, 2, 1, 1, 2, 3]:
+			mt.set_normal(Vector3.UP)
+			mt.set_uv(uv[k])
+			mt.add_vertex(m[k])
+	var mi := MeshInstance3D.new()
+	mi.name = "IceStream"
+	mi.mesh = st.commit()
+	mi.material_override = ice
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var tex := NoiseTexture2D.new()
+	var nz := FastNoiseLite.new()
+	nz.frequency = 0.06
+	tex.noise = nz
+	tex.seamless = true
+	tex.width = 64
+	tex.height = 64
+	_melt_mat.albedo_texture = tex
+	var melt := MeshInstance3D.new()
+	melt.name = "Meltwater"
+	melt.mesh = mt.commit()
+	melt.material_override = _melt_mat
+	melt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(melt)
+	# Frozen cascade down the back wall.
+	var top := stream_x(HALL_Z0)
+	for k in 6:
+		var h := 0.6 + k * 0.55
+		Build.box(self, Vector3(1.4 - k * 0.12, 0.5, 0.7), ice, Vector3(top + sin(k * 1.7) * 0.15, DEEP_Y + h - 0.3, HALL_Z0 - 0.3 - k * 0.38), Vector3(-25, k * 9.0, 0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The sink: a dark hole at the south edge where the stream disappears.
+	var sink := Build.cyl(self, 1.1, 0.9, 0.05, Mats.solid(Color(0.02, 0.03, 0.05), 1.0), Vector3(stream_x(HALL_Z1), DEEP_Y - 0.08, HALL_Z1 + 0.4), Vector3.ZERO, 16)
+	sink.scale = Vector3(1.0, 1.0, 0.7)
+	# Rime along both banks.
+	var rime := Mats.solid(Color(0.66, 0.74, 0.86), 0.7)
+	for i in 40:
+		var z := lerpf(HALL_Z0 + 0.3, HALL_Z1 - 0.3, float(i) / 39.0)
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var p := Vector3(stream_x(z) + side * (0.92 + fmod(i * 0.37, 0.12)), rock_height(stream_x(z) + side * 0.95, z) + 0.01, z)
+		Build.box(self, Vector3(0.14, 0.03, 0.42), rime, p, Vector3(0, fmod(i * 23.0, 30.0) - 15.0, 0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Teal crystal clusters: the big one by the back wall and smaller ones around the hall.
+func _build_crystals() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6061
+	var clusters := [[CRYSTALS, 1.0], [Vector3(55.5, DEEP_Y, -3.0), 0.7], [Vector3(57.0, DEEP_Y, 5.5), 0.6],
+		[Vector3(45.0, DEEP_Y, -5.0), 0.55], [Vector3(46.5, DEEP_Y, 10.8), 0.5], [Vector3(41.0, -8.3, 3.6), 0.4]]
+	for ci in clusters.size():
+		var c: Vector3 = clusters[ci][0]
+		var big: float = clusters[ci][1]
+		var mat := Mats.glass(Color(0.45, 0.95, 0.88), 0.8)
+		mat.emission_enabled = true
+		mat.emission = Color(0.2, 0.85, 0.75)
+		mat.emission_energy_multiplier = 1.1
+		mat.roughness = 0.1
+		_crystal_mats.append(mat)
+		var core := Mats.emissive(Color(0.6, 1.0, 0.95), 1.6)
+		for k in int(5 + big * 8):
+			var h := rng.randf_range(0.5, 2.2) * big + 0.3
+			var r := h * rng.randf_range(0.1, 0.16)
+			var tilt := Vector3(rng.randf_range(-35, 35), rng.randf_range(0, 360), rng.randf_range(-35, 35))
+			if k == 0:
+				h = 2.6 * big + 0.4
+				r = h * 0.14
+				tilt = Vector3(-8, 15, 6)
+			var holder := Node3D.new()
+			holder.position = c + Vector3(rng.randf_range(-0.9, 0.9) * big, 0.05, rng.randf_range(-0.7, 0.7) * big)
+			holder.rotation_degrees = tilt
+			add_child(holder)
+			var body := Build.cyl(holder, r, r, h, mat, Vector3(0, h * 0.5, 0), Vector3.ZERO, 6)
+			body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Build.cyl(holder, 0.0, r * 0.98, r * 2.0, mat, Vector3(0, h + r, 0), Vector3.ZERO, 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Build.cyl(holder, r * 0.35, r * 0.35, h * 0.9, core, Vector3(0, h * 0.5, 0), Vector3.ZERO, 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# A dark ore seam in the rock behind the big cluster (later chapter).
+		if ci == 0:
+			var seam := Mats.solid(Color(0.16, 0.2, 0.17), 0.4, 0.6)
+			for s in 5:
+				Build.box(self, Vector3(1.2, 0.18, 0.3), seam, c + Vector3(-1.5 + s * 0.8, 1.2 + sin(s) * 0.3, -1.3), Vector3(0, 0, 10 - s * 6))

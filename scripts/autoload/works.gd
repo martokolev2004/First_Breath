@@ -20,11 +20,15 @@ const LOAD_CHARGE := 4.0
 
 const LAKE_CAPACITY := 600.0
 const LAKE_TARGET := 420.0
-const PUMP_RATE := 30.0  # m³ per game minute
+const PUMP_RATE := 14.0  # m³ per game minute: the lake fills slowly
 const SOURCE_START := 2400.0
 const SOURCE_RECHARGE := 8.0  # melt into the cavity, m³ per game minute
-const EVAPORATION := 0.6
+const EVAPORATION := 0.6  # average over a day; the sun drives it (see evaporation())
 const CLOG_AT := 150.0
+## The intake strainer silts up with every cubic metre pumped; full at this much water.
+const FILTER_LOAD := 900.0
+## The pump lifts water at most this far above the intake.
+const LIFT_MAX := 2.6
 
 const SEG_MAX := 24.0
 const SEG_MIN := 2.0
@@ -48,6 +52,8 @@ const KINDS := {
 	"install_pipe": {"label": "Install pipeline and pump", "unit": "robot", "drain": 1.2, "phases": []},
 	"fab_pipe": {"label": "Fabricate pipe segments", "unit": "fab", "phases": []},
 	"fab_pump": {"label": "Fabricate pump unit", "unit": "fab", "phases": [["Fabricating", 8.0]]},
+	"clear_boulders": {"label": "Clear the boulders in the dune saddle", "unit": "robot", "drain": 1.5,
+		"phases": [["Breaking boulders", 8.0], ["Hauling rubble", 4.0]]},
 	"install_manifold": {"label": "Install the drip manifold", "unit": "robot", "drain": 1.0,
 		"phases": [["Trenching at the shore", 4.0], ["Fitting the manifold", 5.0], ["Laying the feed line to the ship", 4.0]]},
 }
@@ -89,7 +95,8 @@ func _defaults() -> Dictionary:
 		"fab": {"job": 0},
 		"route": {"draft": [], "confirmed": false, "laid": 0, "segments": 0},
 		"water": {"pump": false, "on": false, "fault": "", "lake": 0.0, "source": SOURCE_START,
-			"clogged_once": false, "flow": 0.0},
+			"clogged_once": false, "flow": 0.0, "silt": 0.0},
+		"cleared": [],
 		"crates": crates,
 		"towing": "",
 		"bore": [],
@@ -367,7 +374,7 @@ func _blocked(j: Dictionary) -> String:
 	var unit := str(KINDS[kind]["unit"])
 	if unit == "robot" and not bool(w()["robot"]["awake"]):
 		return "the heavy unit is dormant"
-	if kind == "clear_rockfall" and not bool(w()["robot"]["drill"]):
+	if kind in ["clear_rockfall", "clear_boulders"] and not bool(w()["robot"]["drill"]):
 		return "the drill has no head (lost in the cavity)"
 	if kind == "install_pipe":
 		if not bool(w()["route"]["confirmed"]):
@@ -376,6 +383,8 @@ func _blocked(j: Dictionary) -> String:
 			return "the basin is not excavated yet"
 		if not was_done("clear_rockfall"):
 			return "the intake site is still under the rockfall"
+		if has_open("clear_boulders"):
+			return "the dune saddle is still choked with boulders"
 	if not bool(j["reserved"]) and not _try_reserve(j):
 		return "missing " + missing_text(j["reserve"])
 	if ch != null:
@@ -698,6 +707,10 @@ func _complete(j: Dictionary) -> void:
 			w()["basin_progress"] = 1.0
 		"clear_rockfall":
 			w()["rockfall_progress"] = 1.0
+		"clear_boulders":
+			var cl: Array = w()["cleared"]
+			if not str(j.get("field", "saddle")) in cl:
+				cl.append(str(j.get("field", "saddle")))
 	job_finished.emit(j)
 	var ch := get_node_or_null("/root/Chapter2")
 	if ch != null:
@@ -776,7 +789,17 @@ func _step_water(dt: float) -> bool:
 		wt["flow"] = flow
 		wt["source"] = maxf(src_now - flow * dt, 0.0)
 		lake = minf(lake + flow * dt, LAKE_CAPACITY)
+		if bool(wt["clogged_once"]):
+			var before := float(wt["silt"])
+			wt["silt"] = minf(before + flow * dt / FILTER_LOAD, 1.0)
+			if before < 0.8 and float(wt["silt"]) >= 0.8:
+				Mission.toast.emit("Intake strainer 80% silted. Clean it at the intake before it blocks the pump.", "warn")
 		changed_any = true
+		if bool(wt["clogged_once"]) and float(wt["silt"]) >= 1.0:
+			wt["on"] = false
+			wt["fault"] = "clog"
+			wt["flow"] = 0.0
+			fault.emit("Pump stopped: the intake strainer is full of silt again. Clean it at the intake by the ravine.")
 		if lake >= CLOG_AT and not bool(wt["clogged_once"]):
 			wt["clogged_once"] = true
 			wt["on"] = false
@@ -784,9 +807,26 @@ func _step_water(dt: float) -> bool:
 			wt["flow"] = 0.0
 			fault.emit("Pump stopped: the intake strainer is clogged with silt. Clear it at the intake by the ravine.")
 	if lake > 0.0:
-		lake = maxf(lake - EVAPORATION * dt, 0.0)
+		lake = maxf(lake - evaporation() * dt, 0.0)
 	wt["lake"] = lake
 	return changed_any
+
+
+## Sunlight 0 (night) to 1 (noon) from the shared clock.
+static func sun() -> float:
+	var h := GameState.hour_of_day()
+	return maxf(sin((h - 6.0) / 12.0 * PI), 0.0)
+
+
+## Evaporation from the lake now (m³ per game minute): strong under the midday sun,
+## almost nothing at night. Averages about EVAPORATION over a day.
+func evaporation() -> float:
+	return EVAPORATION * (0.25 + 2.0 * sun())
+
+
+## How full the intake strainer is (0 clean – 1 blocked).
+func silt() -> float:
+	return float(w()["water"]["silt"])
 
 
 ## Height of the lake surface, or -INF when the basin is dry.
@@ -843,7 +883,10 @@ func water_status() -> Dictionary:
 					state = "off"
 					lines.append("Pump: off.")
 	lines.append("Source (sub-surface ice cavity): %.0f m³ stored, melt %.0f m³/min." % [float(wt["source"]), SOURCE_RECHARGE])
-	lines.append("Lake: %.0f m³ of %.0f m³ (target %.0f). Demand: evaporation %.1f m³/min." % [float(wt["lake"]), LAKE_CAPACITY, LAKE_TARGET, EVAPORATION])
+	lines.append("Lake: %.0f m³ of %.0f m³ (target %.0f). Evaporation now %.1f m³/min (%s)." % [float(wt["lake"]), LAKE_CAPACITY, LAKE_TARGET, evaporation(),
+		"strong midday sun" if sun() > 0.75 else ("night, almost none" if sun() <= 0.0 else "low sun")])
+	if bool(wt["clogged_once"]):
+		lines.append("Intake strainer: %d%% silted%s." % [int(silt() * 100.0), " — clean it soon" if silt() > 0.7 else ""])
 	var pw := power_load()
 	lines.append("Power: %.0f of %.0f kW%s." % [float(pw["total"]), POWER_CAP, " — OVERLOAD" if float(pw["total"]) > POWER_CAP else ""])
 	return {"state": state, "lines": lines}
@@ -854,7 +897,7 @@ func water_status() -> Dictionary:
 ## Keep-out circles for the heavy unit: boulders, landmarks and, once it holds water,
 ## the lake (it may work in the shallows at the edge, never drive through deep water).
 func _circles() -> Array:
-	var out := obstacles().duplicate()
+	var out := blockers()
 	if lake_level() != -INF:
 		out.append({"pos": WorldLayout.basin_site(), "r": lake_keep_radius(), "name": "the lake"})
 	return out
@@ -912,6 +955,24 @@ func obstacles() -> Array:
 	return _obstacles
 
 
+## Everything solid right now: fixed obstacles plus boulder fields not yet cleared.
+func blockers() -> Array:
+	var out := obstacles().duplicate()
+	for o in WorldLayout.saddle_boulders():
+		if not str(o["clear"]) in (w()["cleared"] as Array):
+			out.append(o)
+	return out
+
+
+func cleared(field: String) -> bool:
+	return field in (w()["cleared"] as Array)
+
+
+## True when nothing solid is left in the dune saddle (tests and the route view).
+func anchor_ok_on_saddle() -> bool:
+	return _anchor_problem(WorldLayout.saddle()) == ""
+
+
 func route_points(anchors: Array) -> Array[Vector2]:
 	var pts: Array[Vector2] = [WorldLayout.intake()]
 	for a in anchors:
@@ -928,7 +989,7 @@ func _anchor_problem(p: Vector2) -> String:
 		return "outside the valley"
 	if _in_ship(p):
 		return "on the ship's footprint"
-	for o in obstacles():
+	for o in blockers():
 		if p.distance_to(o["pos"]) < float(o["r"]):
 			return "on %s" % o["name"]
 	var slope := rad_to_deg(acos(clampf(Terrain.slope_at(p.x, p.y), -1.0, 1.0)))
@@ -947,16 +1008,27 @@ func _segment_problem(a: Vector2, b: Vector2) -> Dictionary:
 		var h := Terrain.height(p.x, p.y)
 		worst = maxf(worst, rad_to_deg(atan2(absf(h - prev_h), length / n)))
 		prev_h = h
-	var out := {"len": length, "grade": worst, "reason": ""}
+	var top := -INF
+	for i in n + 1:
+		var q := a.lerp(b, float(i) / n)
+		top = maxf(top, Terrain.height(q.x, q.y))
+	var ih := Terrain.height(WorldLayout.intake().x, WorldLayout.intake().y)
+	var out := {"len": length, "grade": worst, "reason": "", "lift": top - ih, "clear": []}
 	if length > SEG_MAX:
 		out["reason"] = "too long (%.0f m, max %.0f m between anchors)" % [length, SEG_MAX]
 	elif length < SEG_MIN:
 		out["reason"] = "anchors too close together"
+	elif top - ih > LIFT_MAX:
+		out["reason"] = "climbs %.1f m above the intake: the pump lifts water %.1f m at most" % [top - ih, LIFT_MAX]
 	elif worst > GRADE_MAX:
 		out["reason"] = "too steep (%.0f°, max %.0f°)" % [worst, GRADE_MAX]
 	else:
-		for o in obstacles():
+		for o in blockers():
 			if Terrain.seg(o["pos"], a, b).x < float(o["r"]) * 0.85:
+				if o.has("clear"):
+					if not str(o["clear"]) in out["clear"]:
+						(out["clear"] as Array).append(str(o["clear"]))
+					continue
 				out["reason"] = "blocked by %s" % o["name"]
 				break
 		if out["reason"] == "":
@@ -974,6 +1046,7 @@ func check_route(anchors: Array) -> Dictionary:
 	var anchor_info := []
 	var problems := []
 	var length := 0.0
+	var clearing := []
 	for i in range(1, pts.size()):
 		var ap := _anchor_problem(pts[i])
 		anchor_info.append({"pos": pts[i], "reason": ap})
@@ -984,6 +1057,9 @@ func check_route(anchors: Array) -> Dictionary:
 		s["b"] = pts[i]
 		segs.append(s)
 		length += float(s["len"])
+		for f in s["clear"]:
+			if not f in clearing:
+				clearing.append(f)
 		if str(s["reason"]) != "":
 			problems.append("Segment %d: %s." % [i, s["reason"]])
 	var reaches := pts.size() > 1 and pts[pts.size() - 1].distance_to(WorldLayout.basin_site()) <= WorldLayout.BASIN_END_RADIUS
@@ -995,7 +1071,8 @@ func check_route(anchors: Array) -> Dictionary:
 		problems.append("The route must end inside the basin ring (within %d m of its centre)." % int(WorldLayout.BASIN_END_RADIUS))
 	var cost := {"polymer": int(ceil(length / 10.0)), "alloy": anchors.size()}
 	return {"valid": problems.is_empty(), "problems": problems, "segments": segs, "anchors": anchor_info,
-		"length": length, "cost": cost, "capacity": clampf(40.0 - length * 0.08, 18.0, 40.0), "reaches": reaches}
+		"length": length, "cost": cost, "capacity": clampf(40.0 - length * 0.08, 18.0, 40.0), "reaches": reaches,
+		"clearing": clearing}
 
 
 func set_draft(anchors: Array) -> void:
@@ -1018,6 +1095,9 @@ func confirm_route() -> Dictionary:
 	rt["segments"] = segs
 	rt["length"] = float(c["length"])
 	rt["laid"] = 0
+	for f in c["clearing"]:
+		if not cleared(str(f)) and not has_open("clear_boulders"):
+			queue("clear_boulders", WorldLayout.saddle() + Vector2(-4.5, 0.0), {}, {"field": str(f)})
 	queue("fab_pipe", Vector2.ZERO, c["cost"], {"segments": segs})
 	queue("install_pipe", WorldLayout.intake(), {"pipe_segment": segs, "pump_unit": 1}, {"segments": segs})
 	changed.emit()
@@ -1066,6 +1146,19 @@ func clear_clog() -> bool:
 	if str(wt["fault"]) != "clog":
 		return false
 	wt["fault"] = ""
+	wt["silt"] = 0.0
+	changed.emit()
+	return true
+
+
+## Preventive cleaning while the pump is not blocked yet.
+func clean_strainer() -> bool:
+	var wt: Dictionary = w()["water"]
+	if str(wt["fault"]) == "clog":
+		return clear_clog()
+	if float(wt["silt"]) < 0.05:
+		return false
+	wt["silt"] = 0.0
 	changed.emit()
 	return true
 

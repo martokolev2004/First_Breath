@@ -12,6 +12,24 @@ const BORE_SLOPE_MAX := 12.0
 ## which lies inside the zone. Sites closer to it read wetter and echo stronger.
 const HOLLOW_END := Vector2(-41.0, 33.5)
 
+# Loose boulders choking the Long Dune's saddle: the pipe can only pass once the heavy
+# unit has broken and hauled them away.
+const SADDLE_BOULDERS := [Vector2(-30.4, 2.9), Vector2(-29.5, 4.9), Vector2(-30.6, 7.0), Vector2(-29.6, 9.0)]
+const SADDLE_BOULDER_R := 1.8
+
+
+static func saddle() -> Vector2:
+	return Vector2(Terrain.RIDGE_X + sin(Terrain.SADDLE_Z * 0.11) * 2.0, Terrain.SADDLE_Z)
+
+
+static func saddle_boulders() -> Array:
+	var out := []
+	for p in SADDLE_BOULDERS:
+		var q: Vector2 = p
+		out.append({"pos": q + Vector2(sin(Terrain.SADDLE_Z * 0.11) * 2.0, 0.0), "r": SADDLE_BOULDER_R, "name": "the loose boulders in the dune saddle", "clear": "saddle"})
+	return out
+
+
 # Where the heavy unit parks when it has nothing to do (and recharges).
 const HEAVY_HOME := Vector2(-18.0, 8.0)
 
@@ -100,6 +118,8 @@ static func rocks() -> Array:
 		if p.distance_to(PROSPECT_CENTER) < PROSPECT_RADIUS + 3.0:
 			continue
 		if not _clear_of_shore(p):
+			continue
+		if p.distance_to(saddle()) < 9.0:
 			continue
 		_rocks.append({"pos": Vector3(p.x, y, p.y), "scl": scl, "yaw": yaw,
 			"variant": variant, "collide": s > 0.6})

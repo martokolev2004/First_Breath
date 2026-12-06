@@ -157,15 +157,23 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
     The **work area** reclaims parts from unloaded crates (and can salvage a few spare fittings).
 12. **Markers**: plant one at the **dry basin** (excavation) and one at the **ravine rockfall**
     (clearing the intake site). Both queue heavy-unit jobs.
+    Optional: the cavity goes deeper. Past the floor a **sloping passage** east (chalk arrows) leads
+    down to a lower hall with a **crystal cluster** and a frozen **ice stream** (scan/E for journal
+    readings). It is colder down there.
 13. **Construction view (B)**: place anchors from the fixed intake to inside the basin ring.
-    Every segment/anchor problem is written out (too long, too steep, boulder, ship, outside the basin).
+    Every segment/anchor problem is written out (too long, too steep, too high to pump over, boulder,
+    ship, outside the basin). The **Long Dune** west of the basin is too high for the pump: go
+    through its low **saddle**, where boulders must be cleared first (the heavy unit does it, with
+    its drill, before laying the pipe).
     The panel shows length, capacity and cost (polymer, alloy). **Confirm** queues pipe fabrication
     and the installation; a ghost pipe appears in the valley.
 14. **Terminal → Fabrication**: queue the **pump unit**. Without the impeller it waits and says so.
 15. When the basin is dug, the rockfall is cleared and the parts exist, the heavy unit lays the pipe
     segment by segment and installs the pump.
-16. **Pump switch** at the intake: start it. The basin fills visibly. At about 150 m³ the **intake
-    strainer clogs** — clear it (E) and restart. Running the fabricator at the same time as the pump
+16. **Pump switch** at the intake: start it. The basin fills slowly. At about 150 m³ the **intake
+    strainer clogs** — clear it (E) and restart. After that silt builds up in the strainer again
+    (the prompt shows the %); clean it before it blocks. By day the sun **evaporates** the lake a
+    little (the gauge shows the loss); at night it does not. Running the fabricator at the same time as the pump
     overloads the power and trips it — reset once the fabricator is idle.
 17. At 420 m³ read the **lake gauge**, then report at the terminal. **Chapter 2 complete.**
 
@@ -193,7 +201,8 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
    schedules the **rover** for the next 06:30.
 10. Terminal → **Rest until morning** (shows reserves and forecast first, a summary afterwards). The
     rover pod lands beside the ship and the Veilbloom finishes growing.
-11. Open the pod: the **rover follows you**. Pot the Veilbloom in the grow room: it rolls out of the hatch
+11. Open the pod: the **rover follows you**. The **call post beside its bay** (by the ramp) parks
+    it there ("Park R-2 here") or calls it out again; E beside the rover also makes it wait. Pot the Veilbloom in the grow room: it rolls out of the hatch
     on a conveyor to the **CARGO PAD** by the ramp. Bring the rover there and load it: its arm unfolds
     and lifts the pot onto its bed. While you are inside, the rover waits in its painted bay beside
     the ramp.
@@ -205,6 +214,12 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
     suits them). Map [M] layers 1–4 show greenery, water, wildlife and a comparison with the first
     survey.
 15. **Scan** the new growth, then report at the terminal. **Chapter 3 complete.**
+
+**Day and night** (all chapters): nights are colder (charge drains faster outside), plants close
+and do not grow at night but dry out more slowly, and planting is only possible by daylight.
+
+If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
+ramp foot (or the cave entry / the start spot aboard). Nothing else changes.
 
 ## Saves and settings
 

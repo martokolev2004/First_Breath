@@ -146,7 +146,10 @@ func _route() -> void:
 	main.camera.zoom = 9.0
 	await secs(3.2)
 	await shot("c3_11b_arm_loading")
-	await secs(4.0)
+	var waited := 0.0
+	while not props._job.is_empty() and waited < 12.0:
+		await secs(0.25)
+		waited += 0.25
 	check(props._job.is_empty() and props._rover_cargo.visible, "rover arm put the pot on its bed")
 	await tp(flag_pos("south") + Vector3(-1.0, 0.25, 1.0), 0.8)
 	await secs(5.0)
@@ -164,7 +167,7 @@ func _route() -> void:
 	check(await use("manifold", g(Habitat.MANIFOLD, 0.0), Vector3(-1, 0, -1), 1.4), "manifold highlighted")
 	check(flag(Chapter3.RESTORED) and Habitat.manifold_ok(), "manifold restored")
 	var nights := 0
-	while not flag(Chapter3.SPREAD) and nights < 4:
+	while not flag(Chapter3.SPREAD) and nights < 8:
 		await rest_morning("night%d" % (nights + 2))
 		nights += 1
 	check(flag(Chapter3.SPREAD), "first spread after %d nights" % nights)

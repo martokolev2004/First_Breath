@@ -246,8 +246,11 @@ func _update_jobs() -> void:
 		else:
 			_wait_label.text = "RESTING — time ×%d until the jobs finish\n%s\n[Esc] Stop" % [int(main.WAIT_SPEED), GameState.clock_text()]
 	var in_cave: bool = main != null and main.world_name == "cave"
-	_cold.visible = in_cave
-	if in_cave and main.player != null:
+	var night_out: bool = main != null and main.world_name == "exterior" and GameState.env_drain > 1.05
+	_cold.visible = in_cave or night_out
+	if night_out:
+		_cold.text = "NIGHT: COLD — charge drains ×%.1f outside until sunrise. Plants are closed; planting waits for daylight." % GameState.env_drain
+	elif in_cave and main.player != null:
 		_cold.text = "READING: COLD — charge drains ×%.1f here. Return to the ship needs about %d%% charge." % [
 			GameState.env_drain, int(ceil(Chapter2.return_estimate(main.player.global_position)))]
 

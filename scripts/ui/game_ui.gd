@@ -233,6 +233,8 @@ func open_pause() -> void:
 	if why != "":
 		v.add_child(UITheme.wrap_label(why, 14, UITheme.DIM, 380))
 	v.add_child(UITheme.button("Load Game", func() -> void: open_saveload(false)))
+	if main.can_unstick():
+		v.add_child(UITheme.button("Stuck? Move E-1 to a safe spot", func() -> void: main.unstick()))
 	v.add_child(UITheme.button("Journal", func() -> void:
 		main.close_pause()
 		main.open_overlay("journal")))

@@ -456,7 +456,7 @@ func _grow(p: String, k: String, pl: Dictionary, dt: float, win: float) -> void:
 		var severe := m < need * 0.6
 		pl["state"] = "dry" if severe else "stressed"
 		if GameState.clock() > float(pl["grace"]):
-			pl["dry"] = float(pl["dry"]) + dt * (1.5 if severe else 1.0)
+			pl["dry"] = float(pl["dry"]) + dt * (1.5 if severe else 1.0) * (0.5 if is_night() else 1.0)
 		if float(pl["dry"]) > win:
 			# Past the recovery window the plant dies back: a share of its cover per minute.
 			var loss := c * minf(0.0015 * loss_mult() * dt, 0.5)
@@ -469,6 +469,8 @@ func _grow(p: String, k: String, pl: Dictionary, dt: float, win: float) -> void:
 		rate *= 0.5
 	else:
 		pl["state"] = "thriving"
+	if is_night():
+		return  # closed for the night: no growth
 	pl["cov"] = minf(c + rate * c * (1.0 - c / cap) * dt * 1.0, cap)
 
 
@@ -543,7 +545,23 @@ func reading(p: String) -> String:
 		parts.append("%s: %s, cover %d%%.%s" % [species_name(k), state_word(str(pl["state"])), int(round(float(pl["cov"]) * 100.0)), extra])
 	if plants_in(p).is_empty():
 		parts.append("No plants.")
+	elif is_night():
+		parts.append("Night: the plants are closed and not growing; the cold slows their drying.")
 	return " ".join(parts)
+
+
+## Night: the sun is down (18:00–06:00). Plants close and stop growing, the cold slows
+## how fast they dry out, and outside work that needs light waits for morning.
+func is_night() -> bool:
+	return Works.sun() <= 0.0
+
+
+## Minutes until the next sunrise (06:00), 0 in daylight.
+func until_sunrise() -> float:
+	if not is_night():
+		return 0.0
+	var hr := GameState.hour_of_day()
+	return ((6.0 - hr) if hr < 6.0 else (30.0 - hr)) * 60.0
 
 
 ## Dewfan folds its leaves in the harsh light of late morning and early afternoon.

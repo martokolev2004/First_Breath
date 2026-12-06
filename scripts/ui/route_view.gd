@@ -170,6 +170,13 @@ func _refresh() -> void:
 	t += "Anchors: %d of max %d\n" % [draft.size(), Works.MAX_ANCHORS]
 	t += "Length: %.0f m (segments 2–%d m, grade max %d°)\n" % [float(c["length"]), int(Works.SEG_MAX), int(Works.GRADE_MAX)]
 	t += "Capacity: %.0f m³/min (pump %d m³/min)\n" % [float(c["capacity"]), int(Works.PUMP_RATE)]
+	var lift := 0.0
+	for sg in c["segments"]:
+		lift = maxf(lift, float(sg["lift"]))
+	t += "Lift: highest point %.1f m above the intake (the pump lifts %.1f m)\n" % [lift, Works.LIFT_MAX]
+	for f in c["clearing"]:
+		if not Works.cleared(str(f)):
+			t += "[color=#ffc35a]Clearing first:[/color] the route passes the boulders in the dune saddle. The heavy unit breaks them before laying pipe.\n"
 	var cost: Dictionary = c["cost"]
 	t += "[b]Cost[/b] (reserved on confirm, used on completion):\n"
 	for k in ["polymer", "alloy"]:
@@ -227,6 +234,26 @@ func _draw() -> void:
 		var sp := _to_screen(r, op)
 		draw_circle(sp, float(o["r"]) * px, Color(0.12, 0.1, 0.1, 0.75))
 		draw_arc(sp, float(o["r"]) * px, 0, TAU, 16, Color(0.95, 0.85, 0.7, 0.5), 1.0)
+	# The Long Dune's crest (too high to pump over) and the boulders in its saddle.
+	var crest := []
+	for k in 33:
+		var z := lerpf(Terrain.RIDGE_Z0 - 2.0, Terrain.RIDGE_Z1 + 2.0, float(k) / 32.0)
+		crest.append(Vector2(Terrain.RIDGE_X + sin(z * 0.11) * 2.0, z))
+	for k in range(1, crest.size()):
+		var za: float = (crest[k - 1] as Vector2).y
+		if absf(za - Terrain.SADDLE_Z) < 4.5:
+			continue
+		draw_line(_to_screen(r, crest[k - 1]), _to_screen(r, crest[k]), Color(0.95, 0.75, 0.4, 0.8), 4.0)
+	var top := _to_screen(r, crest[3])
+	draw_string(font, top + Vector2(8, 0), "LONG DUNE — crest too high to pump over", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.95, 0.8, 0.5))
+	for o in WorldLayout.saddle_boulders():
+		if Works.cleared(str(o["clear"])):
+			continue
+		var sp := _to_screen(r, o["pos"])
+		draw_circle(sp, float(o["r"]) * px, Color(0.55, 0.35, 0.12, 0.8))
+		draw_arc(sp, float(o["r"]) * px, 0, TAU, 16, UITheme.AMBER, 1.5)
+	var sd := _to_screen(r, WorldLayout.saddle())
+	draw_string(font, sd + Vector2(14, 4), "SADDLE — loose boulders (heavy unit clears)" if not Works.cleared("saddle") else "SADDLE — cleared", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.AMBER)
 	# Intake and basin.
 	var ip := _to_screen(r, WorldLayout.intake())
 	draw_rect(Rect2(ip - Vector2(7, 7), Vector2(14, 14)), UITheme.CYAN)
@@ -273,14 +300,16 @@ func _draw() -> void:
 		var why := str(ps["reason"]) if str(ps["reason"]) != "" else str(pa["reason"])
 		var col := UITheme.WARN if why != "" else Color(UITheme.CYAN, 0.7)
 		_dashed(_to_screen(r, last), _to_screen(r, hv), col)
-		var label := "%.0f m, grade %.0f°" % [float(ps["len"]), float(ps["grade"])]
+		var label := "%.0f m, grade %.0f°, lift %.1f m" % [float(ps["len"]), float(ps["grade"]), float(ps["lift"])]
+		if not (ps["clear"] as Array).is_empty() and why == "":
+			label += " — needs the saddle cleared"
 		if why != "":
 			label = "✕ " + why
 		var mp := _to_screen(r, hv)
 		draw_string(font, mp + Vector2(14, -10), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 	# Legend.
 	var ly := r.end.y + 20.0
-	draw_string(font, Vector2(r.position.x, ly), "Solid blue: valid segment   Dashed red ✕: problem (listed on the right)   Dark circles: boulders   Green: pipe laid", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.DIM)
+	draw_string(font, Vector2(r.position.x, ly), "Solid blue: valid segment   Dashed red ✕: problem (listed on the right)   Dark circles: boulders   Orange: clearable boulders   Green: pipe laid", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.DIM)
 
 
 func _dashed(a: Vector2, b: Vector2, col: Color) -> void:
