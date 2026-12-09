@@ -203,7 +203,7 @@ func _activity() -> String:
 
 func _update_robot(delta: float) -> void:
 	var r := Works.robot()
-	var awake := bool(r["awake"])
+	var awake := bool(r["awake"]) and not Weather.sheltered()
 	robot.visible = awake
 	_robot_it.visible = awake
 	if not awake:
@@ -454,7 +454,7 @@ func _sync_all(force: bool) -> void:
 		_build_saddle(n)
 	# Route: draft ghost, laid pipe, pump.
 	var rt: Dictionary = Works.w()["route"]
-	sig = str(rt["draft"]) + str(rt["confirmed"]) + str(rt["laid"]) + str(Works.w()["water"]["pump"]) + _fl(Chapter2.WATER_TALK) + _fl(Chapter2.INSTALLED) + _fl(Chapter2.ROCK_CLEAR)
+	sig = str(Weather.sand()) + str(rt["draft"]) + str(rt["confirmed"]) + str(rt["laid"]) + str(Works.w()["water"]["pump"]) + _fl(Chapter2.WATER_TALK) + _fl(Chapter2.INSTALLED) + _fl(Chapter2.ROCK_CLEAR)
 	n = _group("route", sig, force)
 	if n != null:
 		_build_route(n)
@@ -824,6 +824,19 @@ func _route_anchor(parent: Node3D, p: Vector3, mat: Material) -> void:
 	Build.box(parent, Vector3(0.5, 0.06, 0.5), mat, p + Vector3(0, 0.02, 0))
 
 
+## A storm drift piled over a pipe segment, with a dig point.
+func _sand_drift(n: Node3D, c: Vector2, along: Vector2, seg: int) -> void:
+	var sand := Mats.solid(Color(0.86, 0.62, 0.42), 1.0)
+	var yaw := rad_to_deg(atan2(along.x, along.y))
+	for k in 5:
+		var o := along.normalized() * (k - 2) * 0.9
+		var g := Chapter2.ground(c + o, -0.15)
+		var b := Build.sphere(n, 0.7, sand, g, Vector3(1.0 - absf(k - 2) * 0.18, 0.45, 1.3), 10)
+		b.rotation_degrees = Vector3(0, yaw, 0)
+	Interactable.make(n, "sand_%d" % seg, "Sand drift on the pipe", Chapter2.ground(c), 2.4,
+		"Storm sand piled over the pipe, pressing it flat. Flow is choked here until it is dug off.")
+
+
 func _build_saddle(n: Node3D) -> void:
 	var stones := WorldLayout.saddle_boulders()
 	var gone := 0
@@ -885,6 +898,8 @@ func _build_route(n: Node3D) -> void:
 			if solid:
 				_pipe_body(n, p0, p1)
 		_route_anchor(n, Chapter2.ground(b), _steel if solid else mat)
+		if solid and (i - 1) in Weather.sand():
+			_sand_drift(n, a.lerp(b, 0.5), b - a, i - 1)
 	# Outlet at the basin end.
 	if pts.size() > 1:
 		var end := pts[pts.size() - 1]

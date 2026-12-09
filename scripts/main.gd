@@ -564,6 +564,13 @@ func rest_summary(before: Dictionary, reason: String) -> String:
 			done.append(Works.job_label(j))
 	lines.append("Jobs finished: %s." % (", ".join(done) if not done.is_empty() else "none"))
 	lines.append("Lake: %.0f → %.0f m³." % [float(before["lake"]), Works.lake()])
+	match Works.pump_fault():
+		"clog":
+			lines.append("WARNING: the lake pump is stopped — intake strainer blocked. The lake only evaporates until it is cleaned (intake, by the ravine).")
+		"power":
+			lines.append("WARNING: the lake pump tripped on a power overload. Reset its switch at the intake.")
+	if Works.pump_fault() == "" and Works.silt() >= 0.8:
+		lines.append("The intake strainer is %d%% silted: clean it soon." % int(Works.silt() * 100.0))
 	var v: Dictionary = Habitat.h()["veil"]
 	if str(v["stage"]) in ["growing", "ready"]:
 		lines.append("Veilbloom in the grow room: %d%% grown." % int(float(v["grow"]) * 100.0))

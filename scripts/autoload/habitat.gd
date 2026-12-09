@@ -17,11 +17,13 @@ const PATCHES := {
 	"south": {"name": "South Bank", "pos": Vector2(24.0, 42.0), "moist": 0.58, "wind": 0.35, "light": 0.8, "r": 4.5},
 	"lee": {"name": "Spoil Lee", "pos": Vector2(37.0, 41.0), "moist": 0.4, "wind": 0.22, "light": 0.6, "r": 4.5},
 	"east": {"name": "East Flat", "pos": Vector2(44.0, 21.0), "moist": 0.3, "wind": 0.7, "light": 0.95, "r": 4.5},
-	"dunes": {"name": "Far Dunes", "pos": Vector2(52.0, 36.0), "moist": 0.1, "wind": 0.75, "light": 0.95, "r": 4.5},
+	"dunes": {"name": "Far Dunes", "pos": Vector2(52.0, 36.0), "moist": 0.1, "wind": 0.75, "light": 0.95, "r": 4.5, "far": true},
+	"fan": {"name": "Gravel Fan", "pos": Vector2(60.0, 24.0), "moist": 0.06, "wind": 0.8, "light": 0.95, "r": 4.5, "far": true},
+	"rim": {"name": "Crater Rim", "pos": Vector2(58.0, 48.0), "moist": 0.1, "wind": 0.5, "light": 0.9, "r": 4.5, "far": true},
 }
-const PATCH_ORDER := ["north", "inlet", "west", "south", "lee", "east", "dunes"]
+const PATCH_ORDER := ["north", "inlet", "west", "south", "lee", "east", "dunes", "fan", "rim"]
 const EDGES := [["north", "east"], ["east", "lee"], ["lee", "south"], ["south", "west"], ["west", "inlet"],
-	["inlet", "north"], ["east", "dunes"], ["lee", "dunes"]]
+	["inlet", "north"], ["east", "dunes"], ["lee", "dunes"], ["east", "fan"], ["fan", "dunes"], ["dunes", "rim"], ["rim", "lee"]]
 
 ## need: moisture the plant needs; wind: exposure it tolerates; rate: growth per minute;
 ## cap: the most of a patch it covers; demand: drip water per unit of cover.
@@ -29,7 +31,17 @@ const SPECIES := {
 	"dewfan": {"name": "Dewfan", "need": 0.33, "wind": 0.85, "rate": 0.0026, "cap": 0.9, "demand": 1.0, "spreads": true},
 	"brush": {"name": "Shelterbrush", "need": 0.45, "wind": 0.6, "rate": 0.0019, "cap": 0.85, "demand": 1.3, "spreads": true},
 	"veil": {"name": "Veilbloom", "need": 0.5, "wind": 0.4, "rate": 0.0012, "cap": 0.18, "demand": 0.8, "spreads": false},
+	# Sent by Earth later: one for dry, salty, open ground, one ground cover for damp ground.
+	"saltcress": {"name": "Saltcress", "need": 0.22, "wind": 0.9, "rate": 0.0022, "cap": 0.7, "demand": 0.7, "spreads": true},
+	"glowmoss": {"name": "Glowmoss", "need": 0.38, "wind": 0.55, "rate": 0.003, "cap": 0.95, "demand": 1.1, "spreads": true},
 }
+
+## The far beds are out of the lake manifold's reach: a relay line out east feeds them, and
+## it carries only so much of the manifold's water, shared between them by priority.
+const RELAY := Vector2(46.0, 31.0)
+const RELAY_CAP := 1.6  # L/min the relay line carries
+## Chapter 3's goal: this share of all the survey patches green, verified by a survey.
+const GOAL := 40.0
 
 const MANIFOLD := Vector2(17.5, 15.5)
 const LANDING := Vector2(19.0, 9.5)
@@ -87,6 +99,13 @@ func _defaults() -> Dictionary:
 		"spread": [],  # patches reached by spread, in order
 		"losses": 0.0,
 		"warned_capacity": false,
+		"relay": false,
+		"tray": {"k": "", "ready": -1.0, "taken": false},
+		"unlocked": [],
+		"planted_out": [],
+		"batch": 0,
+		"final": [],
+		"parts": {},  # ship part id -> "rover" | "delivered" | "salvaged" (missing: still in the field)
 	}
 
 
@@ -135,7 +154,36 @@ func neighbors(p: String) -> Array:
 
 
 func plants_in(p: String) -> Dictionary:
-	return h()["plants"][p]
+	var pl: Dictionary = h()["plants"]
+	if not pl.has(p):
+		pl[p] = {}  # a patch added after this save was made
+	return pl[p]
+
+
+static func is_far(p: String) -> bool:
+	return bool(PATCHES[p].get("far", false))
+
+
+## Patches with a survey flag in the field: the far beds appear once Earth plans the relay.
+func visible_patches() -> Array:
+	var out := []
+	for p in PATCH_ORDER:
+		if not is_far(p) or p == "dunes" or GameState.has_flag("ch3_far_plan"):
+			out.append(p)
+	return out
+
+
+func relay_ok() -> bool:
+	return bool(h()["relay"]) and manifold_ok()
+
+
+## Share of all the survey patches' ground that is green (0–100).
+func greenery_percent() -> float:
+	var total := 0.0
+	for p in PATCH_ORDER:
+		var r := float(PATCHES[p]["r"])
+		total += PI * r * r
+	return greenery_area() / maxf(total, 1.0) * 100.0
 
 
 func plant(p: String, k: String) -> Dictionary:
@@ -237,6 +285,8 @@ func has_branch(p: String) -> bool:
 
 
 func branch_length(p: String) -> float:
+	if is_far(p):
+		return RELAY.distance_to(patch_pos(p)) * 1.15
 	return MANIFOLD.distance_to(patch_pos(p)) * 1.15
 
 
@@ -287,7 +337,30 @@ func allocation() -> Dictionary:
 				still.append(p)
 		left -= used
 		open = still
+	# The far beds drink through the relay: no relay, no water; and never more than it carries.
+	var far_sum := 0.0
+	for p in out:
+		if is_far(p):
+			if not relay_ok():
+				out[p][0] = 0.0
+			far_sum += float(out[p][0])
+	if far_sum > RELAY_CAP:
+		for p in out:
+			if is_far(p):
+				out[p][0] = float(out[p][0]) * RELAY_CAP / far_sum
 	return out
+
+
+## Water the far beds get through the relay now, and what they ask for.
+func relay_flow() -> Array:
+	var got := 0.0
+	var want := 0.0
+	var a := allocation()
+	for p in a:
+		if is_far(p) and bool(branches()[p]["on"]):
+			got += float(a[p][0])
+			want += float(a[p][1])
+	return [got, want]
 
 
 func supply_ratio(p: String) -> float:
@@ -314,6 +387,8 @@ func branch_problem(p: String) -> String:
 		return "No drip manifold at the lake yet."
 	if has_branch(p):
 		return "Already on a drip branch."
+	if is_far(p) and not bool(h()["relay"]):
+		return "Too far from the lake manifold (%.0f m of tape, the reel holds %.0f m). A far bed needs the relay line out east." % [MANIFOLD.distance_to(patch_pos(p)) * 1.15, BRANCH_MAX]
 	if branch_length(p) > BRANCH_MAX:
 		return "Too far from the manifold: %.0f m of drip tape, the reel holds %.0f m." % [branch_length(p), BRANCH_MAX]
 	return ""
@@ -469,8 +544,8 @@ func _grow(p: String, k: String, pl: Dictionary, dt: float, win: float) -> void:
 		rate *= 0.5
 	else:
 		pl["state"] = "thriving"
-	if is_night():
-		return  # closed for the night: no growth
+	if is_night() or Weather.in_storm() or Weather.is_covered(p):
+		return  # closed for the night, or in the dark under a storm cover: no growth
 	pl["cov"] = minf(c + rate * c * (1.0 - c / cap) * dt * 1.0, cap)
 
 
@@ -542,9 +617,15 @@ func reading(p: String) -> String:
 			extra = " Layered stems break the wind."
 		elif k == "veil":
 			extra = " A faint glow in the bell."
+		elif k == "saltcress":
+			extra = " Fleshy grey-red leaves crusted with salt."
+		elif k == "glowmoss":
+			extra = " A soft green carpet with pale specks that glow at dusk."
 		parts.append("%s: %s, cover %d%%.%s" % [species_name(k), state_word(str(pl["state"])), int(round(float(pl["cov"]) * 100.0)), extra])
 	if plants_in(p).is_empty():
 		parts.append("No plants.")
+	elif Weather.is_covered(p):
+		parts.append("Under a storm cover: safe from sand, but no light, so no growth.")
 	elif is_night():
 		parts.append("Night: the plants are closed and not growing; the cold slows their drying.")
 	return " ".join(parts)

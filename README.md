@@ -213,7 +213,30 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 14. Rest until the plants **spread** into a neighbouring patch on their own (only where the ground
     suits them). Map [M] layers 1–4 show greenery, water, wildlife and a comparison with the first
     survey.
-15. **Scan** the new growth, then report at the terminal. **Chapter 3 complete.**
+15. **Scan** the new growth, then report at the terminal. Earth verifies the shore and sends a new
+    seed line, **Saltcress** (salt- and wind-tolerant), and a weather warning.
+16. **Nursery trays** (lab): sow a tray, wait ~45 min, collect the seedlings and plant them at a bare
+    flag by daylight. Nursery plugs need no first watering. The lab offers the newest seed first,
+    then cycles through the spreading species.
+17. **Dust storms** arrive every day or two, forecast 4 hours ahead. Prepare: send the heavy unit
+    into the garage (E at it), **cover** each planted bed (E at its flag), **close the pump** (its
+    switch at the intake). Then wait inside. Uncovered beds lose about a third of their cover; a
+    heavy unit left outside loses charge and needs its filters cleaned; an open pump sucks sand.
+    Afterwards: dig **sand drifts** off the pipe (they choke its flow), set up **knocked-down survey
+    flags**, take the covers off, reopen the pump.
+18. Report again: Earth stakes two **far beds** out east (Gravel Fan, Crater Rim) and sends
+    **Glowmoss** (ground cover for damp ground). Mark the **relay site**; the heavy unit lays the relay
+    line (2 pipe polymer, 1 alloy). Far beds get drip tape from the relay, which carries only
+    **1.6 L/min**, shared by priority.
+19. Goal: **40 % of all the survey ground green** (scan [Q] or the map shows the %). Keep the nursery
+    busy, keep the water shared well, protect the beds from storms.
+20. **Final survey**: read every green bed by daylight ([Q] near its flag or E), then send it from the
+    terminal. **Chapter 3 complete.**
+
+**Side task — ship parts** (after the Veilbloom is planted): five pieces of the ship lie out in the
+valley (south-west, south, south-east, east, north), each with a blinking beacon. Bring R-2: its arm
+lifts a part onto its bed. Unload at the **cargo pad**, then **salvage** each at the work area for
+alloy, polymer and control boards. The avionics core frame is set aside for the broken MX-3.
 
 **Day and night** (all chapters): nights are colder (charge drains faster outside), plants close
 and do not grow at night but dry out more slowly, and planting is only possible by daylight.

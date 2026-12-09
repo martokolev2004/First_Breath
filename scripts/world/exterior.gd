@@ -46,6 +46,10 @@ func _ready() -> void:
 	_dust = Build.dust_particles(70 if Settings.reduced_motion else 170, Vector3(32, 6, 32),
 		Color(0.85, 0.7, 0.55, 0.35), 0.8 if Settings.reduced_motion else 2.6, 0.18)
 	add_child(_dust)
+	_storm = Build.dust_particles(160 if Settings.reduced_motion else 520, Vector3(26, 5, 26),
+		Color(0.78, 0.55, 0.36, 0.55), 4.0 if Settings.reduced_motion else 14.0, 0.35)
+	_storm.emitting = false
+	add_child(_storm)
 	GameState.flag_changed.connect(_on_flag)
 	Mission.effect.connect(_on_effect)
 	update_time()
@@ -158,6 +162,16 @@ func update_time() -> void:
 		player.model.headlamp.light_energy = lerpf(2.6, 0.7, light)
 	# Nights are cold: charge drains faster outside until the sun is back up.
 	GameState.env_drain = 1.0 + 0.5 * clampf(-day * 4.0, 0.0, 1.0) if GameState.active else 1.0
+	# Dust storm: the sky closes in, the light goes orange and dim, sand streams past.
+	var st := Weather.intensity() if GameState.active else 0.0
+	env.fog_density = lerpf(0.0009, 0.035, st)
+	env.fog_light_color = Color(0.7, 0.55, 0.45).lerp(Color(0.62, 0.42, 0.26), st)
+	sun.light_energy *= 1.0 - 0.75 * st
+	env.ambient_light_color = env.ambient_light_color.lerp(Color(0.7, 0.5, 0.35), st)
+	if _storm != null:
+		_storm.emitting = st > 0.05
+	if st > 0.0:
+		GameState.env_drain = maxf(GameState.env_drain, lerpf(1.0, Weather.STORM_DRAIN, st))
 
 
 # --------------------------------------------------------------------- ship
@@ -508,6 +522,8 @@ func _process(delta: float) -> void:
 	_grace = maxf(_grace - delta, 0.0)
 	if camera != null:
 		_dust.global_position = camera.focus + Vector3(0, 3, 0)
+		if _storm != null:
+			_storm.global_position = camera.focus + Vector3(-10, 2.5, -4)
 	_nav_t += delta
 	_water_hazard(delta)
 	_update_hatch(delta)
@@ -515,6 +531,7 @@ func _process(delta: float) -> void:
 	nav.light_energy = 1.2 if (Settings.reduced_flashes or fmod(_nav_t, 2.0) < 0.3) else 0.1
 
 
+var _storm: CPUParticles3D
 var _hatch_open := 1.0  # E-1 usually arrives through it, so it starts open
 
 

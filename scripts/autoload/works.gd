@@ -23,7 +23,7 @@ const LAKE_TARGET := 420.0
 const PUMP_RATE := 14.0  # m³ per game minute: the lake fills slowly
 const SOURCE_START := 2400.0
 const SOURCE_RECHARGE := 8.0  # melt into the cavity, m³ per game minute
-const EVAPORATION := 0.6  # average over a day; the sun drives it (see evaporation())
+const EVAPORATION := 0.12  # m³/min averaged over a day (~170 m³/day); the sun drives it (see evaporation())
 const CLOG_AT := 150.0
 ## The intake strainer silts up with every cubic metre pumped; full at this much water.
 const FILTER_LOAD := 900.0
@@ -56,9 +56,12 @@ const KINDS := {
 		"phases": [["Breaking boulders", 8.0], ["Hauling rubble", 4.0]]},
 	"install_manifold": {"label": "Install the drip manifold", "unit": "robot", "drain": 1.0,
 		"phases": [["Trenching at the shore", 4.0], ["Fitting the manifold", 5.0], ["Laying the feed line to the ship", 4.0]]},
+	"install_relay": {"label": "Lay the relay line to the far beds", "unit": "robot", "drain": 1.2,
+		"phases": [["Trenching east from the manifold", 6.0], ["Fitting the relay pump", 4.0]]},
 }
 
 const MANIFOLD_COST := {"polymer": 2, "circuit": 1}
+const RELAY_COST := {"polymer": 2, "alloy": 1}
 
 var _obstacles: Array = []
 
@@ -374,6 +377,10 @@ func _blocked(j: Dictionary) -> String:
 	var unit := str(KINDS[kind]["unit"])
 	if unit == "robot" and not bool(w()["robot"]["awake"]):
 		return "the heavy unit is dormant"
+	if unit == "robot" and bool(w()["robot"].get("dusty", false)):
+		return "its air filters are packed with storm dust: clean them ([E] at the heavy unit)"
+	if unit == "robot" and Weather.in_storm():
+		return "waiting out the dust storm"
 	if kind in ["clear_rockfall", "clear_boulders"] and not bool(w()["robot"]["drill"]):
 		return "the drill has no head (lost in the cavity)"
 	if kind == "install_pipe":
@@ -414,6 +421,9 @@ func step(minutes: float) -> void:
 	var hab := get_node_or_null("/root/Habitat")
 	if hab != null:
 		hab.step(minutes)
+	var wx := get_node_or_null("/root/Weather")
+	if wx != null:
+		wx.step(minutes)
 
 
 ## While laying pipe the heavy unit drives along the segment it is laying.
@@ -571,6 +581,20 @@ func _step_robot(dt: float) -> bool:
 				j["state"] = "queued"
 				j["wait"] = ""
 	var home := WorldLayout.HEAVY_HOME
+	if bool(r.get("shelter", false)):
+		# Ordered into the garage for a storm: any job pauses where it is and waits.
+		if not job.is_empty():
+			if str(job["state"]) != "waiting":
+				job["state"] = "waiting"
+				job["wait"] = "the heavy unit is sheltering in the garage"
+			r["job"] = 0
+		if _move_robot(home, dt):
+			r["state"] = "sheltered"
+			r["energy"] = minf(float(r["energy"]) + ROBOT_CHARGE_RATE * dt, 100.0)
+		else:
+			r["state"] = "sheltering"
+		r["phase"] = ""
+		return true
 	if job.is_empty():
 		# Idle: drive home and top up.
 		var at_home := _move_robot(home, dt)
@@ -729,6 +753,8 @@ func busy() -> bool:
 	var wt: Dictionary = w()["water"]
 	if bool(wt["on"]) and float(wt["lake"]) < LAKE_TARGET:
 		return true
+	if Weather.pending() or Weather.in_storm():
+		return true
 	return Chapter3.germinating()
 
 
@@ -753,7 +779,7 @@ func power_load() -> Dictionary:
 
 func pipe_capacity() -> float:
 	var rlen := float(w()["route"].get("length", 0.0))
-	return clampf(40.0 - rlen * 0.08, 18.0, 40.0)
+	return clampf(40.0 - rlen * 0.08, 18.0, 40.0) * Weather.pipe_factor()
 
 
 func pipeline_complete() -> bool:
@@ -769,7 +795,7 @@ func _step_water(dt: float) -> bool:
 	wt["source"] = minf(src + SOURCE_RECHARGE * dt, SOURCE_START)
 	wt["flow"] = 0.0
 	# Automatic top-up (from Chapter 3): the pump restarts itself when the lake runs low.
-	if bool(wt.get("auto", false)) and not bool(wt["on"]) and str(wt["fault"]) == "" and pipeline_complete() \
+	if bool(wt.get("auto", false)) and not bool(wt["on"]) and not bool(wt.get("hold", false)) and str(wt["fault"]) == "" and pipeline_complete() \
 			and lake < LAKE_TARGET * 0.9 and float(power_load()["total"]) + LOAD_PUMP <= POWER_CAP:
 		wt["on"] = true
 	elif bool(wt.get("auto", false)) and bool(wt["on"]) and lake >= LAKE_TARGET * 1.3:

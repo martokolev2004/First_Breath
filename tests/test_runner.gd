@@ -195,6 +195,8 @@ func _run_all() -> void:
 
 ## Runs the Works simulation in game minutes until cond() holds (or the limit passes).
 var maintain_strainer := true
+## Over long runs E-1 also prepares for storms and repairs after them, as a player would.
+var tend_storms := true
 
 
 func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
@@ -208,7 +210,29 @@ func run_until(cond: Callable, limit_minutes := 400.0) -> bool:
 		# Over the long Chapter 3 runs E-1 keeps the intake strainer clean, as a player would.
 		if maintain_strainer and GameState.has_flag(Chapter3.BRIEF) and Works.pump_fault() == "clog":
 			Works.clear_clog()
+		if tend_storms:
+			tend_weather()
 	return cond.call()
+
+
+func tend_weather() -> void:
+	if Weather.pending():
+		if bool(Works.robot()["awake"]) and not Weather.shelter_ordered():
+			Weather.shelter_robot()
+		for p in Weather.uncovered_beds():
+			Weather.cover(str(p))
+		if Works.pipeline_complete() and not Weather.pump_held():
+			Weather.hold_pump()
+	elif Weather.phase() == "clear":
+		Weather.clean_robot()
+		for k in Weather.sand().duplicate():
+			Weather.clear_sand(int(k))
+		for p in Weather.broken().duplicate():
+			Weather.fix_flag(str(p))
+		for p in Weather.covers_out().duplicate():
+			Weather.uncover(str(p))
+		if Weather.pump_held():
+			Weather.release_pump()
 
 
 ## Greedy route search used only by the tests: proves a valid route exists. It heads for
@@ -685,7 +709,170 @@ func _chapter3() -> void:
 	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 3, CONNECT_ONE_SHOT)
 	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth survey transmission")
 	Mission.complete_dialogue("ch3_verify")
+	check(GameState.has_flag(Chapter3.VERIFIED) and not GameState.has_flag(Chapter3.CH3), "survey verified; the chapter goes on")
+	check("saltcress" in Chapter3.unlocked() and Weather.phase() == "clear" and float(Weather.s()["next"]) > GameState.clock(), "Saltcress unlocked; a storm is on the way")
+
+	print("-- chapter 3: dust storm")
+	tend_storms = false
+	run_until(func() -> bool: return Weather.pending(), 200.0)
+	check(Weather.pending() and Weather.start_time() - GameState.clock() > 200.0, "storm forecast hours ahead (%s)" % GameState.clock_text(Weather.start_time()))
+	check(str(Mission.objective()["title"]).begins_with("Storm at"), "objective: prepare for the storm: %s" % Mission.objective()["title"])
+	check(Mission.prompt("heavy_robot").contains("garage"), "the heavy unit can be sent into the garage")
+	Mission.act("heavy_robot")
+	var bedlist := Weather.beds()
+	check(bedlist.size() >= 3, "planted beds to cover: %s" % str(bedlist))
+	var left_open := str(bedlist[bedlist.size() - 1])
+	for p in bedlist:
+		if str(p) != left_open:
+			check(Mission.prompt("patch_" + str(p)).begins_with("Cover"), "cover offered at %s" % str(p))
+			Mission.act("patch_" + str(p))
+	Mission.act("pump_switch")
+	check(Weather.pump_held() and not Works.pump_on(), "pump closed for the storm")
+	var pr := Weather.prep()
+	check(int(pr[0]) == int(pr[1]) - 1, "preparation: %d of %d (one bed left open on purpose)" % [int(pr[0]), int(pr[1])])
+	var open_cov := Habitat.total_cov(left_open)
+	var safe_bed := str(bedlist[0])
+	var safe_cov := Habitat.total_cov(safe_bed)
+	run_until(func() -> bool: return Weather.in_storm(), 300.0)
+	check(Weather.in_storm() and Weather.sheltered(), "storm arrives; the heavy unit waits it out in the garage")
+	run_until(func() -> bool: return Weather.phase() == "clear", 200.0)
+	check(Weather.storms_seen() == 1, "storm passed")
+	check(Habitat.total_cov(left_open) < open_cov * 0.8, "the uncovered bed lost cover (%.2f → %.2f)" % [open_cov, Habitat.total_cov(left_open)])
+	check(Habitat.total_cov(safe_bed) >= safe_cov * 0.98, "the covered bed came through (%.2f → %.2f)" % [safe_cov, Habitat.total_cov(safe_bed)])
+	check(not Weather.robot_dusty(), "sheltered heavy unit: no dust in its filters")
+	check(Weather.sand().size() == Weather.SAND_SEGMENTS and Weather.pipe_factor() < 1.0, "sand drifts on the pipe cut its flow (%.2f)" % Weather.pipe_factor())
+	check(Weather.broken().size() >= 1, "storm broke survey flags: %s" % str(Weather.broken()))
+	check(str(Mission.objective()["title"]).begins_with("Storm damage"), "objective: repairs: %s" % Mission.objective()["title"])
+	for k in Weather.sand().duplicate():
+		Mission.act("sand_%d" % int(k))
+	for p in Weather.broken().duplicate():
+		check(Mission.prompt("patch_" + str(p)).contains("broken"), "fix offered at %s" % str(p))
+		Mission.act("patch_" + str(p))
+	for p in Weather.covers_out().duplicate():
+		Mission.act("patch_" + str(p))
+	Mission.act("pump_switch")
+	check(Weather.repairs().is_empty() and Weather.pipe_factor() == 1.0 and not Weather.pump_held(), "all repaired: %s" % str(Weather.repairs()))
+	check(float(Weather.s()["next"]) > GameState.clock() + 1000.0, "the next storm is a day or more away")
+	tend_storms = true
+
+	print("-- chapter 3: new species and the far beds")
+	check(str(Mission.objective()["title"]).contains("Saltcress"), "objective: sow the Saltcress: %s" % Mission.objective()["title"])
+	check(Mission.prompt("lab").contains("Saltcress"), "lab offers a Saltcress tray")
+	Mission.act("lab")
+	check(Chapter3.tray_growing(), "nursery tray growing")
+	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
+	Mission.act("lab")
+	check(Chapter3.carrying_tray(), "Saltcress seedlings collected")
+	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
+	var bare := ""
+	for p in Habitat.visible_patches():
+		if Habitat.plants_in(p).is_empty():
+			bare = p
+			break
+	check(bare != "" and Mission.prompt("patch_" + bare).contains("Saltcress"), "a bare flag offers to plant Saltcress (%s)" % bare)
+	Mission.act("patch_" + bare)
+	check(Habitat.plants_in(bare).has("saltcress") and "saltcress" in Chapter3.planted_out(), "Saltcress planted at %s" % bare)
+	check(Mission.objective()["title"] == "Report to Earth", "objective: report to Earth again")
+	check(not "fan" in Habitat.visible_patches(), "far flags not staked yet")
+	Mission.complete_dialogue("ch3_far")
+	check(GameState.has_flag(Chapter3.FAR_TALK) and "fan" in Habitat.visible_patches() and "glowmoss" in Chapter3.unlocked(), "far beds staked; Glowmoss unlocked")
+	Mission.act("patch_fan")
+	check(Habitat.branch_problem("fan").contains("relay"), "a far bed needs the relay: %s" % Habitat.branch_problem("fan"))
+	Works.add_items(Works.RELAY_COST)
+	Mission.act("relay")
+	check(GameState.has_flag(Chapter3.RELAY_MARK) and not Works.find_job("install_relay").is_empty(), "relay job queued")
+	run_until(func() -> bool: return GameState.has_flag(Chapter3.RELAY), 400.0)
+	check(GameState.has_flag(Chapter3.RELAY) and Habitat.relay_ok(), "relay line laid by the heavy unit")
+	for p in ["fan", "rim"]:
+		var br := Mission.act("patch_" + p)
+		check(Habitat.has_branch(p), "drip branch to %s from the relay: %s" % [p, str(br.get("info", br.get("reason", "")))])
+	check(GameState.has_flag(Chapter3.FAR_BRANCHES), "far beds on drip")
+	Mission.act("lab")
+	check(str(Chapter3.tray()["k"]) == "glowmoss", "next tray: Glowmoss")
+	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
+	Mission.act("lab")
+	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
+	Mission.act("patch_rim")
+	check(Habitat.plants_in("rim").has("glowmoss"), "Glowmoss planted at the Crater Rim")
+	# A tray of Saltcress for the Gravel Fan.
+	Mission.act("lab")
+	var tk := str(Chapter3.tray()["k"])
+	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
+	Mission.act("lab")
+	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
+	Mission.act("patch_fan")
+	check(Habitat.plants_in("fan").has(tk), "%s planted at the Gravel Fan" % Habitat.species_name(tk))
+	run_until(func() -> bool: return false, 60.0)
+	var fl := Habitat.relay_flow()
+	check(float(fl[0]) <= Habitat.RELAY_CAP + 0.001 and float(fl[0]) > 0.0, "the relay shares its %.1f L/min: %.2f of %.2f asked" % [Habitat.RELAY_CAP, float(fl[0]), float(fl[1])])
+
+	print("-- chapter 3: greenery goal and the final survey")
+	check(str(Mission.objective()["title"]).begins_with("Green the valley"), "objective: the greenery goal: %s" % Mission.objective()["title"])
+	var trays := 0
+	var t_goal := 0.0
+	while not GameState.has_flag(Chapter3.GOAL_MET) and t_goal < 12000.0:
+		# A player keeps the nursery busy: sow, collect, plant on bare ground by day.
+		var t := Chapter3.tray()
+		if str(t["k"]) == "":
+			Mission.act("lab")
+		elif not Chapter3.tray_growing() and not bool(t["taken"]):
+			Mission.act("lab")
+		elif Chapter3.carrying_tray() and not Habitat.is_night():
+			for p in Habitat.visible_patches():
+				if Habitat.plants_in(p).is_empty() or (Habitat.total_cov(p) < 0.3 and not Habitat.plants_in(p).has(str(t["k"]))):
+					if bool(Mission.act("patch_" + p).get("ok", false)) and not Chapter3.carrying_tray():
+						trays += 1
+						break
+		run_until(func() -> bool: return GameState.has_flag(Chapter3.GOAL_MET), 60.0)
+		t_goal += 60.0
+	check(GameState.has_flag(Chapter3.GOAL_MET), "greenery goal met: %.0f%% after %.0f h, %d more trays, %d storms" % [Habitat.greenery_percent(), t_goal / 60.0, trays, Weather.storms_seen()])
+	check(not GameState.has_flag(Chapter3.CH3), "not complete before the final survey")
+	run_until(func() -> bool: return Habitat.is_night(), 1440.0)
+	var lp := str(Chapter3.final_left()[0])
+	Mission.scan(Chapter3.ground(Habitat.patch_pos(lp)), "exterior", [])
+	check(not lp in Chapter3.final_done(), "no survey readings in the dark")
+	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
+	for p in Chapter3.final_left().duplicate():
+		Mission.scan(Chapter3.ground(Habitat.patch_pos(str(p))), "exterior", [])
+	check(Chapter3.final_left().is_empty() and GameState.has_flag(Chapter3.FINAL), "final survey: %d green beds logged" % Chapter3.final_done().size())
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth final transmission")
+	Mission.complete_dialogue("ch3_final")
 	check(GameState.has_flag(Chapter3.CH3) and done[0], "Chapter 3 completes")
+
+	print("-- side task: ship parts")
+	check(GameState.has_flag(Chapter3.PARTS_TALK), "the debris log lists the ship parts")
+	tend_weather()
+	var oh: Dictionary = Mission.objective()
+	check(str(oh["title"]) != "Chapter 3 complete" or str(oh["hint"]).contains("5 ship parts"), "the open-play hint mentions the side task: %s" % str(oh))
+	var pq: Vector2 = Chapter3.PARTS["plate"]["pos"]
+	Habitat.rover()["cargo"] = ""
+	Habitat.set_rover_pos(Vector2(80, 80))
+	check(Mission.availability("part_plate").contains("R-2"), "too heavy for E-1 alone: %s" % Mission.availability("part_plate"))
+	var alloy0 := Works.inv("alloy")
+	var circ0 := Works.inv("circuit")
+	for k in Chapter3.PART_ORDER:
+		Habitat.set_rover_pos(Chapter3.PARTS[k]["pos"] + Vector2(2, 1))
+		check(bool(Mission.act("part_" + k)["ok"]) and Chapter3.part_state(k) == "rover", "R-2 lifts the %s" % Chapter3.PARTS[k]["name"])
+		if k == "strut":
+			Habitat.set_rover_pos(Vector2(60, 60))
+			check(Mission.availability("loader").contains("R-2"), "unloading needs R-2 at the pad")
+			Habitat.set_rover_pos(Habitat.LOADER + Vector2(2, 1))
+			check(Mission.prompt("loader").begins_with("Unload 2"), "pad offers to unload 2 parts")
+			Mission.act("loader")
+			check(Chapter3.parts_in("delivered") == 2, "two parts delivered to the workshop")
+			check(Mission.prompt("workbench").begins_with("Salvage the scorched hull plate"), "workbench offers to salvage: %s" % Mission.prompt("workbench"))
+			Mission.act("workbench")
+			Mission.act("workbench")
+	check(Chapter3.parts_in("rover") == 3, "three more parts on R-2")
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2, 1))
+	Mission.act("loader")
+	while Chapter3.parts_in("delivered") > 0:
+		Mission.act("workbench")
+	check(Chapter3.parts_in("salvaged") == 5 and GameState.has_flag(Chapter3.PARTS_DONE), "all five ship parts salvaged")
+	check(Works.inv("alloy") >= alloy0 + 5 and Works.inv("circuit") >= circ0 + 3, "materials added (alloy +%d, boards +%d)" % [Works.inv("alloy") - alloy0, Works.inv("circuit") - circ0])
+	check(not Mission.prompt("workbench").begins_with("Salvage the"), "workbench back to its normal use")
+	var jids := (GameState.data["journal"] as Array).map(func(e: Variant) -> String: return str((e as Dictionary).get("id", "")))
+	check("note_part_core" in jids and "note_part_plate" in jids, "journal notes for the salvaged parts")
 
 	print("-- heavy unit keeps out of the lake; E-1 and water")
 	var bsn := WorldLayout.basin_site()

@@ -178,7 +178,7 @@ func _aftermath() -> void:
 				sand.append(k)
 		lines.append("Pipeline: sand drifted over %d segment%s; flow is choked until it is dug off." % [sand.size(), "" if sand.size() == 1 else "s"])
 	var broken: Array = d["broken"]
-	var order: Array = Habitat.PATCH_ORDER.duplicate()
+	var order: Array = Habitat.visible_patches()
 	for _i in BROKEN_FLAGS:
 		var p := str(order[int(_rand() * order.size()) % order.size()])
 		if not p in broken:

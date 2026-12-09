@@ -731,7 +731,7 @@ func _apply_bay(animate: bool) -> void:
 	var open := GameState.has_flag(Mission.BAY)
 	_shutter_body.collision_layer = 0 if open else 1
 	_heavy.set_awake(open)
-	var gone: bool = GameState.active and bool(Works.robot()["awake"])
+	var gone: bool = GameState.active and bool(Works.robot()["awake"]) and not Weather.sheltered()
 	_heavy.visible = not gone
 	_heavy_body.collision_layer = 0 if gone else 1
 	if animate and open:
@@ -774,6 +774,11 @@ func _on_flag(flag: String) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _heavy != null and GameState.active:
+		var gone_now: bool = bool(Works.robot()["awake"]) and not Weather.sheltered()
+		if _heavy.visible == gone_now:
+			_heavy.visible = not gone_now
+			_heavy_body.collision_layer = 0 if gone_now else 1
 	if _work_light != null:
 		var powered := GameState.active and GameState.has_flag(Mission.AUX)
 		_work_light.light_energy = 0.9 if powered else 0.0

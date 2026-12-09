@@ -15,6 +15,8 @@ var camera: IsoCamera
 var _groups: Dictionary = {}
 var _rover: Node3D
 var _rover_cargo: Node3D
+var _rover_parts: Node3D  # ship parts riding on the bed (side task)
+var _rover_parts_n := -1
 var _rover_wheels: Array[Node3D] = []
 var _rover_it: Interactable
 var _rover_light: StandardMaterial3D
@@ -39,6 +41,7 @@ var _arm_from := Vector3.ZERO
 var _job: Dictionary = {}  # rover errand: drive to a spot, then a list of arm moves
 var _carry: Node3D  # pot held by the gripper
 var _pad_pot: Node3D
+var _carry_kind := ""
 var _standin: Node3D  # the pot left on the pad until the arm takes it
 const ARM_SHOULDER := Vector3(-0.42, 1.02, -0.62)
 const ARM_L1 := 0.95
@@ -99,7 +102,7 @@ func _fl(flag: String) -> String:
 
 func _sync(force: bool) -> void:
 	var brief := GameState.has_flag(Chapter3.BRIEF)
-	var n := _group("flags", _fl(Chapter3.BRIEF), force)
+	var n := _group("flags", _fl(Chapter3.BRIEF) + _fl(Chapter3.FAR_TALK) + str(Weather.broken()), force)
 	if n != null and brief:
 		_build_flags(n)
 	if not brief:
@@ -107,7 +110,7 @@ func _sync(force: bool) -> void:
 	var folded := Habitat.is_folded()
 	var night := Habitat.is_night()
 	for p in Habitat.PATCH_ORDER:
-		var sig := "f%s%s" % [folded, night]
+		var sig := "f%s%s%s" % [folded, night, Weather.is_covered(p)]
 		for k in Habitat.plants_in(p):
 			var pl: Dictionary = Habitat.plants_in(p)[k]
 			sig += "|%s%.2f%s%s" % [k, snappedf(float(pl["cov"]), 0.02), pl["state"], pl["watered"]]
@@ -115,7 +118,11 @@ func _sync(force: bool) -> void:
 		if n != null:
 			_build_patch(n, p, folded, night)
 	var hb := Habitat.h()
-	var sig2 := _fl(Chapter3.IRR_TALK) + _fl(Chapter3.MANIFOLD_MARK) + _fl(Chapter3.MANIFOLD) + str(hb["branches"]) + str(hb["fault"])
+	var sig2 := _fl(Chapter3.IRR_TALK) + _fl(Chapter3.MANIFOLD_MARK) + _fl(Chapter3.MANIFOLD) + str(hb["branches"]) + str(hb["fault"]) \
+		+ _fl(Chapter3.FAR_TALK) + _fl(Chapter3.RELAY_MARK) + _fl(Chapter3.RELAY)
+	var jr := Works.find_job("install_relay")
+	if not jr.is_empty():
+		sig2 += "r%.1f" % Works.job_progress(jr)
 	var j := Works.find_job("install_manifold")
 	if not j.is_empty():
 		sig2 += "p%.1f" % Works.job_progress(j)
@@ -139,16 +146,38 @@ func _sync(force: bool) -> void:
 		_build_rover()
 	if _rover != null and _rover_cargo != null and _job.is_empty():
 		_rover_cargo.visible = str(Habitat.rover()["cargo"]) == "veil"
+	n = _group("ship_parts", _fl(Chapter3.PARTS_TALK) + str(Chapter3.parts()), force)
+	if n != null and GameState.has_flag(Chapter3.PARTS_TALK):
+		_build_ship_parts(n)
+	if _rover_parts != null and _job.is_empty() and Chapter3.parts_in("rover") != _rover_parts_n:
+		_rover_parts_n = Chapter3.parts_in("rover")
+		for c in _rover_parts.get_children():
+			c.queue_free()
+		var i := 0
+		for k in Chapter3.PART_ORDER:
+			if Chapter3.part_state(k) == "rover":
+				var holder := Node3D.new()
+				holder.position = Vector3((i % 2) * 0.36 - 0.18, 0.02 + (i / 2) * 0.3, 0.0)
+				holder.scale = Vector3.ONE * 0.55
+				holder.rotation.y = 0.4 * i
+				_rover_parts.add_child(holder)
+				_part_model(holder, k, false)
+				i += 1
 
 
 # ------------------------------------------------------------------ flags
 
 func _build_flags(n: Node3D) -> void:
-	for p in Habitat.PATCH_ORDER:
+	for p in Habitat.visible_patches():
 		var q := Habitat.patch_pos(p)
 		var fp := Chapter3.ground(q + Vector2(0.0, -float(Habitat.PATCHES[p]["r"]) * 0.2))
-		Build.cyl(n, 0.04, 0.04, 1.8, _steel, fp + Vector3(0, 0.9, 0), Vector3.ZERO, 6)
-		Build.box(n, Vector3(0.6, 0.36, 0.03), _flag, fp + Vector3(0.32, 1.6, 0))
+		if Weather.flag_broken(p):
+			# Knocked flat by the storm: pole on the ground, flag torn, sensor box on its side.
+			Build.cyl(n, 0.04, 0.04, 1.8, _steel, fp + Vector3(0.9, 0.08, 0.1), Vector3(0, 0, 88), 6)
+			Build.box(n, Vector3(0.45, 0.3, 0.03), _flag, fp + Vector3(1.7, 0.06, 0.35), Vector3(80, 20, 0))
+		else:
+			Build.cyl(n, 0.04, 0.04, 1.8, _steel, fp + Vector3(0, 0.9, 0), Vector3.ZERO, 6)
+			Build.box(n, Vector3(0.6, 0.36, 0.03), _flag, fp + Vector3(0.32, 1.6, 0))
 		Build.box(n, Vector3(0.4, 0.3, 0.12), Mats.solid(Color(0.85, 0.86, 0.84), 0.5), fp + Vector3(0, 0.55, 0))
 		var lab := Build.label3d(n, Habitat.patch_name(p), fp + Vector3(0, 2.3, 0), 40, Color(0.7, 1.0, 0.75), 0.008, true)
 		lab.outline_size = 8
@@ -173,6 +202,17 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 	var tot := Habitat.total_cov(p)
 	if tot > 0.02:
 		n.add_child(_ground_patch(c, pr * (0.55 + 0.7 * sqrt(tot)), clampf(0.35 + tot * 1.4, 0.0, 1.0)))
+	if Weather.is_covered(p):
+		# Storm cover: a pale tarp tent pegged over the bed.
+		var tarp := Mats.solid(Color(0.82, 0.8, 0.72), 0.9)
+		var tr := pr * 0.75
+		var dome := Build.sphere(n, 1.0, tarp, Chapter3.ground(c, -0.05), Vector3(tr, 0.75, tr), 16)
+		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		for k in 6:
+			var a := TAU * k / 6.0
+			var pg := Chapter3.ground(c + Vector2(cos(a), sin(a)) * tr, 0.05)
+			Build.cyl(n, 0.03, 0.03, 0.3, _orange, pg, Vector3.ZERO, 5)
+		return
 	var grow := Time.get_ticks_msec() / 1000.0 - float(_unfold.get(p, -100.0)) < 3.0
 	for k in plants:
 		var pl: Dictionary = plants[k]
@@ -377,8 +417,11 @@ func _line_on_ground(n: Node3D, pts: Array, r: float, mat: Material, lift := 0.0
 			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Drip tape follows the shore round the lake, then runs out to the patch.
+## Drip tape follows the shore round the lake, then runs out to the patch. Far beds are
+## fed from the relay instead, in a straight run.
 func branch_path(p: String) -> Array:
+	if Habitat.is_far(p):
+		return [Habitat.RELAY, Habitat.patch_pos(p)]
 	var b := WorldLayout.basin_site()
 	var m := Habitat.MANIFOLD
 	var t := Habitat.patch_pos(p)
@@ -436,8 +479,58 @@ func _build_irrigation(n: Node3D) -> void:
 					var a := TAU * i / 8.0
 					var q := c + Vector2(cos(a), sin(a)) * 2.6
 					Build.cyl(n, 0.04, 0.04, 0.1, Mats.solid(Color(0.2, 0.5, 0.9), 0.5), Chapter3.ground(q, 0.05), Vector3.ZERO, 6)
+	_build_relay(n)
 	Interactable.make(n, "manifold", "Drip manifold" if built else "Lake shore: manifold site", mp, 2.4,
 		"Drip manifold: draws from the lake, feeds the shore patches and the ship tank." if built else "")
+
+
+## The relay line: from the manifold along the north shore to a small pump east of the
+## lake, which feeds the far beds.
+func relay_path() -> Array:
+	var b := WorldLayout.basin_site()
+	var m := Habitat.MANIFOLD
+	var t := Habitat.RELAY
+	var a0 := (m - b).angle()
+	var a1 := (t - b).angle()
+	var da := wrapf(a1 - a0, -PI, PI)
+	var pts := [m]
+	var steps := int(absf(da) / 0.25)
+	for i in range(1, steps + 1):
+		var a := a0 + da * float(i) / float(steps)
+		pts.append(b + Vector2(cos(a), sin(a)) * 14.0)
+	pts.append(t)
+	return pts
+
+
+func _build_relay(n: Node3D) -> void:
+	if not GameState.has_flag(Chapter3.FAR_TALK):
+		return
+	var rp := Chapter3.ground(Habitat.RELAY)
+	var built := GameState.has_flag(Chapter3.RELAY)
+	if not GameState.has_flag(Chapter3.RELAY_MARK) or not built:
+		Build.cyl(n, 0.05, 0.05, 1.6, _steel, rp + Vector3(0, 0.8, 0), Vector3.ZERO, 6)
+		Build.box(n, Vector3(0.5, 0.3, 0.03), _orange, rp + Vector3(0.27, 1.42, 0))
+		Build.label3d(n, "RELAY SITE", rp + Vector3(0, 2.2, 0), 32, Color(1.0, 0.75, 0.4), 0.008, true)
+		var j := Works.find_job("install_relay")
+		if not j.is_empty() and Works.job_progress(j) > 0.0:
+			var pts := relay_path()
+			var cut := int(round((pts.size() - 1) * Works.job_progress(j)))
+			if cut >= 1:
+				_line_on_ground(n, pts.slice(0, cut + 1), 0.06, _dark, 0.06)
+	else:
+		_line_on_ground(n, relay_path(), 0.05, Mats.solid(Color(0.75, 0.73, 0.68), 0.5, 0.2), 0.07)
+		# Relay pump: a low housing on a pad, a pressure tank and a lamp.
+		Build.box(n, Vector3(1.3, 0.1, 1.0), Mats.solid(Color(0.3, 0.29, 0.28), 0.8), rp + Vector3(0, 0.05, 0))
+		Build.static_box(n, Vector3(1.2, 0.8, 0.9), rp + Vector3(0, 0.4, 0))
+		Build.box(n, Vector3(0.7, 0.5, 0.6), _orange, rp + Vector3(0.2, 0.35, 0))
+		Build.cyl(n, 0.28, 0.28, 0.7, Mats.solid(Color(0.85, 0.86, 0.84), 0.45, 0.2), rp + Vector3(-0.35, 0.45, 0), Vector3.ZERO, 14)
+		var ok := Habitat.relay_ok()
+		Build.sphere(n, 0.08, Mats.emissive(Color(0.3, 1.0, 0.5) if ok else Color(1.0, 0.3, 0.2), 2.0), rp + Vector3(0.2, 0.68, 0), Vector3.ONE, 8)
+		var fl := Habitat.relay_flow()
+		Build.label3d(n, "RELAY\n%.1f / %.1f L/min" % [float(fl[0]), Habitat.RELAY_CAP] if ok else "RELAY\nNO FLOW", rp + Vector3(0, 1.7, 0), 28,
+			Color(0.6, 1.0, 0.7) if ok else Color(1.0, 0.45, 0.35), 0.008, true)
+	Interactable.make(n, "relay", "Relay line" if built else "Relay site", rp, 2.2,
+		"Relay pump: carries %.1f L/min from the manifold to the far beds." % Habitat.RELAY_CAP if built else "")
 
 
 func _build_shore(n: Node3D) -> void:
@@ -538,6 +631,62 @@ func _build_loader(n: Node3D) -> void:
 			tw.tween_callback(func() -> void: Audio.play("clunk", -8.0, 1.3))
 		GameState.set_flag("ch3_pot_out")
 	Interactable.make(n, "loader", "Cargo pad", lp, 2.2, "")
+
+
+## Ship parts out in the valley: each lies in a little scar of disturbed sand with a
+## blinking recovery beacon stuck beside it.
+func _build_ship_parts(n: Node3D) -> void:
+	for k in Chapter3.PART_ORDER:
+		if Chapter3.part_state(k) != "field":
+			continue
+		var q: Vector2 = Chapter3.PARTS[k]["pos"]
+		var gp := Chapter3.ground(q)
+		n.add_child(_ground_patch(q, 2.2, Color(0.42, 0.3, 0.22)))
+		var holder := Node3D.new()
+		holder.position = gp
+		holder.rotation.y = float(absi(hash(k)) % 628) / 100.0
+		n.add_child(holder)
+		_part_model(holder, k, true)
+		var bp := gp + Vector3(1.1, 0, 0.6)
+		Build.cyl(n, 0.025, 0.03, 1.1, _steel, bp + Vector3(0, 0.55, 0), Vector3.ZERO, 6)
+		var lamp := Build.sphere(n, 0.07, Mats.emissive(Color(1.0, 0.55, 0.2), 2.5), bp + Vector3(0, 1.15, 0), Vector3.ONE, 8)
+		if not Settings.reduced_motion:
+			var tw := lamp.create_tween().set_loops()
+			tw.tween_property(lamp, "scale", Vector3.ONE * 0.4, 0.5)
+			tw.tween_property(lamp, "scale", Vector3.ONE, 0.5)
+		Interactable.make(n, "part_" + k, str(Chapter3.PARTS[k]["name"]), gp, 2.6,
+			"%s, thrown clear in the landing. Too heavy for E-1; R-2's arm can lift it." % Chapter3.PARTS[k]["name"])
+
+
+## Simple models of the five pieces. `scorched` adds a soot smudge where it fell.
+func _part_model(n: Node3D, k: String, scorched: bool) -> void:
+	var hull := Mats.solid(Color(0.86, 0.86, 0.84), 0.5, 0.2)
+	var soot := Mats.solid(Color(0.14, 0.12, 0.11), 0.95)
+	var metal := Mats.solid(Color(0.55, 0.56, 0.58), 0.35, 0.7)
+	match k:
+		"plate":
+			Build.box(n, Vector3(1.6, 0.06, 1.1), hull, Vector3(0, 0.2, 0), Vector3(8, 0, 14))
+			Build.box(n, Vector3(1.1, 0.02, 0.7), soot, Vector3(-0.2, 0.25, 0.1), Vector3(8, 0, 14))
+			Build.box(n, Vector3(0.5, 0.06, 0.4), _orange, Vector3(0.45, 0.3, -0.3), Vector3(8, 0, 14))
+		"strut":
+			Build.cyl(n, 0.09, 0.09, 1.8, metal, Vector3(0, 0.15, 0), Vector3(0, 0, 84), 10)
+			Build.cyl(n, 0.32, 0.36, 0.12, _dark, Vector3(0.9, 0.15, 0), Vector3(0, 0, 84), 14)
+			Build.cyl(n, 0.05, 0.12, 0.25, metal, Vector3(-0.95, 0.14, 0), Vector3(0, 0, 70), 8)
+		"radiator":
+			for i in 6:
+				Build.box(n, Vector3(0.04, 0.5, 0.9), metal, Vector3(-0.3 + i * 0.12, 0.22, 0), Vector3(0, 0, 12))
+			Build.cyl(n, 0.04, 0.04, 0.8, _orange, Vector3(0, 0.05, 0.42), Vector3(0, 0, 90), 6)
+		"nav":
+			Build.box(n, Vector3(0.7, 0.4, 0.6), hull, Vector3(0, 0.22, 0), Vector3(0, 0, 10))
+			Build.sphere(n, 0.26, Mats.solid(Color(0.15, 0.2, 0.26), 0.15, 0.6), Vector3(0.1, 0.48, 0), Vector3(1, 0.7, 1), 12)
+			Build.cyl(n, 0.015, 0.015, 0.6, metal, Vector3(-0.25, 0.65, 0.2), Vector3(0, 0, -25), 5)
+		"core":
+			Build.box(n, Vector3(0.8, 0.55, 0.55), Mats.solid(Color(0.3, 0.32, 0.35), 0.6, 0.4), Vector3(0, 0.28, 0))
+			for z2 in [-0.2, 0.2]:
+				Build.box(n, Vector3(0.82, 0.06, 0.06), _orange, Vector3(0, 0.45, z2))
+			Build.box(n, Vector3(0.2, 0.2, 0.02), Mats.emissive(Color(0.3, 0.9, 1.0), 0.6), Vector3(0.2, 0.32, 0.28))
+	if scorched:
+		Build.sphere(n, 0.5, soot, Vector3(0.1, -0.35, 0.1), Vector3(1.4, 0.5, 1.2), 8)
 
 
 func _pot(n: Node3D) -> void:
@@ -643,6 +792,10 @@ func _build_rover() -> void:
 	_rover.add_child(_rover_cargo)
 	_pot(_rover_cargo)
 	_rover_cargo.visible = false
+	_rover_parts = Node3D.new()
+	_rover_parts.position = BED
+	_rover.add_child(_rover_parts)
+	_rover_parts_n = -1
 	_rover_it = Interactable.make(_rover, "rover", "Rover R-2", Vector3.ZERO, 2.2, "Rover R-2: six wheels, a cargo bed, a folding arm, a follow camera.")
 	_rover_it.focus_bias = 1.0
 	var rp := Habitat.rover_pos()
@@ -787,6 +940,23 @@ func _arm_event(e: String) -> void:
 			add_child(_carry)
 			_pot(_carry)
 			Audio.play("clunk", -10.0, 1.5)
+		"grip_part":
+			_set_fingers(false)
+			if _standin != null:
+				_standin.queue_free()
+				_standin = null
+			_carry = Node3D.new()
+			add_child(_carry)
+			_carry.scale = Vector3.ONE * 0.6
+			_part_model(_carry, _carry_kind, false)
+			Audio.play("clunk", -10.0, 1.1)
+		"drop_part":
+			_set_fingers(true)
+			if _carry != null:
+				_carry.queue_free()
+				_carry = null
+			_rover_parts_n = -1
+			Audio.play("clunk", -8.0, 0.9)
 		"grip_bed":
 			_set_fingers(false)
 			_rover_cargo.visible = false
@@ -920,6 +1090,31 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				add_child(_standin)
 				_standin.position = pad
 				_pot(_standin)
+		"part_load":
+			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 20, 1.4, 0.1)
+			if _rover != null and not Settings.reduced_motion:
+				var k := ""
+				for kk in Chapter3.PART_ORDER:
+					if Chapter3.part_state(kk) == "rover" and Vector2(pos.x, pos.z).distance_to(Chapter3.PARTS[kk]["pos"]) < 1.0:
+						k = kk
+				var stand := func() -> Vector3: return _world_to_rover(pos + Vector3(0, 1.0, 0))
+				var grab := func() -> Vector3: return _world_to_rover(pos + Vector3(0, 0.45, 0))
+				_carry_kind = k
+				_start_job(pos, [
+					[ARM_STOW + Vector3(0, 0.5, -0.3), 0.6, "open"],
+					[stand, 0.9, ""],
+					[grab, 0.6, "grip_part"],
+					[stand, 0.6, ""],
+					[BED + Vector3(0, 1.0, 0), 1.0, ""],
+					[BED + Vector3(0, 0.55, 0), 0.5, "drop_part"],
+					[ARM_STOW, 0.8, "stow"],
+				])
+				_standin = Node3D.new()
+				add_child(_standin)
+				_standin.position = pos
+				_part_model(_standin, k, true)
+		"part_unload":
+			_burst(pos + Vector3(0, 0.4, 0), Color(0.8, 0.7, 0.55, 0.8), 24, 1.6, 0.1)
 		"unpack", "branch":
 			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 30, 2.0, 0.12)
 

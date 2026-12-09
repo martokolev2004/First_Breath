@@ -22,6 +22,7 @@ Works="*res://scripts/autoload/works.gd"
 Chapter2="*res://scripts/autoload/chapter2.gd"
 Habitat="*res://scripts/autoload/habitat.gd"
 Chapter3="*res://scripts/autoload/chapter3.gd"
+Weather="*res://scripts/autoload/weather.gd"
 
 [display]
 

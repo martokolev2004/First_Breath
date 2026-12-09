@@ -454,5 +454,22 @@
   to follow again.
 - **Garage**: the broken MX-3 mining unit (teaser); design of the mine/furnace chapter in
   `docs/FUTURE_CHAPTER.md`.
-- Not wired in yet: `scripts/autoload/weather.gd` (storms) is written but not registered as an
-  autoload; storms, new species, far beds and the ship-parts side quest come next.
+
+## Feedback round — longer chapters (part 2)
+
+- **Lake balance**: evaporation was 0.6 m³/min (~860 m³/day); with the strainer now silting up, a
+  stopped pump emptied the lake overnight and killed the shore. Now 0.12 m³/min (~170 m³/day), and
+  the rest summary warns when the pump is stopped or the strainer is nearly full.
+- **Storms** (`Weather` autoload, state in `GameState.data["weather"]`): first forecast 90 min after
+  Earth verifies the shore, then every 30–50 h. Forecast 4 h ahead, 90 min of storm (drain ×2.5,
+  dust particles, fog, dim sun). Preparation checklist in the objective; aftermath report in the
+  journal; repairs (sand drifts on the pipe cut its capacity 30 % each, broken survey flags read
+  nothing, covers off, pump reopened, filters cleaned).
+- **Chapter 3 continues** after the first survey: nursery trays in the lab; Saltcress (unlocked at
+  verification) and Glowmoss (with the far-bed plan); far beds Gravel Fan and Crater Rim; the relay
+  job (`install_relay`) and its 1.6 L/min cap; goal 40 % of the survey ground (`Habitat.GOAL`),
+  then a daylight final survey of every green bed; dialogues `ch3_far` and `ch3_final`. In tests the
+  goal takes ~50 game hours, 9 trays and 2 storms.
+- **Ship parts side task**: five parts (`Chapter3.PARTS`) with beacons; R-2 lifts them (arm
+  animation), unloads at the cargo pad, the work area salvages each (alloy, polymer, boards) with a
+  journal note. All five: flag `ch3_parts_salvaged`, the core frame is kept for the MX-3.

@@ -430,10 +430,11 @@ func open_terminal(page := "") -> void:
 	if ch3:
 		row.add_child(UITheme.button("Rest until morning", func() -> void:
 			var nm := Habitat.next_morning(GameState.clock())
-			var body := "Time runs fast until %s (%.1f hours). Plants grow, jobs run, the greenhouse keeps going. Resting stops early if something fails.\n\nReserves: E-1 charge %d%%%s. Lake %.0f m³. Storage: polymer %d, alloy %d, control boards %d.\nIrrigation: %s.\nForecast: dust settling, light wind from the north. No storm expected." % [
+			var body := "Time runs fast until %s (%.1f hours). Plants grow, jobs run, the greenhouse keeps going. Resting stops early if something fails.\n\nReserves: E-1 charge %d%%%s. Lake %.0f m³. Storage: polymer %d, alloy %d, control boards %d.\nIrrigation: %s.\nForecast: %s" % [
 				GameState.clock_text(nm), (nm - GameState.clock()) / 60.0, int(GameState.battery()), " (charges in the cradle)" if main.world_name == "interior" else "",
 				Works.lake(), Works.inv("polymer"), Works.inv("alloy"), Works.inv("circuit"),
-				"running, %.1f of %.1f L/min asked" % [Habitat.total_demand(), Habitat.CAPACITY] if Habitat.manifold_ok() else ("STOPPED" if str(Habitat.h()["fault"]) != "" else "not installed")]
+				"running, %.1f of %.1f L/min asked" % [Habitat.total_demand(), Habitat.CAPACITY] if Habitat.manifold_ok() else ("STOPPED" if str(Habitat.h()["fault"]) != "" else "not installed"),
+				Weather.forecast_text()]
 			confirm("REST UNTIL MORNING", body, "Rest", func() -> void:
 				var why: String = main.start_rest_morning()
 				if why != "":
@@ -477,7 +478,7 @@ func _terminal_status(v: VBoxContainer) -> void:
 		["Heavy unit", heavy],
 		["Work queue", ("%d open job%s — see Work queue" % [jobs.size(), "" if jobs.size() == 1 else "s"]) if not jobs.is_empty() else ("Empty." if f.call(Mission.CH1) else "Empty. Work orders come online with the heavy unit.")],
 		["Lake", "%.0f m³ (target %.0f)" % [Works.lake(), Works.LAKE_TARGET] if bool(Works.w()["water"]["pump"]) else "No supply yet"],
-		["Forecast", "Dust settling. No storm expected today."],
+		["Forecast", Weather.forecast_text()],
 		["Clock", GameState.clock_text()],
 	]
 	_grid(v, rows)

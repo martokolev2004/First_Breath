@@ -28,6 +28,33 @@ const RESTORED := "ch3_irrigation_restored"
 const SPREAD := "ch3_first_spread"
 const SURVEYED := "ch3_spread_surveyed"
 const CH3 := "chapter3_complete"
+const VERIFIED := "ch3_verified"
+const FAR_TALK := "ch3_far_plan"
+const RELAY_MARK := "ch3_relay_marked"
+const RELAY := "ch3_relay_built"
+const FAR_BRANCHES := "ch3_far_branches"
+const GOAL_MET := "ch3_goal_met"
+const FINAL := "ch3_final_survey"
+## Far beds that need a drip branch through the relay before the goal counts.
+const FAR_NEEDED := 2
+const PARTS_TALK := "ch3_parts_tracker"
+const PARTS_DONE := "ch3_parts_salvaged"
+
+## Side task: pieces of the ship thrown clear in the landing. R-2 fetches them (too heavy for
+## E-1), unloads them at the cargo pad, and the workshop strips them for materials.
+const PARTS := {
+	"plate": {"name": "Scorched hull plate", "pos": Vector2(-40.0, -44.0), "yield": {"alloy": 2},
+		"note": "A hull plate, black on one side from the entry burn. Under the soot the alloy is fine. Two good sheets came off it."},
+	"strut": {"name": "Landing strut", "pos": Vector2(8.0, -52.0), "yield": {"alloy": 2},
+		"note": "The strut that snapped when we came down. I looked at the break for a while. Then I cut it into stock."},
+	"radiator": {"name": "Radiator fins", "pos": Vector2(28.0, -34.0), "yield": {"alloy": 1, "polymer": 1},
+		"note": "A bank of thin radiator fins, half buried. The coolant lines inside are good polymer."},
+	"nav": {"name": "Navigation pod", "pos": Vector2(58.0, -10.0), "yield": {"circuit": 1, "polymer": 1},
+		"note": "The navigation pod. Its star tracker is cracked, but one control board still answers the bench tester."},
+	"core": {"name": "Avionics core casing", "pos": Vector2(-14.0, 50.0), "yield": {"circuit": 2},
+		"note": "The avionics core casing. Two control boards survived. VESTA asked me to keep the core frame itself: she says a control core for the big broken machine in the garage would fit inside it."},
+}
+const PART_ORDER := ["plate", "strut", "radiator", "nav", "core"]
 
 const SAMPLES_NEEDED := 2
 const STARTERS := ["dewfan", "brush"]
@@ -63,6 +90,26 @@ var VERIFY_LINES := [
 	{"speaker": "VOSS", "kind": "earth", "text": "And the rover works. Good. You'll want it, because the next part of the plan goes further out."},
 	{"speaker": "E-1", "kind": "explorer", "text": "[happy chirps] Green. Small, but green. I keep driving past it to look."},
 	{"speaker": "VESTA", "kind": "computer", "text": "Log updated. Shore habitat: established."},
+	{"speaker": "SATO", "kind": "earth", "text": "One more thing in this upload: a new seed line for you. Saltcress. It eats salt for breakfast and shrugs at the wind. Raise a tray in the lab and give it the driest ground you have."},
+	{"speaker": "VOSS", "kind": "earth", "text": "And a weather note. Our forecasters see dust building over the western plateau. If it comes your way you get a few hours' warning. Take it seriously."},
+]
+
+var FAR_LINES := [
+	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Saltcress planted; readings uploaded."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "Good. Now look east. Past East Flat the ground is gravel and dune, too dry for anything without help. We've staked two more beds out there: the Gravel Fan and the Crater Rim."},
+	{"speaker": "VOSS", "kind": "earth", "text": "The manifold's reel won't reach. Mark a relay site east of the lake; the heavy unit lays a line and fits a small relay pump. It carries one and a half litres a minute, no more. You'll have to share it between the far beds."},
+	{"speaker": "SATO", "kind": "earth", "text": "And for the damp corners: Glowmoss. A ground cover, it drinks more than the others, and it glows a little at dusk. You'll like it."},
+	{"speaker": "VOSS", "kind": "earth", "text": "The target for this phase: forty percent of all the survey ground green. Then a full survey, every bed, by daylight, so we can check it from here."},
+	{"speaker": "E-1", "kind": "explorer", "text": "Forty percent. Of everything. I will need a bigger canister."},
+]
+
+var FINAL_LINES := [
+	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the full survey: every bed, by daylight."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "...we checked it three times. The valley floor around the lake is green past the target. Near beds and far beds both."},
+	{"speaker": "SATO", "kind": "earth", "text": "Five species living on a planet that had none. Some planted, most not. I'm printing the map and putting it on the wall."},
+	{"speaker": "VOSS", "kind": "earth", "text": "Next phase is in planning. That broken mining unit in your garage: we have the manuals out. Rest up."},
+	{"speaker": "E-1", "kind": "explorer", "text": "[long happy chirp] I drove round the whole lake twice. It is all mine. I mean, ours."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Log updated. Valley habitat: verified. Chapter complete."},
 ]
 
 
@@ -183,6 +230,9 @@ func fault() -> String:
 # --------------------------------------------------------------- objectives
 
 func objective() -> Dictionary:
+	var wo := _weather_objective()
+	if not wo.is_empty():
+		return wo
 	if fault() == "airlock":
 		return {"title": "Irrigation stopped: restore the manifold", "scene": "exterior", "target": ground(Habitat.MANIFOLD), "marker": true,
 			"hint": "Air in the drip manifold: no branch gets water. Bleed and restart it at the lake with [E]. Dry plants hold for about %d min (%s difficulty), then start losing cover." % [
@@ -193,7 +243,7 @@ func objective() -> Dictionary:
 	if samples_taken() < SAMPLES_NEEDED:
 		var best := ""
 		var bd := INF
-		for p in Habitat.PATCH_ORDER:
+		for p in Habitat.visible_patches():
 			if not sampled(p) and player_xz().distance_to(Habitat.patch_pos(p)) < bd:
 				bd = player_xz().distance_to(Habitat.patch_pos(p))
 				best = p
@@ -278,10 +328,188 @@ func objective() -> Dictionary:
 		var sp := spread_patch()
 		return {"title": "Survey the new growth at %s" % Habitat.patch_name(sp), "scene": "exterior", "target": ground(Habitat.patch_pos(sp)), "marker": true,
 			"hint": "Nobody planted this one. Scan it with [Q] or read its survey flag with [E]."}
-	if not f(CH3):
+	if not f(VERIFIED):
 		return {"title": "Report the survey to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Send the first-survey comparison from the main terminal."}
-	return {"title": "Chapter 3 complete", "scene": "", "hint": "The shore is green. Chapter 4 is not built yet; tend the shore and explore Ship Valley freely."}
+	if not "saltcress" in planted_out():
+		return _tray_objective("saltcress")
+	if not f(FAR_TALK):
+		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The Saltcress is in the ground. Earth wants to talk about the far beds."}
+	if not f(RELAY_MARK):
+		return {"title": "Mark the relay site east of the lake", "scene": "exterior", "target": ground(Habitat.RELAY), "marker": true,
+			"hint": "The far beds are beyond the manifold's reel. Plant the relay marker with [E]; the heavy unit lays the line (2 pipe polymer, 1 alloy)."}
+	if not f(RELAY):
+		var j := Works.find_job("install_relay")
+		var st := Works.job_status(j) if not j.is_empty() else "queued"
+		var miss := Works.missing_text(Works.RELAY_COST)
+		return {"title": "Relay line: %s" % st.to_lower(), "scene": "exterior", "target": Chapter2.robot_world_pos(), "marker": true,
+			"hint": ("Missing: %s. Salvage spare fittings at the work area, or reclaim crates. " % miss if miss != "" and not bool(j.get("reserved", false)) else "") +
+				"The relay carries %.1f L/min out to the far beds, shared between them." % Habitat.RELAY_CAP}
+	if not "glowmoss" in planted_out():
+		return _tray_objective("glowmoss")
+	var fb := far_branches()
+	if fb.size() < FAR_NEEDED:
+		var tgt := ""
+		for p in Habitat.PATCH_ORDER:
+			if Habitat.is_far(p) and not Habitat.has_branch(p):
+				tgt = p
+				break
+		return {"title": "Run drip branches to the far beds (%d of %d)" % [fb.size(), FAR_NEEDED], "scene": "exterior",
+			"target": ground(Habitat.patch_pos(tgt)), "marker": true,
+			"hint": "Press [E] at a far bed's survey flag (Far Dunes, Gravel Fan, Crater Rim) to run tape from the relay. The relay gives %.1f L/min in all: set priorities at the terminal's Irrigation page." % Habitat.RELAY_CAP}
+	if not f(GOAL_MET):
+		var tr := tray()
+		var hint := "Grow the green: rest at the terminal and let the plants spread. "
+		if str(tr["k"]) == "":
+			hint += "The lab can raise another nursery tray (%s) for bare ground. " % Habitat.species_name(next_tray_species())
+		elif bool(tr["taken"]):
+			hint += "You carry %s seedlings: plant them at a bare flag. " % Habitat.species_name(str(tr["k"]))
+		hint += "Keep the water shared well: a dry bed loses cover."
+		return {"title": "Green the valley: %.0f%% of %.0f%%" % [Habitat.greenery_percent(), Habitat.GOAL], "scene": "", "marker": false, "hint": hint}
+	var left := final_left()
+	if not left.is_empty():
+		var best := str(left[0])
+		for p in left:
+			if player_xz().distance_to(Habitat.patch_pos(str(p))) < player_xz().distance_to(Habitat.patch_pos(best)):
+				best = str(p)
+		return {"title": "Final survey: scan every green bed (%d of %d)" % [final_done().size(), final_done().size() + left.size()], "scene": "exterior",
+			"target": ground(Habitat.patch_pos(best)), "marker": true,
+			"hint": "Earth wants readings from every bed with plants, by daylight. Scan with [Q] near a survey flag, or read it with [E]." + (" It is dark now; sunrise in %d min." % int(ceil(Habitat.until_sunrise())) if Habitat.is_night() else "")}
+	if not f(CH3):
+		return {"title": "Send the final survey to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "Every green bed is logged. Send the survey from the main terminal."}
+	var out_parts := PART_ORDER.size() - parts_in("salvaged")
+	return {"title": "Chapter 3 complete", "scene": "", "hint": "The valley is green. Chapter 4 is not built yet; tend the beds and explore Ship Valley freely." +
+		(" Side task: %d ship part%s still to bring in with R-2 and salvage (journal [J])." % [out_parts, "" if out_parts == 1 else "s"] if f(PARTS_TALK) and out_parts > 0 else "")}
+
+
+## Storm preparation, the storm itself and the repairs afterwards come before anything else.
+func _weather_objective() -> Dictionary:
+	if Weather.pending():
+		var pr := Weather.prep()
+		var tgt := Vector2.INF
+		if bool(Works.robot()["awake"]) and not Weather.shelter_ordered():
+			tgt = Works.robot_pos()
+		elif not Weather.uncovered_beds().is_empty():
+			tgt = Habitat.patch_pos(str(Weather.uncovered_beds()[0]))
+		elif Works.pipeline_complete() and not Weather.pump_held():
+			tgt = Chapter2._pump_switch_pos()
+		var left: Array = pr[2]
+		return {"title": "Storm at %s — prepare (%d of %d)" % [GameState.clock_text(Weather.start_time()), int(pr[0]), int(pr[1])],
+			"scene": "exterior" if tgt != Vector2.INF else "interior",
+			"target": ground(tgt) if tgt != Vector2.INF else ShipLayout.TERMINAL, "marker": tgt != Vector2.INF,
+			"hint": ("Still to do: %s. " % "; ".join(left) if not left.is_empty() else "All set. ") + "Then shelter in the ship; the terminal can rest you through it."}
+	if Weather.in_storm():
+		return {"title": "Wait out the dust storm (until %s)" % GameState.clock_text(Weather.end_time()), "scene": "interior",
+			"target": ShipLayout.TERMINAL, "marker": false,
+			"hint": "Outside, charge drains %.1f× and you can barely see. Rest at the terminal until it passes." % Weather.STORM_DRAIN}
+	var rep := Weather.repairs()
+	if not rep.is_empty():
+		var tgt2 := Weather.repair_target(player_xz())
+		return {"title": "Storm damage: %d repair%s left" % [rep.size(), "" if rep.size() == 1 else "s"], "scene": "exterior",
+			"target": ground(tgt2) if tgt2 != Vector2.INF else ground(Habitat.MANIFOLD), "marker": tgt2 != Vector2.INF,
+			"hint": "To do: %s. The storm report is in the journal [J]." % "; ".join(rep)}
+	return {}
+
+
+# ------------------------------------------------------------ nursery trays
+
+func tray() -> Dictionary:
+	return hb()["tray"]
+
+
+func planted_out() -> Array:
+	return hb()["planted_out"]
+
+
+func unlocked() -> Array:
+	return hb()["unlocked"]
+
+
+## What the next nursery tray grows: a newly unlocked species first, then the spreading
+## ones in turn.
+func next_tray_species() -> String:
+	for k in unlocked():
+		if not k in planted_out():
+			return str(k)
+	var pool := ["dewfan", "brush"] + unlocked()
+	return str(pool[int(hb()["batch"]) % pool.size()])
+
+
+func tray_progress() -> float:
+	var t := tray()
+	if str(t["k"]) == "" or float(t["ready"]) < 0.0:
+		return 0.0
+	return clampf(1.0 - (float(t["ready"]) - GameState.clock()) / GERM_MINUTES, 0.0, 1.0)
+
+
+func tray_growing() -> bool:
+	return str(tray()["k"]) != "" and tray_progress() < 1.0
+
+
+func carrying_tray() -> bool:
+	return str(tray()["k"]) != "" and bool(tray()["taken"])
+
+
+func _tray_objective(k: String) -> Dictionary:
+	var t := tray()
+	var nm := Habitat.species_name(k)
+	if str(t["k"]) == "" or (str(t["k"]) != k and not bool(t["taken"])):
+		return {"title": "Sow the %s in the lab" % nm, "scene": "interior", "target": ShipLayout.LAB, "marker": true,
+			"hint": "Earth's new seed is in the bank. It starts in a nursery tray under the lab lamp. %s" % _species_note(k)}
+	if tray_growing():
+		return {"title": "Raise the %s seedlings (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)], "scene": "interior",
+			"target": ShipLayout.LAB, "marker": false,
+			"hint": "About %d more minutes under the lamp. [Esc] → Rest until jobs finish skips ahead." % int(ceil((1.0 - tray_progress()) * GERM_MINUTES))}
+	if not bool(t["taken"]):
+		return {"title": "Collect the %s seedlings" % Habitat.species_name(str(t["k"])), "scene": "interior", "target": ShipLayout.LAB, "marker": true,
+			"hint": "The nursery tray is ready on the lab bench."}
+	var kk := str(t["k"])
+	return {"title": "Plant the %s" % Habitat.species_name(kk), "scene": "exterior", "target": ground(WorldLayout.basin_site()), "marker": false,
+		"hint": "%s Choose a bare survey flag and press [E] by daylight." % _species_note(kk)}
+
+
+func _species_note(k: String) -> String:
+	var sp: Dictionary = Habitat.SPECIES[k]
+	return "%s needs moisture %.2f and tolerates wind up to %.2f." % [str(sp["name"]), float(sp["need"]), float(sp["wind"])]
+
+
+## Far beds with a drip branch through the relay.
+func far_branches() -> Array:
+	var out := []
+	for p in Habitat.PATCH_ORDER:
+		if Habitat.is_far(p) and Habitat.has_branch(p):
+			out.append(p)
+	return out
+
+
+## Beds the final survey must read: every patch with plants, by daylight.
+func final_done() -> Array:
+	return hb()["final"]
+
+
+func final_left() -> Array:
+	var out := []
+	for p in Habitat.PATCH_ORDER:
+		if Habitat.total_cov(p) > 0.01 and not p in final_done():
+			out.append(p)
+	return out
+
+
+func _final_read(p: String) -> bool:
+	if not f(GOAL_MET) or f(CH3) or Habitat.is_night() or p in final_done() or Habitat.total_cov(p) <= 0.01 or Weather.flag_broken(p):
+		return false
+	final_done().append(p)
+	if final_left().is_empty() and _raise(FINAL):
+		var lines := []
+		for q in final_done():
+			lines.append(Habitat.reading(str(q)))
+		GameState.add_journal("reading_final_survey", "reading", "Final shore survey",
+			"Greenery: %.0f%% of the survey ground (%.0f m²).\n\n%s" % [Habitat.greenery_percent(), Habitat.greenery_area(), "\n".join(lines)])
+		say("E-1", "Every green bed logged. The terminal can send it home.", "explorer")
+	Mission.autosave_requested.emit("final_read")
+	return true
 
 
 func _species_at(p: String) -> String:
@@ -295,19 +523,41 @@ func _species_at(p: String) -> String:
 func handles(id: String) -> bool:
 	if not f(BRIEF) and id != "terminal":
 		return false
+	if id == "heavy_robot":
+		return Weather.robot_dusty() or (Weather.pending() and bool(Works.robot()["awake"]) and not Weather.shelter_ordered())
+	if id == "pump_switch":
+		return (Weather.pending() or Weather.in_storm()) and not Weather.pump_held() or (Weather.phase() == "clear" and Weather.pump_held())
+	if id.begins_with("sand_"):
+		return true
 	if id.begins_with("patch_"):
 		return Habitat.PATCHES.has(id.substr(6))
+	if id == "relay":
+		return f(FAR_TALK)
+	if id.begins_with("part_"):
+		return f(PARTS_TALK) and PARTS.has(id.substr(5))
+	if id == "workbench":
+		return parts_in("delivered") > 0
+	if id == "loader" and parts_in("rover") > 0:
+		return true
 	return id in ["terminal", "lab", "grow_room", "seed_bank", "grow_tray", "lake_shore", "manifold", "rover", "loader", "rover_bay"]
 
 
 ## What [E] does at a survey flag right now.
 func patch_action(p: String) -> String:
+	if Weather.flag_broken(p):
+		return "fix"
+	if Weather.pending() and not Habitat.plants_in(p).is_empty() and not Weather.is_covered(p):
+		return "cover"
+	if Weather.phase() == "clear" and Weather.is_covered(p):
+		return "uncover"
 	if samples_taken() < SAMPLES_NEEDED and not sampled(p):
 		return "sample"
 	if f(STARTERS_TAKEN) and next_starter() != "":
 		return "plant"
 	if p in unwatered_sites():
 		return "water"
+	if carrying_tray() and not Habitat.plants_in(p).has(str(tray()["k"])):
+		return "plant_tray"
 	if f(LOADED) and not f(RARE):
 		if Habitat.unsuitable(p, "veil") != "" and Habitat.branch_problem(p) == "":
 			return "branch"
@@ -333,8 +583,23 @@ func prompt(id: String) -> String:
 				return "Connect a drip branch (%.0f m)" % Habitat.branch_length(p)
 			"veil":
 				return "Plant the Veilbloom here (%s)" % Habitat.suitability_word(p, "veil")
+			"plant_tray":
+				var kt := str(tray()["k"])
+				return "Plant %s here (%s)" % [Habitat.species_name(kt), Habitat.suitability_word(p, kt)]
+			"fix":
+				return "Set the storm-broken survey flag back up"
+			"cover":
+				return "Cover the bed for the storm"
+			"uncover":
+				return "Take the storm cover off"
 		return "Survey flag: %s" % nm
+	if id.begins_with("sand_"):
+		return "Dig the sand off the pipe"
 	match id:
+		"heavy_robot":
+			return "Clean the storm dust out of the heavy unit" if Weather.robot_dusty() else "Send the heavy unit into the garage"
+		"pump_switch":
+			return "Reopen the pump after the storm" if Weather.pump_held() else "Close the pump for the storm"
 		"terminal":
 			return "Open the Earth channel" if _pending_dialogue() != "" else "Use the main terminal"
 		"lab":
@@ -346,6 +611,14 @@ func prompt(id: String) -> String:
 				return "Germination trays (%d%%)" % int(germ_progress() * 100.0)
 			if f(STARTER_SOWN) and not f(STARTERS_TAKEN):
 				return "Collect the seedling trays"
+			if f(VERIFIED):
+				var t := tray()
+				if str(t["k"]) == "":
+					return "Sow a nursery tray: %s" % Habitat.species_name(next_tray_species())
+				if tray_growing():
+					return "Nursery tray: %s (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)]
+				if not bool(t["taken"]):
+					return "Collect the %s seedlings" % Habitat.species_name(str(t["k"]))
 			return "Laboratory"
 		"grow_room":
 			return "Grow room" if f(GREENHOUSE) else "Grow room (locked)"
@@ -372,7 +645,15 @@ func prompt(id: String) -> String:
 		"loader":
 			if f(POTTED) and not f(LOADED):
 				return "Load the Veilbloom onto the rover"
+			if parts_in("rover") > 0:
+				return "Unload %d ship part%s for the workshop" % [parts_in("rover"), "" if parts_in("rover") == 1 else "s"]
 			return "Cargo pad"
+		"workbench":
+			return "Salvage the %s (%d waiting)" % [str(PARTS[_next_delivered()]["name"]).to_lower(), parts_in("delivered")]
+		"relay":
+			if not f(RELAY_MARK):
+				return "Mark the relay site"
+			return "Relay line"
 		"rover_bay":
 			if rover_parked():
 				return "Call R-2 out: follow me"
@@ -392,7 +673,7 @@ func availability(id: String) -> String:
 					return _dark_text()
 				if not Habitat.rover_near(Habitat.patch_pos(p), 8.0):
 					return "The Veilbloom is on the rover. Bring the rover here first (it follows you)."
-			"plant":
+			"plant", "plant_tray":
 				if Habitat.is_night():
 					return _dark_text()
 		return ""
@@ -411,6 +692,16 @@ func availability(id: String) -> String:
 		"loader":
 			if f(POTTED) and not f(LOADED) and not Habitat.rover_near(Habitat.LOADER, 7.0):
 				return "Bring the rover to the cargo pad first. It follows you; call it with [E] if it is waiting."
+			if parts_in("rover") > 0 and not Habitat.rover_near(Habitat.LOADER, 7.0):
+				return "Bring R-2 to the cargo pad first: the parts are on its bed."
+	if id.begins_with("part_"):
+		var k := id.substr(5)
+		if part_state(k) != "field":
+			return "Already collected."
+		if str(Habitat.rover()["cargo"]) == "veil":
+			return "R-2's bed holds the Veilbloom pot. Plant it out first."
+		if not Habitat.rover_near(PARTS[k]["pos"], 7.0):
+			return "Too heavy for me. Bring R-2 here (it follows you) and its arm will lift it."
 	return ""
 
 
@@ -424,7 +715,33 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 		return {"ok": false, "reason": why}
 	if id.begins_with("patch_"):
 		return _patch(id.substr(6))
+	if id.begins_with("part_"):
+		return _load_part(id.substr(5))
+	if id.begins_with("sand_"):
+		if Weather.clear_sand(int(id.substr(5))):
+			GameState.drain(0.8)
+			fx.emit("sample", ground(player_xz()))
+			Mission.autosave_requested.emit("sand")
+			return {"ok": true, "anim": "tool", "info": "Sand dug off the pipe. %s" % ("The pipeline runs free again." if Weather.sand().is_empty() else "%d more drift%s to clear." % [Weather.sand().size(), "" if Weather.sand().size() == 1 else "s"])}
+		return {"ok": true, "info": "The pipe is clear here."}
 	match id:
+		"heavy_robot":
+			if Weather.robot_dusty():
+				Weather.clean_robot()
+				GameState.drain(1.0)
+				say("E-1", "Filters out, shake, shake, filters in. You are welcome, big one.", "explorer")
+				return {"ok": true, "anim": "tool", "info": "Air filters cleaned. The heavy unit can work again."}
+			Weather.shelter_robot()
+			say("VESTA", "%s returning to the garage for the storm. Open jobs will wait." % Mission.HEAVY_SERIAL)
+			return {"ok": true, "info": "The heavy unit is driving into the garage. Its jobs resume after the storm."}
+		"pump_switch":
+			if Weather.pump_held():
+				Weather.release_pump()
+				if Works.pump_fault() == "":
+					Works.set_pump(true)
+				return {"ok": true, "info": "Pump reopened. Automatic top-up is back on." if Works.pump_fault() == "" else "Pump released, but the strainer is blocked: clear it first."}
+			Weather.hold_pump()
+			return {"ok": true, "info": "Pump closed for the storm. It will not restart by itself until you reopen it here."}
 		"terminal":
 			var d := _pending_dialogue()
 			if d != "":
@@ -452,6 +769,10 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 			return _rover()
 		"loader":
 			return _loader()
+		"workbench":
+			return _salvage_part()
+		"relay":
+			return _relay()
 		"rover_bay":
 			var r := Habitat.rover()
 			if rover_parked():
@@ -533,6 +854,21 @@ func _patch(p: String) -> Dictionary:
 			GameState.drain(0.5)
 			Mission.autosave_requested.emit("branch")
 			return {"ok": true, "anim": "tool", "info": "Drip branch to %s connected (%.0f m). Demand %.1f L/min." % [nm, Habitat.branch_length(p), Habitat.demand(p)]}
+		"fix":
+			Weather.fix_flag(p)
+			GameState.drain(0.4)
+			fx.emit("plant", pos)
+			return {"ok": true, "anim": "tool", "info": "Flag back up, sensors re-seated. %s" % Habitat.reading(p)}
+		"cover":
+			Weather.cover(p)
+			GameState.drain(0.3)
+			fx.emit("plant", pos)
+			var left := Weather.uncovered_beds().size()
+			return {"ok": true, "anim": "tool", "info": "Storm cover pegged down over %s. %s" % [nm, "All beds covered." if left == 0 else "%d bed%s still open." % [left, "" if left == 1 else "s"]]}
+		"uncover":
+			Weather.uncover(p)
+			fx.emit("plant", pos)
+			return {"ok": true, "anim": "tool", "info": "Cover off. Light again for %s." % nm}
 		"veil":
 			var bad := Habitat.unsuitable(p, "veil")
 			if bad != "":
@@ -549,6 +885,23 @@ func _patch(p: String) -> Dictionary:
 				"The rover carried it, I dug, and now the Veilbloom stands at %s. It has a pale bell that glows a little in the evening. Mei says it will not spread. It will just stay. I like that about it." % nm)
 			Mission.autosave_requested.emit("veil")
 			return {"ok": true, "anim": "happy", "info": "Veilbloom planted at %s. %s" % [nm, Habitat.reading(p)]}
+		"plant_tray":
+			var k2 := str(tray()["k"])
+			var word2 := Habitat.suitability_word(p, k2)
+			# Nursery plugs come in conditioned, wet soil: no first watering needed.
+			Habitat.add_plant(p, k2, "nursery")
+			if not k2 in planted_out():
+				planted_out().append(k2)
+			tray()["k"] = ""
+			tray()["taken"] = false
+			tray()["ready"] = -1.0
+			hb()["batch"] = int(hb()["batch"]) + 1
+			GameState.drain(0.6)
+			fx.emit("plant", pos)
+			Habitat.changed.emit()
+			Mission.autosave_requested.emit("plant_tray")
+			var warn2 := "" if not word2.begins_with("poor") else " Warning: %s. It holds for a while; give it drip water or shelter." % word2.substr(7)
+			return {"ok": true, "anim": "tool", "info": "%s planted at %s (suitability %s).%s" % [Habitat.species_name(k2), nm, word2.split(" ")[0], warn2]}
 	after_patch_read(p)
 	return {"ok": true, "info": Habitat.reading(p)}
 
@@ -590,6 +943,25 @@ func _lab() -> Dictionary:
 		say("E-1", "Two trays of very small plants. I will drive gently.", "explorer")
 		Mission.autosave_requested.emit("take_starters")
 		return {"ok": true, "anim": "happy", "info": "Seedling trays stowed in E-1's carrier: Dewfan and Shelterbrush, ready to plant at the shore."}
+	if f(VERIFIED):
+		var t := tray()
+		if str(t["k"]) == "":
+			var k := next_tray_species()
+			t["k"] = k
+			t["ready"] = GameState.clock() + GERM_MINUTES
+			t["taken"] = false
+			Habitat.changed.emit()
+			say("VESTA", "%s seed in a nursery tray. Lamp on, mist on. About %d minutes." % [Habitat.species_name(k), int(GERM_MINUTES)])
+			Mission.autosave_requested.emit("sow_tray")
+			return {"ok": true, "anim": "tool", "info": "Nursery tray sown: %s. %s" % [Habitat.species_name(k), _species_note(k)]}
+		if tray_growing():
+			return {"ok": true, "info": "Nursery tray: %s, %d%%." % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)]}
+		if not bool(t["taken"]):
+			t["taken"] = true
+			Habitat.changed.emit()
+			Mission.autosave_requested.emit("take_tray")
+			return {"ok": true, "anim": "happy", "info": "%s seedlings stowed in E-1's carrier. Plant them at a survey flag." % Habitat.species_name(str(t["k"]))}
+		return {"ok": true, "info": "You are carrying %s seedlings. Plant them at a survey flag." % Habitat.species_name(str(t["k"]))}
 	if samples_taken() > 0 and not f(COMPARED):
 		return {"ok": true, "info": "One ground sample in the analyser. The comparison needs two, from different patches."}
 	return {"ok": true, "info": "Laboratory. Ground samples: %d. %s" % [samples_taken(),
@@ -676,7 +1048,34 @@ func _rover() -> Dictionary:
 	return {"ok": true, "info": ("Rover following." if bool(r["follow"]) else "Rover waiting here.") + cargo}
 
 
+func _relay() -> Dictionary:
+	if not f(RELAY_MARK):
+		_raise(RELAY_MARK)
+		Works.queue("install_relay", Habitat.RELAY + Vector2(-2.5, -2.0), Works.RELAY_COST)
+		say("VESTA", "Work order queued: lay the relay line from the manifold out to the far beds.")
+		Habitat.changed.emit()
+		Mission.autosave_requested.emit("relay_mark")
+		return {"ok": true, "anim": "tool", "info": "Relay marker planted. %s will trench the line and fit the relay pump." % Mission.HEAVY_SERIAL}
+	if not f(RELAY):
+		var j := Works.find_job("install_relay", true)
+		return {"ok": true, "info": "Relay line: %s." % (Works.job_status(j) if not j.is_empty() else "queued")}
+	var fl := Habitat.relay_flow()
+	return {"ok": true, "info": "Relay line: %s. Carries up to %.1f L/min; the far beds get %.1f of the %.1f they ask." % [
+		"running" if Habitat.relay_ok() else "no flow (the manifold is down)", Habitat.RELAY_CAP, float(fl[0]), float(fl[1])]}
+
+
 func _loader() -> Dictionary:
+	if parts_in("rover") > 0 and not (f(POTTED) and not f(LOADED)):
+		var n := 0
+		for k in PART_ORDER:
+			if part_state(k) == "rover":
+				parts()[k] = "delivered"
+				n += 1
+		fx.emit("part_unload", ground(Habitat.LOADER))
+		Habitat.changed.emit()
+		say("VESTA", "Parts on the conveyor to the workshop. Salvage them at the work area.")
+		Mission.autosave_requested.emit("parts_unload")
+		return {"ok": true, "anim": "tool", "info": "R-2 unloads %d ship part%s; the conveyor takes them up to the workshop." % [n, "" if n == 1 else "s"]}
 	if f(POTTED) and not f(LOADED):
 		Habitat.rover()["cargo"] = "veil"
 		veil()["stage"] = "loaded"
@@ -695,8 +1094,12 @@ func _pending_dialogue() -> String:
 		return "ch3_brief"
 	if f(WATERED) and not f(IRR_TALK):
 		return "ch3_irrigation"
-	if f(SURVEYED) and not f(CH3):
+	if f(SURVEYED) and not f(VERIFIED):
 		return "ch3_verify"
+	if "saltcress" in planted_out() and not f(FAR_TALK):
+		return "ch3_far"
+	if f(FINAL) and not f(CH3):
+		return "ch3_final"
 	return ""
 
 
@@ -708,11 +1111,15 @@ func _lines(id: String) -> Array:
 			return IRRIGATION_LINES
 		"ch3_verify":
 			return VERIFY_LINES
+		"ch3_far":
+			return FAR_LINES
+		"ch3_final":
+			return FINAL_LINES
 	return []
 
 
 func handles_dialogue(id: String) -> bool:
-	return id in ["ch3_brief", "ch3_irrigation", "ch3_verify"]
+	return id in ["ch3_brief", "ch3_irrigation", "ch3_verify", "ch3_far", "ch3_final"]
 
 
 func complete_dialogue(id: String) -> void:
@@ -735,11 +1142,25 @@ func complete_dialogue(id: String) -> void:
 			GameState.add_journal("radio_ch3_irrigation", "radio", "Earth: leave it running", transcript.strip_edges())
 			Mission.toast.emit("Mark the drip manifold site at the lake shore.", "info")
 		"ch3_verify":
+			if not _raise(VERIFIED):
+				return
+			unlocked().append("saltcress")
+			GameState.add_journal("radio_ch3_verify", "radio", "Earth: shore habitat verified", transcript.strip_edges())
+			Weather.schedule(90.0)
+			Mission.toast.emit("New seed line: Saltcress. Sow it in a nursery tray in the lab.", "info")
+		"ch3_far":
+			if not _raise(FAR_TALK):
+				return
+			unlocked().append("glowmoss")
+			GameState.add_journal("radio_ch3_far", "radio", "Earth: further out", transcript.strip_edges())
+			Habitat.changed.emit()
+			Mission.toast.emit("Two new survey flags out east. Mark the relay site; new seed line: Glowmoss.", "info")
+		"ch3_final":
 			if not _raise(CH3):
 				return
-			GameState.add_journal("radio_ch3_verify", "radio", "Earth: shore habitat verified", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_final", "radio", "Earth: the valley is green", transcript.strip_edges())
 			GameState.add_journal("expedition_note_3", "note", "Expedition note 3 — Something green",
-				"Water: the lake, and drip lines along its shore.\nGround: salty, but it holds water where the plants shade it.\nLife: Dewfan and Shelterbrush, planted by me, and now some that nobody planted. One Veilbloom, which stays where it is.\nCompanions: the big one, and now a rover. Still no names. I am working on it.\nNext: further out.")
+				"Water: the lake, drip lines along its shore and a relay line out to the far beds.\nGround: salty, but it holds water where the plants shade it.\nLife: Dewfan, Shelterbrush, Saltcress and Glowmoss, planted by me, and plenty that nobody planted. One Veilbloom, which stays where it is.\nCompanions: the big one, and now a rover. Still no names. I am working on it.\nNext: under the ground. The big broken machine in the garage keeps looking at me.")
 			Mission.chapter_completed.emit(3)
 	Mission.autosave_requested.emit(id)
 
@@ -747,11 +1168,20 @@ func complete_dialogue(id: String) -> void:
 # ---------------------------------------------------------------- job hooks
 
 func on_job_started(j: Dictionary) -> void:
+	if str(j["kind"]) == "install_relay":
+		say("VESTA", "%s heading east: trenching the relay line." % Mission.HEAVY_SERIAL)
 	if str(j["kind"]) == "install_manifold":
 		say("VESTA", "%s at the lake shore: trenching for the manifold." % Mission.HEAVY_SERIAL)
 
 
 func on_job_done(j: Dictionary) -> void:
+	if str(j["kind"]) == "install_relay":
+		hb()["relay"] = true
+		if _raise(RELAY):
+			say("VESTA", "Relay line online: %.1f litres a minute out to the far beds. Run drip tape from it at their survey flags." % Habitat.RELAY_CAP)
+			say("E-1", "A long straw for the far beds. I hope they are thirsty.", "explorer")
+		Habitat.changed.emit()
+		return
 	if str(j["kind"]) != "install_manifold":
 		return
 	hb()["manifold"] = true
@@ -767,6 +1197,10 @@ func on_job_done(j: Dictionary) -> void:
 func _check() -> void:
 	if not GameState.active or not f(BRIEF):
 		return
+	if f(RARE) and not f(PARTS_TALK) and _raise(PARTS_TALK):
+		say("VESTA", "R-2's bed is free. Side task, when you have time: five pieces of the ship were thrown clear in the landing. They are too heavy for you, not for R-2. Salvaged, they are good material.")
+		GameState.add_journal("note_ship_parts", "note", "Pieces of us",
+			"VESTA's debris log says five pieces of the ship landed out in the valley: a hull plate, a landing strut, radiator fins, the navigation pod and the avionics core casing. South, south-west, east and north of the ship. R-2 can carry them home to the cargo pad; the workshop can strip them.\nThe map marks each one once I have seen it. [Q] near one reads it.")
 	if not f(BRANCHES) and f(MANIFOLD):
 		var all := starter_sites().size() == 2
 		for k in starter_sites():
@@ -774,6 +1208,13 @@ func _check() -> void:
 				all = false
 		if all and _raise(BRANCHES):
 			say("VESTA", "Drip branches connected. The seedlings no longer depend on the canister.")
+	if f(RELAY) and not f(FAR_BRANCHES) and far_branches().size() >= FAR_NEEDED and _raise(FAR_BRANCHES):
+		say("VESTA", "Drip branches on %d far beds. The relay shares its water between them by priority." % far_branches().size())
+	if f(FAR_BRANCHES) and "glowmoss" in planted_out() and not f(GOAL_MET) and Habitat.greenery_percent() >= Habitat.GOAL:
+		if _raise(GOAL_MET):
+			say("VESTA", "Greenery at %.0f%% of the survey ground. Earth's target is met. They want a final survey: every green bed, by daylight." % Habitat.greenery_percent())
+			say("E-1", "Forty percent. That sounds small. It does not look small.", "explorer")
+			Mission.autosave_requested.emit("goal")
 	if not f(SPREAD) and not (hb()["spread"] as Array).is_empty():
 		if _raise(SPREAD):
 			var sp := spread_patch()
@@ -794,12 +1235,18 @@ func _on_flag(flag: String) -> void:
 func on_scan(origin: Vector3, scene: String) -> String:
 	if scene != "exterior" or not f(BRIEF):
 		return ""
+	if f(PARTS_TALK):
+		for k in PART_ORDER:
+			if part_state(k) == "field" and Vector2(origin.x, origin.z).distance_to(PARTS[k]["pos"]) < 8.0:
+				return "%s from the ship, about %d kg. R-2 can lift it." % [PARTS[k]["name"], 140 + 30 * PART_ORDER.find(k)]
 	var near: Array = Habitat.nearest_patch(Vector2(origin.x, origin.z))
 	if float(near[1]) > 9.0:
 		return ""
 	var p := str(near[0])
 	if f(SPREAD) and not f(SURVEYED) and p == spread_patch():
 		_survey(p)
+	if _final_read(p):
+		return Habitat.reading(p) + " Logged for the final survey (%d left)." % final_left().size()
 	return Habitat.reading(p)
 
 
@@ -816,12 +1263,13 @@ func _survey(p: String) -> void:
 func after_patch_read(p: String) -> void:
 	if f(SPREAD) and not f(SURVEYED) and p == spread_patch():
 		_survey(p)
+	_final_read(p)
 
 
 func scan_env() -> String:
 	if not f(BRIEF):
 		return ""
-	return "Shore greenery %.0f m² in %d patches." % [Habitat.greenery_area(), Habitat.living_patches()]
+	return "Greenery %.0f m² in %d beds: %.0f%% of the survey ground (goal %.0f%%)." % [Habitat.greenery_area(), Habitat.living_patches(), Habitat.greenery_percent(), Habitat.GOAL]
 
 
 # ---------------------------------------------------------------------- map
@@ -830,12 +1278,72 @@ func map_markers() -> Array:
 	var m := []
 	if not f(BRIEF):
 		return m
-	for p in Habitat.PATCH_ORDER:
+	for p in Habitat.visible_patches():
 		var q := Habitat.patch_pos(p)
 		m.append({"pos": Vector3(q.x, 0, q.y), "label": Habitat.patch_name(p), "kind": "patch", "exact": true, "patch": p})
+	if f(FAR_TALK):
+		m.append({"pos": Vector3(Habitat.RELAY.x, 0, Habitat.RELAY.y), "label": "Relay line" + ("" if f(RELAY) else " (site)"), "kind": "target", "exact": true})
+	if f(PARTS_TALK):
+		for k in PART_ORDER:
+			if part_state(k) == "field":
+				var pq: Vector2 = PARTS[k]["pos"]
+				m.append({"pos": Vector3(pq.x, 0, pq.y), "label": str(PARTS[k]["name"]), "kind": "clue", "exact": true})
 	if f(IRR_TALK):
 		m.append({"pos": Vector3(Habitat.MANIFOLD.x, 0, Habitat.MANIFOLD.y), "label": "Drip manifold" + ("" if f(MANIFOLD) else " (site)"), "kind": "target", "exact": true})
 	if rover_state() in ["landed", "active"]:
 		var rp := Habitat.rover_pos()
 		m.append({"pos": Vector3(rp.x, 0, rp.y), "label": "Rover R-2", "kind": "rover", "exact": true})
 	return m
+
+
+# ------------------------------------------------------- side task: ship parts
+
+func parts() -> Dictionary:
+	return hb()["parts"]
+
+
+func part_state(k: String) -> String:
+	return str(parts().get(k, "field"))
+
+
+func parts_in(state: String) -> int:
+	var n := 0
+	for k in PART_ORDER:
+		if part_state(k) == state:
+			n += 1
+	return n
+
+
+func _next_delivered() -> String:
+	for k in PART_ORDER:
+		if part_state(k) == "delivered":
+			return k
+	return PART_ORDER[0]
+
+
+func _load_part(k: String) -> Dictionary:
+	parts()[k] = "rover"
+	fx.emit("part_load", ground(PARTS[k]["pos"]))
+	Habitat.changed.emit()
+	if parts_in("rover") + parts_in("delivered") + parts_in("salvaged") == 1:
+		say("E-1", "Up it goes. Good rover. Now home, to the cargo pad.", "explorer")
+	Mission.autosave_requested.emit("part_load")
+	return {"ok": true, "anim": "tool", "info": "R-2's arm lifts the %s onto its bed. Unload it at the cargo pad by the ramp." % str(PARTS[k]["name"]).to_lower()}
+
+
+func _salvage_part() -> Dictionary:
+	var k := _next_delivered()
+	parts()[k] = "salvaged"
+	var got: Dictionary = PARTS[k]["yield"]
+	Works.add_items(got)
+	GameState.advance_clock(10.0)
+	var names := []
+	for it in got:
+		names.append("%s ×%d" % [Works.item_name(it), int(got[it])])
+	GameState.add_journal("note_part_%s" % k, "note", str(PARTS[k]["name"]), str(PARTS[k]["note"]))
+	if parts_in("salvaged") == PART_ORDER.size() and _raise(PARTS_DONE):
+		say("VESTA", "All five pieces salvaged. I have set the avionics core frame aside in the garage, beside the MX-3.")
+		say("E-1", "Every piece of us that fell off is home again. In a different shape.", "explorer")
+	Habitat.changed.emit()
+	Mission.autosave_requested.emit("salvage_part")
+	return {"ok": true, "anim": "tool", "info": "Salvaged the %s: %s into ship storage." % [str(PARTS[k]["name"]).to_lower(), ", ".join(names)]}

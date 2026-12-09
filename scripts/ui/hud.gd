@@ -248,7 +248,9 @@ func _update_jobs() -> void:
 	var in_cave: bool = main != null and main.world_name == "cave"
 	var night_out: bool = main != null and main.world_name == "exterior" and GameState.env_drain > 1.05
 	_cold.visible = in_cave or night_out
-	if night_out:
+	if night_out and Weather.in_storm():
+		_cold.text = "DUST STORM — charge drains ×%.1f outside, until %s. Get inside the ship." % [GameState.env_drain, GameState.clock_text(Weather.end_time())]
+	elif night_out:
 		_cold.text = "NIGHT: COLD — charge drains ×%.1f outside until sunrise. Plants are closed; planting waits for daylight." % GameState.env_drain
 	elif in_cave and main.player != null:
 		_cold.text = "READING: COLD — charge drains ×%.1f here. Return to the ship needs about %d%% charge." % [
@@ -386,8 +388,11 @@ func toast(text: String, kind := "info") -> void:
 	var l := UITheme.wrap_label(prefix + text, 15, color, 330)
 	p.add_child(l)
 	_toasts.add_child(p)
+	# Remove at once: queue_free alone keeps the child counted until the frame ends.
 	while _toasts.get_child_count() > 4:
-		_toasts.get_child(0).queue_free()
+		var old := _toasts.get_child(0)
+		_toasts.remove_child(old)
+		old.queue_free()
 	var tw := p.create_tween()
 	tw.tween_interval(5.5)
 	tw.tween_property(p, "modulate:a", 0.0, 0.6)

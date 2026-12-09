@@ -50,6 +50,7 @@ func default_data(difficulty: String) -> Dictionary:
 		"camera_zoom": 0.0,
 		"works": {},
 		"habitat": {},
+		"weather": {},
 		"playtime": 0.0,
 	}
 

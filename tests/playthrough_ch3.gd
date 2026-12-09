@@ -28,6 +28,58 @@ func rest_morning(what: String) -> void:
 	await secs(0.3)
 
 
+## Runs the simulation quickly (logic only) until cond() holds; keeps the strainer clean
+## and tends storms the way a player would, unless told not to.
+func fast(cond: Callable, limit := 2000.0, tend := true) -> bool:
+	var t := 0.0
+	var n := 0
+	while t < limit:
+		if cond.call():
+			return true
+		Works.step(1.0)
+		GameState.advance_clock(1.0)
+		t += 1.0
+		if Works.pump_fault() == "clog":
+			Works.clear_clog()
+		if tend:
+			if Weather.pending():
+				if bool(Works.robot()["awake"]):
+					Weather.shelter_robot()
+				for p in Weather.uncovered_beds():
+					Weather.cover(str(p))
+				if not Weather.pump_held():
+					Weather.hold_pump()
+			elif Weather.phase() == "clear":
+				Weather.clean_robot()
+				for k in Weather.sand().duplicate():
+					Weather.clear_sand(int(k))
+				for p in Weather.broken().duplicate():
+					Weather.fix_flag(str(p))
+				for p in Weather.covers_out().duplicate():
+					Weather.uncover(str(p))
+				if Weather.pump_held():
+					Weather.release_pump()
+		n += 1
+		if n % 120 == 0:
+			await frames(1)
+	return cond.call()
+
+
+func plant_tray_at(p: String) -> bool:
+	if not Chapter3.carrying_tray():
+		return false
+	return bool(Mission.act("patch_" + p).get("ok", false))
+
+
+func raise_tray() -> String:
+	Mission.act("lab")
+	var k := str(Chapter3.tray()["k"])
+	await fast(func() -> bool: return not Chapter3.tray_growing(), 120.0)
+	Mission.act("lab")
+	await fast(func() -> bool: return not Habitat.is_night(), 1440.0)
+	return k
+
+
 func wide(center: Vector2, zoom: float, yaw := 0.8) -> void:
 	await tp(g(center), yaw)
 	main.camera.zoom = zoom
@@ -168,6 +220,9 @@ func _route() -> void:
 	check(flag(Chapter3.RESTORED) and Habitat.manifold_ok(), "manifold restored")
 	var nights := 0
 	while not flag(Chapter3.SPREAD) and nights < 8:
+		# As a player would: keep the intake strainer clean between rests.
+		if Works.pump_fault() == "clog" or Works.silt() > 0.6:
+			Works.clear_clog() if Works.pump_fault() == "clog" else Works.clean_strainer()
 		await rest_morning("night%d" % (nights + 2))
 		nights += 1
 	check(flag(Chapter3.SPREAD), "first spread after %d nights" % nights)
@@ -194,7 +249,130 @@ func _route() -> void:
 	await enter_ship()
 	await use("terminal", Vector3(2.0, 0.05, -3.9), Vector3(0, 0, 1), 1.0)
 	await tap("skip")
+	await secs(1.0)
+	check(flag(Chapter3.VERIFIED) and not flag(Chapter3.CH3), "survey verified; the chapter goes on")
+
+	print("-- dust storm")
+	await fast(func() -> bool: return Weather.pending(), 300.0, false)
+	check(Weather.pending(), "storm forecast")
+	await secs(0.6)
+	await shot("c3_18_storm_forecast")
+	Mission.act("heavy_robot")
+	for p in Weather.uncovered_beds():
+		Mission.act("patch_" + str(p))
+	Mission.act("pump_switch")
+	var pr: Array = Weather.prep()
+	check(int(pr[0]) == int(pr[1]), "storm preparation complete (%d of %d)" % [int(pr[0]), int(pr[1])])
+	await leave_ship()
+	await wide(WorldLayout.basin_site() + Vector2(-6, 16), 30.0)
+	await shot("c3_19_beds_covered")
+	await fast(func() -> bool: return Weather.in_storm() and Weather.intensity() >= 1.0, 400.0, false)
+	await secs(1.5)
+	await shot("c3_20_storm")
+	await fast(func() -> bool: return Weather.phase() == "clear", 200.0, false)
+	await secs(1.0)
+	check(Weather.storms_seen() == 1 and not Weather.sand().is_empty(), "storm passed: sand on the pipe")
+	var sp_pts := Works.route_points(Works.w()["route"]["draft"])
+	var sk := int(Weather.sand()[0])
+	var sq: Vector2 = sp_pts[sk].lerp(sp_pts[sk + 1], 0.5)
+	await wide(sq + Vector2(-2, 4), 12.0)
+	await shot("c3_21_sand_drift")
+	check(await use("sand_%d" % sk, g(sq, 0.0), Vector3(-1, 0, 1), 1.6), "sand drift highlighted")
+	await fast(func() -> bool: return Weather.repairs().is_empty(), 5.0)
+	check(Weather.repairs().is_empty(), "storm damage repaired")
+
+	print("-- new species and the far beds")
+	var k1: String = await raise_tray()
+	check(k1 == "saltcress" and Chapter3.carrying_tray(), "Saltcress raised in the lab")
+	var bare := ""
+	for p in Habitat.visible_patches():
+		if Habitat.plants_in(p).is_empty():
+			bare = p
+			break
+	await tp(flag_pos(bare) + Vector3(-1.0, 0.25, 1.0), 0.8)
+	check(await use_patch(bare), "%s flag highlighted" % bare)
+	check(Habitat.plants_in(bare).has("saltcress"), "Saltcress planted at %s" % bare)
+	Mission.complete_dialogue("ch3_far")
+	check(flag(Chapter3.FAR_TALK), "Earth plans the far beds")
+	Works.add_items(Works.RELAY_COST)
+	await tp(g(Habitat.RELAY + Vector2(-1.5, 1.5)), 0.8)
+	check(await use("relay", g(Habitat.RELAY, 0.0), Vector3(-1, 0, 1), 1.4), "relay site highlighted")
+	await fast(func() -> bool: return flag(Chapter3.RELAY), 500.0)
+	check(flag(Chapter3.RELAY), "relay line laid")
+	for p in ["fan", "rim"]:
+		Mission.act("patch_" + p)
+	check(flag(Chapter3.FAR_BRANCHES), "far beds on drip")
+	var k2: String = await raise_tray()
+	plant_tray_at("rim")
+	var k3: String = await raise_tray()
+	plant_tray_at("fan")
+	check(k2 == "glowmoss" and Habitat.plants_in("rim").has("glowmoss") and Habitat.plants_in("fan").has(k3), "Glowmoss at the Crater Rim, %s at the Gravel Fan" % k3)
+	await fast(func() -> bool: return false, 600.0)
+	await fast(func() -> bool: return Habitat.is_night(), 1440.0)
+	await fast(func() -> bool: return GameState.hour_of_day() >= 10.0 and not Weather.in_storm(), 1440.0)
+	await wide(Habitat.RELAY + Vector2(4, 12), 30.0)
+	await shot("c3_22_far_beds")
+
+	print("-- the greenery goal and the final survey")
+	var tg := 0.0
+	while not flag(Chapter3.GOAL_MET) and tg < 12000.0:
+		var t: Dictionary = Chapter3.tray()
+		if str(t["k"]) == "" or (not Chapter3.tray_growing() and not bool(t["taken"])):
+			Mission.act("lab")
+		elif Chapter3.carrying_tray() and not Habitat.is_night():
+			for p in Habitat.visible_patches():
+				if Habitat.plants_in(p).is_empty() or (Habitat.total_cov(p) < 0.3 and not Habitat.plants_in(p).has(str(t["k"]))):
+					if plant_tray_at(p):
+						break
+		await fast(func() -> bool: return flag(Chapter3.GOAL_MET), 60.0)
+		tg += 60.0
+	check(flag(Chapter3.GOAL_MET), "greenery goal met (%.0f%%)" % Habitat.greenery_percent())
+	await fast(func() -> bool: return not Habitat.is_night() and Weather.phase() == "clear" and Weather.repairs().is_empty(), 1440.0)
+	await wide(WorldLayout.basin_site() + Vector2(4, 14), 46.0)
+	await shot("c3_23_valley_green")
+	main.open_overlay("map")
+	main.ui.map_view.layer = "greenery"
+	main.ui.map_view.queue_redraw()
+	await secs(0.3)
+	await shot("c3_24_map_goal")
+	main.close_overlay()
+	for p in Chapter3.final_left().duplicate():
+		await tp(flag_pos(str(p)) + Vector3(2, 0.25, 2), 0.8)
+		await secs(0.3)
+		main.do_scan()
+		await secs(1.7)
+	check(flag(Chapter3.FINAL), "final survey done (%d beds)" % Chapter3.final_done().size())
+	await enter_ship()
+	await use("terminal", Vector3(2.0, 0.05, -3.9), Vector3(0, 0, 1), 1.0)
+	await tap("skip")
 	await secs(2.6)
-	await shot("c3_17_chapter3_card")
+	await shot("c3_25_chapter3_card")
 	check(flag(Chapter3.CH3), "Chapter 3 complete")
+
+	print("-- side task: ship parts")
+	check(flag(Chapter3.PARTS_TALK), "debris log lists the ship parts")
+	await fast(func() -> bool: return not Habitat.is_night() and Weather.phase() == "clear", 1440.0)
+	if main.mode != main.Mode.PLAY:
+		main.close_pause()
+		await secs(0.3)
+	await leave_ship()
+	var pq: Vector2 = Chapter3.PARTS["nav"]["pos"]
+	await tp(g(pq + Vector2(-2.0, 2.5)), 0.8)
+	await secs(12.0)
+	check(Habitat.rover_near(pq, 7.0), "R-2 followed out to the navigation pod (%.1f m)" % Habitat.rover_pos().distance_to(pq))
+	main.camera.zoom = 11.0
+	await secs(0.5)
+	await shot("c3_26_ship_part")
+	check(await use("part_nav", g(pq, 0.0), Vector3(-1, 0, 1), 1.6), "navigation pod highlighted")
+	check(Chapter3.part_state("nav") == "rover", "R-2 lifted the navigation pod")
+	props = main.world.props3
+	await secs(2.8)
+	await shot("c3_27_part_lift")
+	var w2 := 0.0
+	while not props._job.is_empty() and w2 < 12.0:
+		await secs(0.25)
+		w2 += 0.25
+	await secs(0.5)
+	await shot("c3_28_part_on_bed")
+	check(props._job.is_empty() and props._rover_parts.get_child_count() == 1, "the part rides on R-2's bed")
 	check(bool(SaveSystem.read_slot("checkpoint_ch3")["ok"]), "Chapter 3 checkpoint saved")
