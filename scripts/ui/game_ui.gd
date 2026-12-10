@@ -611,6 +611,17 @@ func _terminal_irrigation(v: VBoxContainer) -> void:
 		v.add_child(UITheme.wrap_label("Since the first survey (%s): greenery %.0f → %.0f m²." % [GameState.clock_text(float(sv["clock"])), float(sv["area"]), Habitat.greenery_area()], 14, UITheme.GOOD, 820))
 
 
+# -------------------------------------------------------------- plant catalogue
+
+func open_catalogue(cb: Callable) -> void:
+	var cat := PlantCatalog.new()
+	cat.closed.connect(func() -> void:
+		pop()
+		if cb.is_valid():
+			cb.call())
+	push(cat)
+
+
 # -------------------------------------------------------------- message
 
 func message(title_text: String, body: String, button_text := "Continue", cb: Callable = Callable()) -> void:

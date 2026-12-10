@@ -330,6 +330,11 @@ func _on_interact(target: Interactable) -> void:
 			open_overlay("terminal")
 		"align":
 			_start_align()
+		"catalogue":
+			_mode_before_menu = Mode.PLAY
+			mode = Mode.MENU
+			get_tree().paused = true
+			ui.open_catalogue(func() -> void: close_pause())
 	if r.has("message"):
 		var msg: Array = r["message"]
 		_mode_before_menu = Mode.PLAY

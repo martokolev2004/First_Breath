@@ -91,7 +91,7 @@ func _route() -> void:
 	await shot("c4_03_heavy_lifts_mx3")
 	check(Works.in_garage(), "the heavy unit stands in the garage holding the MX-3")
 	await fast(func() -> bool: return flag(Chapter4.TRACK), 200.0)
-	check(await use("motor_crate", Chapter4.MOTOR_CRATE + Vector3(0, 0, -0.8), Vector3(0, 0, -1), 0.9), "crate C-7 highlighted")
+	check(await use("motor_crate", Chapter4.MOTOR_CRATE + Vector3(1.0, 0, 0), Vector3(1, 0, 0), 0.9), "crate C-7 highlighted")
 	check(bool(Chapter4.m()["motor_carry"]), "spare motor taken")
 	act_ok("miner")
 	act_ok("miner")

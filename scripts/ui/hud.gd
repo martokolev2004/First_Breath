@@ -492,12 +492,53 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font, sp + c * (r_out + 26.0) - Vector2(30, 0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(UITheme.CYAN, alpha))
 	_draw_objective_marker(cam, p)
 	_draw_beacon(cam, p, sp)
+	_draw_meridian()
 	# North indicator.
 	var n := _screen_dir(cam, origin, 0.0)
 	var corner := Vector2(size.x - 60, size.y - 70)
 	draw_circle(corner, 26, Color(0, 0, 0, 0.5))
 	draw_line(corner, corner + n * 22.0, UITheme.AMBER, 3.0)
 	draw_string(ThemeDB.fallback_font, corner + n * 22.0 + Vector2(-5, 5) + n * 8.0, "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.AMBER)
+
+
+## The colony ship MERIDIAN passes over twice a night: a bright point crossing the top of
+## the view from west to east (the camera never shows the sky, so the HUD draws it).
+## Returns 0..1 along the pass, or -1 when it is not overhead.
+const MERIDIAN_PASSES := [[20.6, 21.8], [3.0, 4.2]]
+
+
+func meridian_pass() -> float:
+	if main == null or main.world_name != "exterior" or not GameState.active:
+		return -1.0
+	if Weather.intensity() > 0.2:
+		return -1.0
+	var h := GameState.hour_of_day()
+	for ps: Array in MERIDIAN_PASSES:
+		if h >= float(ps[0]) and h <= float(ps[1]):
+			return (h - float(ps[0])) / (float(ps[1]) - float(ps[0]))
+	return -1.0
+
+
+func _draw_meridian() -> void:
+	var u := meridian_pass()
+	if u < 0.0:
+		return
+	if not GameState.has_flag("meridian_seen") and u > 0.1:
+		GameState.set_flag("meridian_seen")
+		Mission.say("VESTA", "That bright point crossing the sky is the Meridian, still in orbit. Everything Earth sends comes down from her.")
+	var fade := clampf(minf(u, 1.0 - u) * 8.0, 0.0, 1.0)
+	var x0 := size.x * 0.37
+	var x1 := size.x * 0.76
+	var at := Vector2(lerpf(x0, x1, u), 64.0 - 26.0 * sin(u * PI))
+	# A short fading tail behind it.
+	for k in 8:
+		var uu := maxf(u - 0.012 * float(k + 1), 0.0)
+		var q := Vector2(lerpf(x0, x1, uu), 64.0 - 26.0 * sin(uu * PI))
+		draw_circle(q, 1.6, Color(1.0, 0.95, 0.85, 0.35 * fade * (1.0 - float(k) / 8.0)))
+	var tw := 0.75 + 0.25 * sin(_t * 5.0)
+	draw_circle(at, 7.0, Color(0.85, 0.9, 1.0, 0.18 * fade * tw))
+	draw_circle(at, 2.6, Color(1.0, 1.0, 0.95, 0.95 * fade))
+	draw_string(ThemeDB.fallback_font, at + Vector2(-30, 22), "MERIDIAN", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.9, 1.0, 0.7 * fade))
 
 
 ## World position of the objective marker in the current scene, or null for none.

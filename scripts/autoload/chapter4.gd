@@ -42,7 +42,7 @@ const PEBBLES := Vector2(76.0, -9.5)
 const MOUTH := Vector2(76.6, -3.6)  # the drift is cut east into the ridge from here
 const MX_MINE := Vector2(72.6, -3.6)  # where the MX-3 waits between cuts
 const CHUTE := Vector2(72.0, 2.6)  # head-frame and ore chute
-const MX_DOOR := Vector2(-24.0, -2.2)  # outside the garage door
+const MX_DOOR := Vector2(-9.0, 11.5)  # outside the garage door
 const MX_SPEED := 6.0  # metres per game minute
 const ROVER_LOAD := 6
 const HOPPER_FULL := 5  # no new cut while more ore than this waits in the chute
@@ -50,7 +50,7 @@ const WINDBREAK_BEDS := ["fan", "rim"]
 const PLATES_PER_BREAK := 2
 
 ## Ship interior positions.
-const MOTOR_CRATE := Vector3(-11.4, 0.0, 3.6)
+const MOTOR_CRATE := Vector3(-13.3, 0.0, 4.15)  # last free slot in the hold, beside the lane to the door
 ## The foundry, south of the cargo hold (see ShipLayout.FOUNDRY_*).
 ## The foundry module Earth drops by parachute: a flat spot north-east of the ship, on the
 ## way to the mine. Local offsets (x, z) from its centre; the module is 10 m by 7 m.

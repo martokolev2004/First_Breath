@@ -466,25 +466,33 @@ func _build_bay() -> void:
 	var mz := (4.9 + gz) * 0.5
 	Build.box(self, Vector3(lx, 0.2, dz), floor_mat, Vector3(cx, -0.1, mz))
 	Build.static_box(self, Vector3(lx + 1.0, 0.2, dz + 0.4), Vector3(cx, -0.1, mz))
-	# North wall (full), south wall (low cutaway), west wall with the outer door; the
+	# North and west walls (full), south wall (low cutaway) with the outer door in the cargo
+	# hold, in line with the opening to the garage (the same door the exterior shows); the
 	# garage's east wall north of the deck is a low cutaway too.
 	Build.box(self, Vector3(lx, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, gz - 0.05))
 	Build.box(self, Vector3(0.3, 0.7, -5.0 - gz), wall_mat, Vector3(x1 + 0.15, 0.35, (gz - 5.0) * 0.5))
 	Build.static_box(self, Vector3(0.4, 5, -5.0 - gz), Vector3(x1 + 0.2, 2.5, (gz - 5.0) * 0.5))
-	Build.box(self, Vector3(lx, 0.7, 0.3), wall_mat, Vector3(cx, 0.35, 4.85))
+	var dx := ShipLayout.OUTER_DOOR_X
+	var dw := ShipLayout.OUTER_DOOR_W
+	var wa := dx - dw * 0.5
+	var wb := dx + dw * 0.5
+	Build.box(self, Vector3(wa - x0, 0.7, 0.3), wall_mat, Vector3((x0 + wa) * 0.5, 0.35, 4.85))
+	Build.box(self, Vector3(x1 - wb, 0.7, 0.3), wall_mat, Vector3((wb + x1) * 0.5, 0.35, 4.85))
 	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, 4.9))
-	Build.box(self, Vector3(0.3, 4.0, -3.7 - gz), wall_mat, Vector3(x0 - 0.15, 2.0, (gz - 3.7) * 0.5))
-	Build.box(self, Vector3(0.3, 4.0, 4.2), wall_mat, Vector3(x0 - 0.15, 2.0, 2.85))
-	Build.box(self, Vector3(0.3, 0.35, 4.3), wall_mat, Vector3(x0 - 0.15, 3.9, -1.6))
+	# Door jambs (full height, hazard-striped), a header beam and the low cutaway shutter.
 	for s2 in [-1.0, 1.0]:
-		Build.box(self, Vector3(0.36, 3.7, 0.14), hazard, Vector3(x0 - 0.1, 1.85, -1.6 + 2.12 * s2))
+		Build.box(self, Vector3(0.4, 4.0, 0.36), wall_mat, Vector3(dx + (dw * 0.5 + 0.2) * s2, 2.0, 4.85))
+		Build.box(self, Vector3(0.14, 3.7, 0.38), hazard, Vector3(dx + (dw * 0.5 + 0.02) * s2, 1.85, 4.85))
+	Build.box(self, Vector3(dw + 0.8, 0.3, 0.36), wall_mat, Vector3(dx, 3.85, 4.85))
+	Build.label3d(self, "OUTER DOOR", Vector3(dx, 3.85, 4.66), 30, Color(1.0, 0.85, 0.5)).rotation_degrees = Vector3(0, 180, 0)
+	Build.box(self, Vector3(0.3, 4.0, dz), wall_mat, Vector3(x0 - 0.15, 2.0, mz))
 	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, gz - 0.1))
 	Build.static_box(self, Vector3(0.4, 5, dz + 0.4), Vector3(x0 - 0.2, 2.5, mz))
 	# Partition between garage and cargo hold, with a wide opening for loading.
-	Build.box(self, Vector3(-12.6 - x0, 2.6, 0.2), wall_mat, Vector3((x0 - 12.6) * 0.5, 1.3, hz))
+	Build.box(self, Vector3(-12.8 - x0, 2.6, 0.2), wall_mat, Vector3((x0 - 12.8) * 0.5, 1.3, hz))
 	Build.box(self, Vector3(0.6, 2.6, 0.2), wall_mat, Vector3(-8.6, 1.3, hz))
 	Build.box(self, Vector3(lx, 0.1, 0.24), hazard, Vector3(cx, 2.65, hz))
-	Build.static_box(self, Vector3(-12.6 - x0, 4.0, 0.3), Vector3((x0 - 12.6) * 0.5, 2.0, hz))
+	Build.static_box(self, Vector3(-12.8 - x0, 4.0, 0.3), Vector3((x0 - 12.8) * 0.5, 2.0, hz))
 	Build.static_box(self, Vector3(0.6, 4.0, 0.3), Vector3(-8.6, 2.0, hz))
 	for k in 4:
 		Build.box(self, Vector3(0.5, 0.12, 0.26), hazard if k % 2 == 0 else dark, Vector3(-12.3 + k * 0.95, 0.02, hz))
@@ -545,11 +553,13 @@ func _build_bay() -> void:
 	_heavy.rotation_degrees = Vector3(0, 90, 0)  # nose toward the outer door
 	add_child(_heavy)
 	_heavy_body = Build.static_box(self, Vector3(5.6, 3.0, 3.4), hp + Vector3(0.0, 1.5, 0))
+	# The outer door's roller shutter, drawn at cutaway height like the wall it sits in.
 	_bay_door = Node3D.new()
-	_bay_door.position = Vector3(x0 - 0.1, 0, -1.6)
+	_bay_door.position = Vector3(dx, 0, 4.85)
 	add_child(_bay_door)
-	for i in 10:
-		Build.box(_bay_door, Vector3(0.22, 0.38, 4.2), shutter_mat, Vector3(0.05, 0.2 + i * 0.38, 0))
+	Build.box(_bay_door, Vector3(dw, 0.7, 0.2), shutter_mat, Vector3(0, 0.35, 0))
+	for i in 3:
+		Build.box(_bay_door, Vector3(dw - 0.05, 0.04, 0.22), dark, Vector3(0, 0.15 + i * 0.22, 0))
 	_crates = Node3D.new()
 	add_child(_crates)
 	Interactable.make(self, "cargo_bay", "Garage and cargo hold", ShipLayout.BAY_DOOR, 1.8,
@@ -558,7 +568,7 @@ func _build_bay() -> void:
 
 ## Floor slot for the i-th crate in the cargo hold (two rows of four).
 func _crate_slot(i: int) -> Vector3:
-	return Vector3(-17.9 + (i % 4) * 1.75, 0.0, 2.75 + int(i / 4) * 1.4)
+	return Vector3(-18.5 + (i % 4) * 1.75, 0.0, 2.75 + int(i / 4) * 1.4)
 
 
 func _build_ceiling_lights() -> void:
@@ -803,11 +813,16 @@ func _heavy_leaves() -> void:
 	_heavy.visible = true
 	_heavy.set_activity("travel")
 	Audio.play("servo", 0.0, 0.4)
+	# Out through the hold: turn toward the opening, roll east to it, then south and out of
+	# the outer door, which rolls up (sinks out of the cutaway) and closes behind.
 	var tw := create_tween()
-	tw.tween_property(_bay_door, "position:y", 3.9, 2.0).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_heavy, "position:x", ShipLayout.BAY_X_MIN - 6.0, 4.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_bay_door, "position:y", -0.72, 1.6).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "rotation_degrees:y", -90.0, 1.4).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "position:x", ShipLayout.OUTER_DOOR_X, 2.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "rotation_degrees:y", -180.0, 1.2).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_heavy, "position:z", 10.5, 3.5).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: _heavy.visible = false)
-	tw.tween_property(_bay_door, "position:y", 0.0, 2.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_bay_door, "position:y", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func() -> void: Audio.play("clunk", -6.0))
 	_heavy_body.collision_layer = 0
 

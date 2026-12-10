@@ -148,7 +148,7 @@ func _build_miner(n: Node3D, loc: String) -> void:
 # ------------------------------------------------------------ cargo hold
 
 func _build_crate_area() -> void:
-	Interactable.make(self, "motor_crate", "Crate C-7", Chapter4.MOTOR_CRATE + Vector3(0, 0, -0.8), 1.4,
+	Interactable.make(self, "motor_crate", "Crate C-7", Chapter4.MOTOR_CRATE + Vector3(1.0, 0, 0), 1.4,
 		"Crate C-7 from Earth's manifest: MX-3 spares, drive motor.")
 
 

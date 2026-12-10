@@ -23,6 +23,10 @@ const BAY_DOOR := Vector3(-7.2, 0.0, -1.0)
 const HEAVY_ROBOT := Vector3(-15.0, 0.0, -1.6)  # its own marked stall in the garage
 ## West block behind the shutter: the garage (z < HOLD_Z) and the cargo hold (z > HOLD_Z).
 const BAY_X_MIN := -20.2
+## Outer garage door in the cargo hold's south wall (the exterior shows it in the hangar's
+## south wall at ShipModel.GARAGE_DOOR); vehicles cross the hold to the garage opening.
+const OUTER_DOOR_X := -10.85
+const OUTER_DOOR_W := 3.9
 const HOLD_Z := 1.8
 const GARAGE_Z_MIN := -10.0  # the garage reaches north past the deck for a second stall
 const MINER := Vector3(-15.0, 0.0, -7.3)  # MX-3, damaged at landing, waits for repair

@@ -177,6 +177,8 @@ func prompt(id: String) -> String:
 			return "Inspect the torn cable"
 		"miner":
 			return "Inspect the MX-3 mining unit"
+		"catalogue":
+			return "Plant catalogue"
 	return "Interact"
 
 
@@ -203,6 +205,11 @@ func availability(id: String) -> String:
 		"cargo_bay":
 			if not f(BAY):
 				return "Shutter locked by mission control. It needs an open link to Earth."
+		"catalogue":
+			if not f(AUX):
+				return "No power to the projector."
+			if PlantCatalog.known().is_empty():
+				return "No plant profiles yet. Earth sends them once there is water to grow with."
 	return ""
 
 
@@ -246,6 +253,8 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 			return {"ok": true, "info": "Work area. Tool rack intact. Two spare grippers, one cracked lens cover, a lot of dust."}
 		"rockfall":
 			return {"ok": true, "info": "Loose rockfall blocks the dry ravine. Too unstable to drive over. Something much heavier than me could clear it.", "anim": "curious"}
+		"catalogue":
+			return {"ok": true, "ui": "catalogue"}
 		"miner":
 			return {"ok": true, "info": "MX-3 \"Burrow\", the mining unit Earth packed for later. It tore loose at landing: one track thrown, the boom ram snapped, the cutter drum cracked on the deck and the drive bay burnt under the tarp. Not something I can fix with what we have. Yet.", "anim": "curious"}
 	return {"ok": false, "reason": "Nothing to do here."}

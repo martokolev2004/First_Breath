@@ -5,8 +5,6 @@ extends Node3D
 ## save holds), the drip manifold and its branches, the feed line to the ship, the
 ## rover with its landing pod, and the loader pallet at the ramp.
 
-const DEWFAN := Color(0.46, 0.66, 0.42)
-const BRUSH := Color(0.2, 0.44, 0.3)
 const DRY := Color(0.56, 0.47, 0.3)
 const STRESSED := Color(0.66, 0.62, 0.34)
 
@@ -321,34 +319,15 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 			node.position = Chapter3.ground(q, -0.02)
 			node.rotation.y = rng.randf() * TAU
 			n.add_child(node)
-			match k:
-				"dewfan":
-					_dewfan(node, st, folded or night or st == "seedling", rng)
-				"brush":
-					_brush(node, st, rng)
-				"veil":
-					_veil(node, st, night)
+			PlantModels.build(k, node, st, night, rng, folded)
 			node.scale = Vector3.ONE * scl
 			if night and k == "brush":
 				node.scale = Vector3(scl * 0.9, scl * 0.72, scl * 0.9)  # huddled against the cold
-			_sway.append([node, rng.randf() * TAU, {"dewfan": 0.07, "brush": 0.025, "veil": 0.1}.get(k, 0.05)])
+			_sway.append([node, rng.randf() * TAU, float(PlantModels.SWAY.get(k, 0.05))])
 			if grow and not Settings.reduced_motion:
 				node.scale = Vector3.ONE * scl * 0.35
 				var tw := node.create_tween()
 				tw.tween_property(node, "scale", Vector3.ONE * scl, 1.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT).set_delay(rng.randf() * 0.5)
-
-
-func _tint(base: Color, st: String) -> Color:
-	match st:
-		"dry":
-			return DRY
-		"stressed":
-			return base.lerp(STRESSED, 0.65)
-		"recovering":
-			return base.lerp(STRESSED, 0.3)
-		"seedling":
-			return base.lerp(DRY, 0.35)
-	return base
 
 
 ## Plants lean and nod in the wind; stronger on windy patches, never with reduced motion.
@@ -367,81 +346,6 @@ func _update_sway() -> void:
 		nd.rotation.z = (sin(_t * 1.6 + ph) + 0.4 * sin(_t * 3.7 + ph * 2.0)) * amp
 		nd.rotation.x = sin(_t * 1.1 + ph * 1.3) * amp * 0.6
 	_sway = live
-
-
-## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
-func _leaf(parent: Node3D, length: float, width: float, col: Color) -> void:
-	Build.sphere(parent, 0.5, Mats.solid(col, 0.7), Vector3(0, length * 0.5, 0), Vector3(width, length, width * 0.18), 10)
-	Build.box(parent, Vector3(0.012, length * 0.9, 0.012), Mats.solid(col.darkened(0.3), 0.8), Vector3(0, length * 0.48, width * 0.05))
-
-
-## Dewfan: a rosette of broad, arching grey-green leaves. In harsh light it folds shut.
-func _dewfan(n: Node3D, st: String, folded: bool, rng: RandomNumberGenerator) -> void:
-	var col := _tint(DEWFAN, st)
-	var leaves := 7 + rng.randi() % 3
-	for i in leaves:
-		var a := TAU * float(i) / leaves + rng.randf_range(-0.2, 0.2)
-		var tilt := 14.0 if folded else (rng.randf_range(48.0, 62.0) if st != "dry" else 80.0)
-		var yaw := Node3D.new()
-		yaw.rotation.y = a
-		n.add_child(yaw)
-		var arm := Node3D.new()
-		arm.rotation_degrees = Vector3(tilt, 0, 0)
-		yaw.add_child(arm)
-		var c := col.lightened(rng.randf_range(-0.05, 0.12))
-		_leaf(arm, rng.randf_range(0.42, 0.56), 0.2, c)
-	# A short inner whorl of young leaves.
-	for i in 3:
-		var yaw2 := Node3D.new()
-		yaw2.rotation.y = TAU * i / 3.0 + 0.5
-		n.add_child(yaw2)
-		var arm2 := Node3D.new()
-		arm2.rotation_degrees = Vector3(18.0, 0, 0)
-		yaw2.add_child(arm2)
-		_leaf(arm2, 0.26, 0.13, col.lightened(0.18))
-	Build.sphere(n, 0.07, Mats.solid(Color(0.36, 0.3, 0.22), 0.9), Vector3(0, 0.02, 0), Vector3(1, 0.5, 1), 8)
-
-
-## Shelterbrush: a low, dense mound of small rounded clumps with wiry twigs poking out.
-func _brush(n: Node3D, st: String, rng: RandomNumberGenerator) -> void:
-	var col := _tint(BRUSH, st)
-	var blobs := 9 + rng.randi() % 4
-	for i in blobs:
-		var a := rng.randf() * TAU
-		var d := sqrt(rng.randf()) * 0.38
-		var r := rng.randf_range(0.13, 0.22) * (1.0 - d * 0.6)
-		var y := 0.1 + (0.38 - d) * 0.55 + rng.randf() * 0.05
-		var c := col.lightened(rng.randf_range(-0.06, 0.16) + (y - 0.1) * 0.25)
-		Build.sphere(n, r, Mats.solid(c, 0.95), Vector3(cos(a) * d, y, sin(a) * d), Vector3(1.0, 0.8, 1.0), 8)
-	var twig := Mats.solid(col.darkened(0.45).lerp(Color(0.4, 0.32, 0.22), 0.4), 0.9)
-	for i in 7:
-		var a := TAU * i / 7.0 + rng.randf()
-		var tip := Vector3(cos(a) * rng.randf_range(0.35, 0.55), rng.randf_range(0.3, 0.55), sin(a) * rng.randf_range(0.35, 0.55))
-		Build.segment(n, Vector3(cos(a) * 0.12, 0.12, sin(a) * 0.12), tip, 0.01, twig)
-		Build.sphere(n, 0.025, Mats.solid(Color(0.85, 0.78, 0.45), 0.8), tip, Vector3.ONE, 5)
-
-
-## Veilbloom: a slender curved stem, two leaves and a pale drooping bell that glows faintly.
-func _veil(n: Node3D, st: String, night := false) -> void:
-	var stem := Mats.solid(_tint(Color(0.42, 0.58, 0.48), st), 0.7)
-	var p0 := Vector3(0, 0, 0)
-	var p1 := Vector3(0.03, 0.45, 0)
-	var p2 := Vector3(0.12, 0.82, 0)
-	var p3 := Vector3(0.2, 0.88, 0)
-	Build.segment(n, p0, p1, 0.03, stem)
-	Build.segment(n, p1, p2, 0.025, stem)
-	Build.segment(n, p2, p3, 0.02, stem)
-	for s2 in [-1.0, 1.0]:
-		var lf := Node3D.new()
-		lf.position = Vector3(0.0, 0.18 + (0.1 if s2 > 0 else 0.0), 0)
-		lf.rotation_degrees = Vector3(0, 90.0 * s2, 55.0 * s2)
-		n.add_child(lf)
-		_leaf(lf, 0.34, 0.14, _tint(Color(0.4, 0.6, 0.45), st))
-	var glow := (0.55 if st == "thriving" else 0.18) * (2.2 if night else 1.0)
-	var bell := Mats.emissive(Color(0.9, 0.95, 1.0), glow)
-	Build.sphere(n, 0.15, bell, p3 + Vector3(0.02, -0.1, 0), Vector3(1.0, 1.25, 1.0), 12)
-	Build.sphere(n, 0.1, Mats.emissive(Color(0.7, 0.9, 1.0), glow * 1.6), p3 + Vector3(0.02, -0.2, 0), Vector3(1.0, 0.5, 1.0), 10)
-	Build.omni(n, p3 + Vector3(0, -0.1, 0), Color(0.75, 0.9, 1.0), 0.25, 2.5)
 
 
 ## Moss and seedling carpet under a patch: muted greens speckled with sand, fading softly
@@ -820,7 +724,7 @@ func _pot(n: Node3D) -> void:
 	v.position = Vector3(0, 0.36, 0)
 	v.scale = Vector3.ONE * 0.7
 	n.add_child(v)
-	_veil(v, "thriving")
+	PlantModels.veil(v, "thriving")
 	Build.box(n, Vector3(0.45, 0.28, 0.32), Mats.solid(Color(0.75, 0.68, 0.5), 0.95), Vector3(0.45, 0.14, 0.0))
 
 
@@ -1201,7 +1105,7 @@ func _storm_drill(delta: float) -> bool:
 		var dir: Vector2 = at[1] * float(_rv_gar_dir)
 		_rover.visible = true
 		_rover_it.visible = false
-		var yv := Chapter3.ground(q).y if q.y > WorldLayout.GARAGE_SILL else 0.12
+		var yv := Chapter3.ground(q).y if not Works.in_ship(q, -0.3) else 0.12
 		_rover.position = Vector3(q.x, yv, q.y)
 		_rover.rotation.y = lerp_angle(_rover.rotation.y, atan2(-dir.x, -dir.y), 1.0 - exp(-delta * 6.0))
 		_rover.rotation.x = 0.0
@@ -1277,7 +1181,7 @@ func _update_rover(delta: float) -> void:
 			var stepv := to.normalized() * minf(speed * delta, dist)
 			var nxt := cur + stepv
 			# Never drive into the ship hull.
-			if not Works.SHIP_KEEP_OUT.grow(-2.0).has_point(nxt):
+			if not Works.in_ship(nxt, 0.4):
 				cur = nxt
 			var want := atan2(-to.x, -to.y)
 			_rover.rotation.y = lerp_angle(_rover.rotation.y, want, clampf(delta * 5.0, 0.0, 1.0))

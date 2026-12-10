@@ -196,8 +196,11 @@ static func height(x: float, z: float) -> float:
 	h -= 0.8 * (1.0 - smoothstep(2.0, 5.5, sk.x)) * smoothstep(0.0, 0.15, sk.y)
 
 	# Ship pad: flatten around the hull so the wreck sits on level ground.
-	var q := Vector2(x / 1.6, z).length()
-	h = lerpf(h, 0.0, 1.0 - smoothstep(8.0, 16.0, q))
+	# Pad over the whole footprint (hangar aft, fuselage, nose, grow room) and a margin.
+	var dx := maxf(maxf(-21.5 - x, x - 21.5), 0.0)
+	var dz := maxf(maxf(-11.5 - z, z - 8.0), 0.0)
+	var q := Vector2(dx, dz).length()
+	h = lerpf(h, 0.0, 1.0 - smoothstep(2.0, 9.0, q))
 	var lm := light_mask(p)
 	if lm > 0.0:
 		h += lm * (dune(x, z) * 0.3 + _hills.get_noise_2d(x * 3.0, z * 3.0) * 0.55)

@@ -1,5 +1,7 @@
 extends Node3D
-## Opening, in four short shots (about 25 s, skippable at any time):
+## Opening, in five short shots (about 35 s, skippable at any time):
+##   0. Separation: the colony ship MERIDIAN in high orbit, its colonists asleep; the
+##      settlement lander unclamps from its belly, drops clear and lights its engines.
 ##   1. Space: the lander drifts toward a rust-coloured world under a field of stars.
 ##   2. Entry: plasma glow around the nose as it hits the atmosphere.
 ##   3. Storm: descent through a dust storm over the real valley, with warnings.
@@ -57,6 +59,13 @@ var _stage_t := 0.0
 var _shake := 0.0
 var _rng := RandomNumberGenerator.new()
 var _ground_cam := false
+var _colony: Node3D
+var _ring_node: Node3D
+var _clamps: Array = []
+var _rcs: Array = []
+var _blinks: Array = []
+const DOCK := Vector3(67, -30, 0)  # the lander's place under the colony ship (colony frame)
+const COLONY_AT := Vector3(-60, 40, -40)
 
 
 func _ready() -> void:
@@ -93,7 +102,7 @@ func _build() -> void:
 	add_child(_ship)
 	var parts := ShipModel.build(_ship, false, false)
 	_engine_mat = parts["engine_glow"]
-	_thrust_light = Build.omni(_ship, Vector3(-16, 3.8, 0), Color(1.0, 0.6, 0.3), 0.0, 40.0)
+	_thrust_light = Build.omni(_ship, Vector3(-24, 7.8, -3.3), Color(1.0, 0.6, 0.3), 0.0, 50.0)
 	# Engine flames: an outer soft cone and a hot inner core per nozzle.
 	_flame_outer = _flame_mat(Color(0.45, 0.7, 1.0, 0.45))
 	_flame_inner = _flame_mat(Color(0.85, 0.95, 1.0, 0.9))
@@ -111,7 +120,7 @@ func _build() -> void:
 	_trail = _puffs(120 if Settings.reduced_motion else 260, 2.6, Color(0.42, 0.36, 0.32, 0.55), 2.0, 7.0)
 	_trail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	_trail.emission_sphere_radius = 1.8
-	_trail.position = Vector3(-14.0, 3.8, 0)
+	_trail.position = Vector3(-23.0, 7.8, -3.3)
 	_trail.direction = Vector3(-1, 0, 0)
 	_trail.spread = 12.0
 	_trail.initial_velocity_min = 6.0
@@ -126,9 +135,9 @@ func _build() -> void:
 	_plasma_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_plasma_mat.albedo_color = Color(1.0, 0.55, 0.25, 0.0)
 	_plasma_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_plasma = Build.sphere(_ship, 6.5, _plasma_mat, Vector3(10.0, 3.8, 0), Vector3(1.6, 0.95, 0.95), 20)
+	_plasma = Build.sphere(_ship, 9.0, _plasma_mat, Vector3(14.0, 3.9, -0.7), Vector3(1.9, 0.9, 1.0), 20)
 	_plasma.visible = false
-	_plasma_light = Build.omni(_ship, Vector3(14, 3.8, 0), Color(1.0, 0.55, 0.25), 0.0, 40.0)
+	_plasma_light = Build.omni(_ship, Vector3(20, 3.9, -0.7), Color(1.0, 0.55, 0.25), 0.0, 50.0)
 
 	# Speed streaks in the ship's own frame (air rushing past during entry and descent).
 	_streaks = CPUParticles3D.new()
@@ -164,6 +173,7 @@ func _build() -> void:
 	add_child(_cam)
 	_cam.make_current()
 
+	_build_colony()
 	_build_ui()
 
 
@@ -542,16 +552,34 @@ func _uncut(dur := 0.5) -> void:
 
 
 func _run() -> void:
+	# 0. Separation from the colony ship.
+	_stage = "separation"
+	_stage_t = 0.0
+	_ship.position = COLONY_AT + DOCK
+	_ship.rotation_degrees = Vector3.ZERO
+	_set_engines(0.0, Color(0.45, 0.7, 1.0, 0.45), Color(0.85, 0.95, 1.0, 0.9))
+	var fade := create_tween()
+	fade.tween_property(_black, "color:a", 0.0, 1.5)
+	_say("COLONY SHIP MERIDIAN · HIGH ORBIT\nTwo thousand colonists asleep", 3.0)
+	if not await _wait(3.6):
+		return
+	_release()
+	_say("The settlement lander goes down first:\nto make the ground ready for them", 3.2)
+	if not await _wait(5.2):
+		return
 	# 1. Space.
+	await _cut(0.3)
+	if _done:
+		return
+	_colony.visible = false
 	_stage = "space"
 	_stage_t = 0.0
 	_ship.position = Vector3.ZERO
 	_ship.rotation_degrees = Vector3(0, 0, -6)
 	_set_engines(1.0, Color(0.45, 0.7, 1.0, 0.45), Color(0.85, 0.95, 1.0, 0.9))
-	var fade := create_tween()
-	fade.tween_property(_black, "color:a", 0.0, 1.5)
-	_say("HALCYON-3 · SETTLEMENT LANDER\nFinal approach to the colony world", 3.2)
-	if not await _wait(5.8):
+	_uncut(0.4)
+	_say("HALCYON-3 · SETTLEMENT LANDER\nFinal approach", 2.2)
+	if not await _wait(3.4):
 		return
 	# 2. Entry.
 	await _cut()
@@ -637,6 +665,103 @@ func _run() -> void:
 	_finish()
 
 
+## The clamps let go: a clunk, thruster puffs, and the lander starts to sink.
+func _release() -> void:
+	Audio.play("clunk", -2.0)
+	Audio.play("servo", -6.0, 0.7)
+
+
+## The colony ship MERIDIAN: a long spine with the drive at the stern, a slowly turning
+## habitat ring where the colonists sleep, solar wings, lit window rows, blinking running
+## lights, and the docking cradle underneath that holds the settlement lander.
+func _build_colony() -> void:
+	_colony = Node3D.new()
+	_colony.position = COLONY_AT
+	_space_root.add_child(_colony)
+	var hull := Mats.solid(Color(0.78, 0.79, 0.8), 0.5, 0.3)
+	var panel := Mats.solid(Color(0.32, 0.34, 0.37), 0.55, 0.4)
+	var dark := Mats.solid(Color(0.12, 0.12, 0.14), 0.7, 0.3)
+	var copper := Mats.solid(ShipModel.COPPER, 0.35, 0.6)
+	var accent := Mats.solid(ShipModel.ACCENT, 0.5, 0.1)
+	var solar := Mats.solid(Color(0.1, 0.16, 0.32), 0.25, 0.6)
+	var win := Mats.emissive(Color(1.0, 0.85, 0.6), 1.8)
+	# Spine and modules along it.
+	Build.cyl(_colony, 9.0, 9.0, 300.0, hull, Vector3(0, 0, 0), Vector3(0, 0, 90), 24)
+	for x in [-110.0, -60.0, 40.0, 95.0]:
+		Build.box(_colony, Vector3(26.0, 22.0, 22.0), panel, Vector3(x, 0, 0))
+		Build.box(_colony, Vector3(26.2, 2.0, 22.2), copper, Vector3(x, 8.0, 0))
+	Build.sphere(_colony, 14.0, hull, Vector3(150.0, 0, 0), Vector3(1.6, 1.0, 1.0), 24)
+	Build.sphere(_colony, 6.0, Mats.solid(Color(0.06, 0.1, 0.14), 0.08, 0.85), Vector3(168.0, 5.0, 0), Vector3(1.4, 0.6, 1.0), 16)
+	# Drive section at the stern: a thrust frame and three huge bells, glowing faintly.
+	Build.cyl(_colony, 22.0, 16.0, 24.0, panel, Vector3(-160.0, 0, 0), Vector3(0, 0, 90), 24)
+	var bell_glow := Mats.emissive(Color(0.5, 0.75, 1.0), 1.2)
+	for a in 3:
+		var ang := TAU * float(a) / 3.0
+		var c := Vector3(-186.0, sin(ang) * 11.0, cos(ang) * 11.0)
+		Build.cyl(_colony, 6.0, 9.0, 18.0, dark, c, Vector3(0, 0, 90), 20)
+		Build.cyl(_colony, 8.4, 8.4, 0.4, bell_glow, c + Vector3(-9.0, 0, 0), Vector3(0, 0, 90), 20)
+	# Solar wings.
+	for s in [-1.0, 1.0]:
+		for x in [-120.0, -80.0]:
+			Build.box(_colony, Vector3(2.0, 2.0, 70.0), panel, Vector3(x, 0, s * 44.0))
+			Build.box(_colony, Vector3(30.0, 0.6, 60.0), solar, Vector3(x, 0, s * 50.0))
+			for k in 6:
+				Build.box(_colony, Vector3(30.2, 0.7, 0.4), panel, Vector3(x, 0, s * (24.0 + k * 10.0)))
+	# The habitat ring where the colonists sleep, on four spokes, turning slowly.
+	_ring_node = Node3D.new()
+	_ring_node.position = Vector3(-25.0, 0, 0)
+	_colony.add_child(_ring_node)
+	Build.torus(_ring_node, 58.0, 72.0, hull, Vector3.ZERO, Vector3(0, 0, 90), Vector3(1, 0.55, 1))
+	Build.torus(_ring_node, 64.5, 65.5, copper, Vector3(0.0, 0, 0), Vector3(0, 0, 90), Vector3(1, 0.62, 1))
+	for k in 4:
+		var ang := TAU * float(k) / 4.0
+		var d := Vector3(0, sin(ang), cos(ang))
+		Build.segment(_ring_node, d * 9.0, d * 58.0, 2.2, panel)
+	for k in 48:
+		var ang := TAU * float(k) / 48.0
+		var d := Vector3(0, sin(ang), cos(ang))
+		Build.box(_ring_node, Vector3(1.0, 1.6, 2.6), win, d * 65.0 + Vector3(4.2, 0, 0), Vector3(rad_to_deg(ang), 0, 0))
+	# Window rows along the spine.
+	for k in 40:
+		var x := -100.0 + k * 6.0
+		if absf(x - 40.0) < 14.0 or absf(x + 60.0) < 14.0 or absf(x - 95.0) < 14.0:
+			continue
+		Build.box(_colony, Vector3(2.0, 0.9, 0.3), win, Vector3(x, 3.0, 8.9))
+	# Running lights.
+	for p: Vector3 in [Vector3(170, 0, 0), Vector3(-170, 22, 0), Vector3(-120, 0, 85), Vector3(-80, 0, -85)]:
+		var m := Mats.emissive(Color(1.0, 0.3, 0.25) if p.z >= 0.0 else Color(0.4, 1.0, 0.5), 0.2)
+		Build.sphere(_colony, 1.2, m, p, Vector3.ONE, 8)
+		_blinks.append(m)
+	var name_l := Build.label3d(_colony, "MERIDIAN", Vector3(95.0, 2.0, 11.2), 900, Color(0.2, 0.22, 0.25), 0.02)
+	name_l.outline_size = 0
+	# Docking cradle under the spine: a truss down to the lander's back, with four clamps.
+	var cradle := Vector3(DOCK.x, DOCK.y + 13.4, -0.7)
+	Build.box(_colony, Vector3(40.0, 3.0, 6.0), panel, Vector3(DOCK.x, -10.5, 0))
+	for x in [-12.0, 0.0, 12.0]:
+		Build.box(_colony, Vector3(1.4, 12.0, 1.4), dark, Vector3(DOCK.x + x, -14.0, -0.7))
+	Build.box(_colony, Vector3(34.0, 1.2, 3.0), accent, Vector3(DOCK.x, cradle.y + 2.4, -0.7))
+	for x in [-14.0, -2.0, 6.0, 14.0]:
+		for s in [-1.0, 1.0]:
+			var cl := Node3D.new()
+			cl.position = Vector3(DOCK.x + x, cradle.y + 2.0, -0.7 + s * 2.2)
+			cl.rotation_degrees = Vector3(0, 90, 0)
+			_colony.add_child(cl)
+			Build.box(cl, Vector3(0.8, 3.6, 0.8), copper, Vector3(0, -1.6, 0))
+			_clamps.append(cl)
+	# Thruster puffs on the lander's back when it lets go (the lander is not a child of
+	# the colony; the puffs ride on the lander).
+	for p: Vector3 in [Vector3(14, 8.4, -0.7), Vector3(-6, 8.4, -0.7), Vector3(-18, 6.6, -3.3)]:
+		var r := _puffs(18, 0.7, Color(0.9, 0.92, 1.0, 0.6), 0.4, 2.2)
+		r.position = p
+		r.direction = Vector3(0, 1, 0)
+		r.spread = 15.0
+		r.initial_velocity_min = 6.0
+		r.initial_velocity_max = 9.0
+		r.local_coords = true
+		_ship.add_child(r)
+		_rcs.append(r)
+
+
 func _impact() -> void:
 	_stage = "skid"
 	_stage_t = 0.0
@@ -688,7 +813,7 @@ func _ship_on_approach(t: float) -> Vector3:
 ## Highest ground under the hull's length (nose, middle and tail) at this position.
 func _ground_under_hull(p: Vector3) -> float:
 	var g := -INF
-	for k in [-13.0, -6.0, 0.0, 6.0, 13.0]:
+	for k in [-21.0, -13.0, -6.0, 0.0, 6.0, 13.0, 20.0]:
 		var q: Vector3 = p + SKID_DIR * float(k)
 		g = maxf(g, Terrain.height(q.x, q.z))
 	return g
@@ -701,7 +826,32 @@ func _process(delta: float) -> void:
 	var calm := Settings.reduced_motion
 	var yaw_in := -rad_to_deg(atan2(SKID_DIR.z, SKID_DIR.x))
 	var look := Vector3.ZERO
+	if _ring_node != null and _colony.visible:
+		_ring_node.rotation.x += delta * (0.05 if calm else 0.12)
+		for i in _blinks.size():
+			(_blinks[i] as StandardMaterial3D).emission_energy_multiplier = 3.0 if fmod(_t * 0.8 + i * 0.37, 1.0) < 0.15 else 0.2
 	match _stage:
+		"separation":
+			# Docked, then unclamped: the lander sinks clear, nudged by its thrusters, and
+			# lights the main engines once it is well below the colony ship.
+			var rel := maxf(_stage_t - 3.6, 0.0)
+			var drop := 0.6 * rel * rel + 0.8 * rel
+			var fwd := maxf(rel - 3.0, 0.0)
+			_ship.position = COLONY_AT + DOCK + Vector3(fwd * fwd * 2.2, -drop, 0)
+			_ship.rotation_degrees = Vector3(0, 0, -minf(rel * 1.2, 6.0))
+			if rel > 3.0:
+				_engine_power = minf((rel - 3.0) * 0.8, 1.0)
+			for i in _clamps.size():
+				var cl: Node3D = _clamps[i]
+				cl.rotation_degrees.z = lerpf(0.0, 55.0 if i % 2 == 0 else -55.0, clampf(rel / 1.2, 0.0, 1.0))
+			for r: CPUParticles3D in _rcs:
+				r.emitting = rel > 0.05 and rel < 2.5
+			# Camera: a wide view of the colony ship, easing in to follow the lander down.
+			var e := smoothstep(2.0, 8.0, _stage_t)
+			var wide := COLONY_AT + Vector3(120, -60, 340)
+			var near := _ship.position + Vector3(30, -8, 75)
+			_cam.global_position = wide.lerp(near, e)
+			look = (COLONY_AT + Vector3(10, -15, 0)).lerp(_ship.position + Vector3(4, 2, 0), e)
 		"space":
 			_ship.position = Vector3(_stage_t * 9.0, -_stage_t * 1.5, 0)
 			_ship.rotation_degrees = Vector3(0, 0, -6 - _stage_t * 0.6)
@@ -752,7 +902,7 @@ func _process(delta: float) -> void:
 			_ship.position = p + Vector3(0, hop, 0)
 			_ship.rotation_degrees = Vector3(2.5 * k, lerpf(yaw_in, 0.0, k), lerpf(7.0, -1.5, minf(_stage_t / 0.5, 1.0)))
 			var slide := 1.0 - k
-			var nose := _ship.global_transform * Vector3(12.0, 0.0, 0.0)
+			var nose := _ship.global_transform * Vector3(19.0, 0.0, -0.7)
 			var belly := _ship.global_transform * Vector3(0.0, 0.0, 0.0)
 			_plow.global_position = Vector3(nose.x, Terrain.height(nose.x, nose.z) + 0.3, nose.z)
 			_sparks.global_position = Vector3(belly.x, Terrain.height(belly.x, belly.z) + 0.3, belly.z)

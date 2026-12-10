@@ -290,8 +290,8 @@ func _chapter2() -> void:
 	var from := WorldLayout.HEAVY_HOME
 	var far := Vector2(14.0, -22.0)
 	var via := Works.next_waypoint(from, far)
-	check(via != far and not Works.SHIP_KEEP_OUT.has_point(via), "path across the ship turns at a corner (%s)" % via)
-	check(not Works._seg_hits_rect(from, via, Works.SHIP_KEEP_OUT), "first leg is clear of the ship")
+	check(via != far and not Works.in_keep_out(via), "path across the ship turns at a corner (%s)" % via)
+	check(not Works.seg_hits_keep_out(from, via), "first leg is clear of the ship")
 	check(Works.next_waypoint(from, Vector2(-37, 37)) == Vector2(-37, 37), "clear paths stay straight")
 	var term := Mission.act("terminal")
 	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Earth channel")
@@ -996,7 +996,7 @@ func _chapter4() -> void:
 	check(Chapter4.mx_loc() == "driving", "the MX-3 drives out of the garage")
 	var hit_ship := [false]
 	run_until(func() -> bool:
-		if Works.SHIP_KEEP_OUT.grow(-1.0).has_point(Chapter4.mx_pos()):
+		if Works.in_ship(Chapter4.mx_pos(), -0.5):
 			hit_ship[0] = true
 		return Chapter4.mx_loc() == "mine", 120.0)
 	check(Chapter4.mx_loc() == "mine" and not hit_ship[0] and GameState.has_flag(Chapter4.MX_OUT), "it reaches the outcrop without driving through the ship")

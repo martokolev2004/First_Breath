@@ -252,7 +252,7 @@ func _update_robot(delta: float) -> void:
 		var dir: Vector2 = at[1] * float(_gar_dir)
 		robot.visible = true
 		_robot_it.visible = false
-		var yv := Chapter2.ground(q).y if q.y > WorldLayout.GARAGE_SILL else 0.12
+		var yv := Chapter2.ground(q).y if not Works.in_ship(q, -0.3) else 0.12
 		robot.position = Vector3(q.x, yv, q.y)
 		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.y), 1.0 - exp(-delta * 5.0))
 		robot.set_activity("travel")

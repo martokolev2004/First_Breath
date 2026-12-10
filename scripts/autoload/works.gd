@@ -479,9 +479,39 @@ func robot_pos() -> Vector2:
 	return Vector2(float(r["x"]), float(r["z"]))
 
 
-## The landed ship (hull, fins, engines) plus the heavy unit's half width: the unit
-## never drives through it, it goes round a corner of this box instead.
-const SHIP_KEEP_OUT := Rect2(-15.0, -7.6, 33.0, 15.2)
+## The landed ship plus the heavy unit's half width, one box per block (hangar, fuselage
+## with the nose, grow room): the unit never drives through them, it goes round a corner.
+const SHIP_KEEP_OUT := [Rect2(-23.0, -13.0, 16.5, 19.4), Rect2(-8.5, -7.9, 31.5, 14.3), Rect2(6.8, 0.0, 12.3, 8.9)]
+
+
+## True when p is inside one of the ship's blocks, grown by `margin` (negative shrinks).
+func in_ship(p: Vector2, margin := 0.0) -> bool:
+	for rc: Rect2 in ship_rects(margin):
+		if rc.has_point(p):
+			return true
+	return false
+
+
+## The ship's footprints on the ground (no clearance), grown by `margin`.
+static func ship_rects(margin := 0.0) -> Array:
+	var out := []
+	for rc: Rect2 in [ShipModel.HANGAR, Rect2(ShipModel.FUSELAGE.position, Vector2(ShipModel.NOSE_END - ShipModel.FUSELAGE.position.x, ShipModel.FUSELAGE.size.y)), ShipModel.GREENHOUSE]:
+		out.append(rc.grow(margin))
+	return out
+
+
+func in_keep_out(p: Vector2) -> bool:
+	for rc: Rect2 in SHIP_KEEP_OUT:
+		if rc.has_point(p):
+			return true
+	return false
+
+
+func seg_hits_keep_out(a: Vector2, b: Vector2) -> bool:
+	for rc: Rect2 in SHIP_KEEP_OUT:
+		if _seg_hits_rect(a, b, rc):
+			return true
+	return false
 
 
 func _seg_hits_rect(a: Vector2, b: Vector2, rc: Rect2) -> bool:
@@ -532,7 +562,7 @@ func path_blockers() -> Array:
 ## clear, otherwise the next corner of a path round the ship, rocks, lake and planted beds.
 ## Inside the ship's box (the garage) the unit drives straight.
 func next_waypoint(p: Vector2, to: Vector2, who := "robot") -> Vector2:
-	if SHIP_KEEP_OUT.has_point(p):
+	if in_keep_out(p):
 		return to
 	if not _pfs.has(who):
 		_pfs[who] = Pathfinder.new()
@@ -543,7 +573,7 @@ func next_waypoint(p: Vector2, to: Vector2, who := "robot") -> Vector2:
 	if absf(c - _blk_at) > 5.0:
 		_blk = path_blockers()
 		_blk_at = c
-	pf.set_world(_blk, [SHIP_KEEP_OUT])
+	pf.set_world(_blk, SHIP_KEEP_OUT)
 	return pf.next(p, to)
 
 

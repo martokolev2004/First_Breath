@@ -90,7 +90,7 @@ func validate_position(pos: Vector3) -> Vector3:
 	if pos.y < g - 0.3 or pos.y > g + 3.0:
 		pos.y = g + 0.15
 	# Never restore inside the ship hull.
-	if absf(pos.x) < 12.5 and absf(pos.z) < 4.2:
+	if Works.in_ship(Vector2(pos.x, pos.z), 0.3):
 		return get_spawn("ramp_outside")["pos"]
 	# Never behind the uncleared rockfall wall.
 	if not GameState.has_flag("ch2_rockfall_cleared") and Terrain.seg(Vector2(pos.x, pos.z), Terrain.RAVINE_A + WorldLayout.ravine_dir() * 3.0, Terrain.RAVINE_B).x < 8.0:
@@ -185,12 +185,18 @@ func update_time() -> void:
 func _build_ship() -> void:
 	ship = ShipModel.build(self, true, true)
 	var root: Fadeable = ship["root"]
-	var hull := Build.static_box(self, Vector3(24.0, 7.6, 7.6), Vector3(0, 3.8, 0))
-	root.register_body(hull)
-	var nose := Build.static_box(self, Vector3(5.0, 6.0, 6.0), Vector3(13.0, 3.8, 0))
+	# Collision follows the footprints (a little inside the curved flanks).
+	var fr := ShipModel.FUSELAGE
+	var fus := Build.static_box(self, Vector3(fr.size.x, 8.0, 9.3), Vector3(fr.position.x + fr.size.x * 0.5, 4.0, ShipModel.AXIS_Z - 0.05))
+	root.register_body(fus)
+	var nose := Build.static_box(self, Vector3(ShipModel.NOSE_END - fr.end.x - 0.4, 6.0, 6.6), Vector3((ShipModel.NOSE_END + fr.end.x) * 0.5, 3.8, ShipModel.AXIS_Z))
 	root.register_body(nose)
-	for z in [-5.0, 5.0]:
-		Build.static_box(self, Vector3(4.5, 1.2, 3.0), Vector3(-8.0, 3.2, z))
+	var hr := ShipModel.HANGAR
+	var hang := Build.static_box(self, Vector3(hr.size.x, ShipModel.HANGAR_H + 3.0, hr.size.y), Vector3(hr.position.x + hr.size.x * 0.5, (ShipModel.HANGAR_H + 3.0) * 0.5, hr.position.y + hr.size.y * 0.5))
+	root.register_body(hang)
+	var gr := ShipModel.GREENHOUSE
+	var grow := Build.static_box(self, Vector3(gr.size.x, 4.6, gr.size.y), Vector3(gr.position.x + gr.size.x * 0.5, 2.3, gr.position.y + gr.size.y * 0.5))
+	root.register_body(grow)
 	var a := Terrain.RAMP_TOP
 	var b := Terrain.RAMP_FOOT
 	var angle := rad_to_deg(atan2(a.y - b.y, b.z - a.z))
@@ -208,9 +214,9 @@ func _build_ship() -> void:
 	area.position = Vector3(Terrain.RAMP_X, 1.6, 4.9)
 	area.body_entered.connect(_on_ramp_entered)
 	add_child(area)
-	Interactable.make(self, "", "Ship hull", Vector3(4.0, 0, -5.0), 2.0,
+	Interactable.make(self, "", "Ship hull", Vector3(4.0, 0, -6.9), 2.0,
 		"The Halcyon-3. Belly-down, one leg buckled. The antenna mount on top is sheared clean; the torn cable end points north-east.", false).scan_range = 28.0
-	Interactable.make(self, "hull_cable", "Torn cable", Vector3(4.6, 0.0, -5.2), 2.2,
+	Interactable.make(self, "hull_cable", "Torn cable", Vector3(4.6, 0.0, -7.1), 2.2,
 		"", true)
 
 
@@ -247,7 +253,7 @@ func _build_pebbles() -> void:
 		while xforms.size() < per and tries < per * 4:
 			tries += 1
 			var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-100, 100))
-			if absf(p.x) < 15.0 and absf(p.y) < 6.0:
+			if Works.in_ship(p, 1.5):
 				continue  # under the hull
 			if Terrain.seg(p, Vector2(Terrain.RAMP_X, 3.0), Vector2(Terrain.RAMP_X, 13.0)).x < 2.5:
 				continue  # keep the ramp foot clean
@@ -317,7 +323,7 @@ func _build_debris() -> void:
 		var p := Vector2(cos(a) * r * 1.5, sin(a) * r)
 		if Terrain.seg(p, Vector2(Terrain.RAMP_X, 3.0), Vector2(Terrain.RAMP_X, 14.0)).x < 3.0:
 			continue
-		if absf(p.x) < 14.0 and absf(p.y) < 6.0:
+		if Works.in_ship(p, 1.0):
 			continue
 		var y := Terrain.height(p.x, p.y)
 		var kind := rng.randi() % 4
@@ -340,8 +346,8 @@ func _build_debris() -> void:
 	sm.albedo_texture = Mats.soft_dot()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var q := PlaneMesh.new()
-	q.size = Vector2(16, 11)
-	Build.mesh_instance(self, q, sm, Vector3(-15.0, 0.04, 0.0))
+	q.size = Vector2(12, 15)
+	Build.mesh_instance(self, q, sm, Vector3(-26.0, 0.04, -3.3))
 
 
 func _build_landmarks() -> void:
@@ -558,7 +564,8 @@ func _update_garage(delta: float) -> void:
 	_garage_open = move_toward(_garage_open, want, delta * 0.8)
 	var e := _garage_open * _garage_open * (3.0 - 2.0 * _garage_open)
 	var shutter: Node3D = g.get_meta("shutter")
-	shutter.position.y = 1.85 + e * 1.7
+	var sh_h: float = g.get_meta("shutter_h")
+	shutter.position.y = float(g.get_meta("shutter_y")) + e * sh_h * 0.47
 	shutter.scale.y = maxf(1.0 - e * 0.94, 0.06)
 	var lamp: StandardMaterial3D = g.get_meta("lamp")
 	var busy := moving or want > 0.0

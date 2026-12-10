@@ -270,6 +270,8 @@ func _build_holo() -> void:
 	Build.cyl(_holo, 0.06, 0.06, 0.9, _holo_mat, Vector3(0.55, 0, 0), Vector3.ZERO, 10)
 	for mi in _holo.get_children():
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Interactable.make(self, "catalogue", "Plant catalogue", p + Vector3(0, 0, 0.9), 1.3,
+		"The holo projector: every plant line Earth has sent, as a turning model.")
 
 
 func _build_tanks() -> void:
