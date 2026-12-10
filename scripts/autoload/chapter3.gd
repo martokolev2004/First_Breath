@@ -455,6 +455,15 @@ func unlocked() -> Array:
 	return hb()["unlocked"]
 
 
+## Species the nursery tray can raise: the two foundation spreaders and every unlocked line.
+func tray_choices() -> Array:
+	var out := ["dewfan", "brush"]
+	for k in unlocked():
+		if not k in out and k != "veil":
+			out.append(k)
+	return out
+
+
 ## What the next nursery tray grows: a newly unlocked species first, then the spreading
 ## ones in turn.
 func next_tray_species() -> String:
@@ -649,12 +658,12 @@ func prompt(id: String) -> String:
 			if f(VERIFIED):
 				var t := tray()
 				if str(t["k"]) == "":
-					return "Sow a nursery tray: %s" % Habitat.species_name(next_tray_species())
+					return "Choose a plant for the nursery tray"
 				if tray_growing():
 					return "Nursery tray: %s (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)]
 				if not bool(t["taken"]):
 					return "Collect the %s seedlings" % Habitat.species_name(str(t["k"]))
-			return "Laboratory"
+			return "Plant catalogue" if f(COMPARED) else "Laboratory"
 		"grow_room":
 			return "Grow room" if f(GREENHOUSE) else "Grow room (locked)"
 		"seed_bank":
@@ -760,7 +769,7 @@ func _dark_text() -> String:
 	return "Too dark and too cold to plant: the ground is near freezing and the roots would not take. Plant by daylight (sunrise in %d min; the terminal can rest until morning)." % int(ceil(Habitat.until_sunrise()))
 
 
-func act(id: String, _args: Dictionary = {}) -> Dictionary:
+func act(id: String, args: Dictionary = {}) -> Dictionary:
 	var why := availability(id)
 	if why != "":
 		return {"ok": false, "reason": why}
@@ -800,7 +809,7 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 				return {"ok": true, "ui": "dialogue"}
 			return {"ok": true, "ui": "terminal"}
 		"lab":
-			return _lab()
+			return _lab(args)
 		"grow_room":
 			if f(GREENHOUSE):
 				return {"ok": true, "info": "Grow room: water tank feeding the racks, grow lamps on. %s" % _veil_text()}
@@ -974,7 +983,7 @@ func ground_profile(p: String) -> String:
 		"good" if m > 0.55 else ("fair" if m > 0.35 else "poor")]
 
 
-func _lab() -> Dictionary:
+func _lab(args: Dictionary = {}) -> Dictionary:
 	if samples_taken() >= SAMPLES_NEEDED and not f(COMPARED):
 		_raise(COMPARED)
 		var lines := []
@@ -1003,7 +1012,15 @@ func _lab() -> Dictionary:
 	if f(VERIFIED):
 		var t := tray()
 		if str(t["k"]) == "":
-			var k := next_tray_species()
+			# The player picks the species in the lab's catalogue; tests may ask for the
+			# suggested one directly.
+			var k := str(args.get("species", ""))
+			if k == "" and bool(args.get("auto", false)):
+				k = next_tray_species()
+			if k == "":
+				return {"ok": true, "ui": "pick_tray"}
+			if not k in tray_choices():
+				return {"ok": false, "reason": "%s does not grow in the nursery tray." % Habitat.species_name(k)}
 			t["k"] = k
 			t["ready"] = GameState.clock() + GERM_MINUTES
 			t["taken"] = false
@@ -1021,6 +1038,8 @@ func _lab() -> Dictionary:
 		return {"ok": true, "info": "You are carrying %s seedlings. Plant them at a survey flag." % Habitat.species_name(str(t["k"]))}
 	if samples_taken() > 0 and not f(COMPARED):
 		return {"ok": true, "info": "One ground sample in the analyser. The comparison needs two, from different patches."}
+	if f(COMPARED):
+		return {"ok": true, "ui": "catalogue"}  # nothing to do at the bench: browse the plants
 	return {"ok": true, "info": "Laboratory. Ground samples: %d. %s" % [samples_taken(),
 		"Foundation comparison done: Dewfan and Shelterbrush viable, Veilbloom with care." if f(COMPARED) else "Analysers waiting."]}
 

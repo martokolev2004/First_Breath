@@ -337,6 +337,20 @@ func _on_interact(target: Interactable) -> void:
 			mode = Mode.MENU
 			get_tree().paused = true
 			ui.open_catalogue(func() -> void: close_pause())
+		"pick_tray":
+			_mode_before_menu = Mode.PLAY
+			mode = Mode.MENU
+			get_tree().paused = true
+			ui.open_catalogue(func() -> void: close_pause(), func(k: String) -> void:
+				close_pause()
+				var r2 := Mission.act("lab", {"species": k})
+				if not bool(r2.get("ok", false)):
+					_deny("Laboratory", str(r2.get("reason", "")))
+					return
+				ui.hud.show_info("Laboratory", str(r2.get("info", "")))
+				player.model.deploy_tool(1.0)
+				if world != null and world.has_method("on_action"):
+					world.on_action("lab"))
 	if r.has("message"):
 		var msg: Array = r["message"]
 		_mode_before_menu = Mode.PLAY

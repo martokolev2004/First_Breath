@@ -571,3 +571,15 @@
   changes and then folds away. Prompts and refusals show their first sentence. Warnings and good news
   stay 10 s or more, repeats are dropped, at most three toasts with plain notes making room first.
 - **Map** zooms to the ship, E-1 and every known place; unexplored ground is shaded, not black.
+
+## Lab choice and title scene
+
+- **Lab: choose what to grow.** Once the samples are compared, [E] at the lab opens the plant
+  catalogue. With an empty nursery tray it opens in choose mode (`PlantCatalog.pick_mode`,
+  signal `picked`): browse the unlocked species and press *Grow this in the nursery tray*.
+  `Chapter3.tray_choices()` lists what fits the tray (Veilbloom is grown in the grow room);
+  `Chapter3.next_tray_species()` is marked ★ and listed first. `Mission.act("lab", {"species": k})`
+  sows a chosen species, `{"auto": true}` sows the suggested one (used by tests).
+- **Title scene** (`TitleBackdrop`): a live 3D view of the ship in the valley at dusk, stars and
+  the Meridian crossing the sky, the camera slowly swinging. It follows the save: from chapter 2 the
+  lake, from chapter 3 the plants grown so far.

@@ -13,6 +13,7 @@ var route_view: RouteView
 var journal: JournalView
 var fader: ColorRect
 
+var _backdrop: TitleBackdrop
 var _title: Control
 var _title_status: Label
 var _continue_btn: Button
@@ -127,34 +128,25 @@ func _build_title() -> void:
 	_title = Control.new()
 	_title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_title)
-	var bg := TextureRect.new()
+	_backdrop = TitleBackdrop.new()
+	_title.add_child(_backdrop)
+	# Dark wash on the left so the menu reads over the picture.
+	var shade := TextureRect.new()
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.05, 0.035, 0.03))
-	grad.set_color(1, Color(0.42, 0.24, 0.15))
+	grad.set_color(0, Color(0.03, 0.02, 0.02, 0.86))
+	grad.set_color(1, Color(0.03, 0.02, 0.02, 0.0))
+	grad.add_point(0.55, Color(0.03, 0.02, 0.02, 0.6))
 	var gt := GradientTexture2D.new()
 	gt.gradient = grad
 	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	bg.texture = gt
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	_title.add_child(bg)
-	var dust := CPUParticles2D.new()
-	dust.amount = 90 if not Settings.reduced_motion else 30
-	dust.lifetime = 9.0
-	dust.preprocess = 9.0
-	dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	dust.emission_rect_extents = Vector2(700, 400)
-	dust.position = Vector2(640, 360)
-	dust.direction = Vector2(1, -0.1)
-	dust.spread = 20.0
-	dust.gravity = Vector2.ZERO
-	dust.initial_velocity_min = 10.0
-	dust.initial_velocity_max = 40.0
-	dust.scale_amount_min = 1.0
-	dust.scale_amount_max = 3.0
-	dust.color = Color(1.0, 0.8, 0.6, 0.35)
-	_title.add_child(dust)
+	gt.fill_to = Vector2(1, 0)
+	shade.texture = gt
+	shade.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	shade.custom_minimum_size = Vector2(760, 0)
+	shade.size.x = 760
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.add_child(shade)
 	var v := VBoxContainer.new()
 	v.position = Vector2(90, 120)
 	v.add_theme_constant_override("separation", 12)
@@ -163,7 +155,7 @@ func _build_title() -> void:
 	name_label.add_theme_color_override("font_outline_color", Color(0.3, 0.15, 0.08))
 	name_label.add_theme_constant_override("outline_size", 10)
 	v.add_child(name_label)
-	v.add_child(UITheme.label("A lander alone on a red world", 22, UITheme.AMBER))
+	v.add_child(UITheme.label("Make a dead valley ready for two thousand sleepers", 20, UITheme.AMBER))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 24)
 	v.add_child(gap)
@@ -184,6 +176,8 @@ func _build_title() -> void:
 
 func show_title(on: bool) -> void:
 	_title.visible = on
+	_backdrop.set_process(on)
+	_backdrop._vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on:
 		refresh_title()
 
@@ -191,6 +185,7 @@ func show_title(on: bool) -> void:
 func refresh_title() -> void:
 	var slot := SaveSystem.most_recent_valid()
 	_continue_btn.disabled = slot == ""
+	_backdrop.set_chapter(1)
 	if slot == "":
 		_title_status.text = "No saved campaign yet."
 	else:
@@ -200,6 +195,7 @@ func refresh_title() -> void:
 				var ch := int(s.get("chapter", 1))
 				var names: Array = GameState.CHAPTER_NAMES
 				var cname: String = names[clampi(ch, 1, names.size()) - 1]
+				_backdrop.set_chapter(ch)
 				_title_status.text = "Chapter %d · %s — %s\n%s" % [ch, cname, s.get("clock_text", ""), s.get("objective", "")]
 	if main != null and main.dev_mode:
 		_title_status.text += "\n[DEV MODE: saves go to user://dev_saves, F1 opens stage jumps]"
@@ -613,12 +609,16 @@ func _terminal_irrigation(v: VBoxContainer) -> void:
 
 # -------------------------------------------------------------- plant catalogue
 
-func open_catalogue(cb: Callable) -> void:
+func open_catalogue(cb: Callable, on_pick := Callable()) -> void:
 	var cat := PlantCatalog.new()
+	cat.pick_mode = on_pick.is_valid()
 	cat.closed.connect(func() -> void:
 		pop()
 		if cb.is_valid():
 			cb.call())
+	cat.picked.connect(func(k: String) -> void:
+		pop()
+		on_pick.call(k))
 	push(cat)
 
 

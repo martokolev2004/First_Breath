@@ -76,10 +76,10 @@ func plant_tray_at(p: String) -> bool:
 
 
 func raise_tray() -> String:
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	var k := str(Chapter3.tray()["k"])
 	await fast(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	await fast(func() -> bool: return not Habitat.is_night(), 1440.0)
 	return k
 
@@ -329,7 +329,7 @@ func _route() -> void:
 	while not flag(Chapter3.GOAL_MET) and tg < 12000.0:
 		var t: Dictionary = Chapter3.tray()
 		if str(t["k"]) == "" or (not Chapter3.tray_growing() and not bool(t["taken"])):
-			Mission.act("lab")
+			Mission.act("lab", {"auto": true})
 		elif Chapter3.carrying_tray() and not Habitat.is_night():
 			for p in Habitat.visible_patches():
 				if Habitat.plants_in(p).is_empty() or (Habitat.total_cov(p) < 0.3 and not Habitat.plants_in(p).has(str(t["k"]))):

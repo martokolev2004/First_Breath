@@ -365,7 +365,7 @@ func _chapter2() -> void:
 	GameState.data["player"]["scene"] = "exterior"
 	Mission.act("heavy_robot")
 	check(GameState.has_flag(Chapter2.REFIT) and bool(Works.robot()["drill"]), "drill head refitted")
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	check(GameState.has_flag(Chapter2.CORE_STORED) and GameState.has_flag(Chapter2.ICE_STORED), "both samples stored in the lab")
 	Mission.complete_dialogue("ch2_water")
 	check(GameState.has_flag(Chapter2.WATER_TALK), "water briefing done")
@@ -556,17 +556,17 @@ func _chapter3() -> void:
 	check(Chapter3.samples_taken() == 1, "the same patch is not sampled twice")
 	Mission.act("patch_lee")
 	check(GameState.has_flag(Chapter3.SAMPLES), "two different samples taken")
-	var cmp := Mission.act("lab")
+	var cmp := Mission.act("lab", {"auto": true})
 	check(cmp.has("message") and str(cmp["message"][1]).contains("Dewfan") and GameState.has_flag(Chapter3.COMPARED), "lab comparison unlocks Dewfan and Shelterbrush")
 
 	print("-- chapter 3: starters germinate in the lab first")
 	check(Mission.prompt("patch_inlet").begins_with("Survey flag"), "no planting before the seedlings are raised: %s" % Mission.prompt("patch_inlet"))
 	check(Mission.prompt("lab") == "Sow the starter seeds", "lab offers to sow the starters")
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	check(GameState.has_flag(Chapter3.STARTER_SOWN) and Chapter3.germinating() and Works.busy(), "seeds germinating (rest until jobs finish waits for them)")
 	GameState.advance_clock(Chapter3.GERM_MINUTES + 1.0)
 	check(not Chapter3.germinating() and Mission.prompt("lab") == "Collect the seedling trays", "seedlings ready after %d minutes" % int(Chapter3.GERM_MINUTES))
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	check(GameState.has_flag(Chapter3.STARTERS_TAKEN), "E-1 carries the seedling trays out")
 
 	print("-- chapter 3: planting and hand watering")
@@ -757,11 +757,11 @@ func _chapter3() -> void:
 
 	print("-- chapter 3: new species and the far beds")
 	check(str(Mission.objective()["title"]).contains("Saltcress"), "objective: sow the Saltcress: %s" % Mission.objective()["title"])
-	check(Mission.prompt("lab").contains("Saltcress"), "lab offers a Saltcress tray")
-	Mission.act("lab")
+	check(Mission.prompt("lab").begins_with("Choose") and Chapter3.next_tray_species() == "saltcress" and str(Mission.act("lab").get("ui", "")) == "pick_tray", "lab offers to choose a tray, Saltcress suggested")
+	Mission.act("lab", {"auto": true})
 	check(Chapter3.tray_growing(), "nursery tray growing")
 	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	check(Chapter3.carrying_tray(), "Saltcress seedlings collected")
 	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
 	var bare := ""
@@ -787,18 +787,18 @@ func _chapter3() -> void:
 		var br := Mission.act("patch_" + p)
 		check(Habitat.has_branch(p), "drip branch to %s from the relay: %s" % [p, str(br.get("info", br.get("reason", "")))])
 	check(GameState.has_flag(Chapter3.FAR_BRANCHES), "far beds on drip")
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	check(str(Chapter3.tray()["k"]) == "glowmoss", "next tray: Glowmoss")
 	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
 	Mission.act("patch_rim")
 	check(Habitat.plants_in("rim").has("glowmoss"), "Glowmoss planted at the Crater Rim")
 	# A tray of Saltcress for the Gravel Fan.
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	var tk := str(Chapter3.tray()["k"])
 	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	Mission.act("lab")
+	Mission.act("lab", {"auto": true})
 	run_until(func() -> bool: return not Habitat.is_night(), 1440.0)
 	Mission.act("patch_fan")
 	check(Habitat.plants_in("fan").has(tk), "%s planted at the Gravel Fan" % Habitat.species_name(tk))
@@ -814,9 +814,9 @@ func _chapter3() -> void:
 		# A player keeps the nursery busy: sow, collect, plant on bare ground by day.
 		var t := Chapter3.tray()
 		if str(t["k"]) == "":
-			Mission.act("lab")
+			Mission.act("lab", {"auto": true})
 		elif not Chapter3.tray_growing() and not bool(t["taken"]):
-			Mission.act("lab")
+			Mission.act("lab", {"auto": true})
 		elif Chapter3.carrying_tray() and not Habitat.is_night():
 			for p in Habitat.visible_patches():
 				if Habitat.plants_in(p).is_empty() or (Habitat.total_cov(p) < 0.3 and not Habitat.plants_in(p).has(str(t["k"]))):

@@ -95,7 +95,8 @@ mine keeps running.
 
 ## Expected playtest route — Chapter 1 (about 10–15 minutes)
 
-1. **Title → New Game.** Pick a difficulty; Standard is the default. Watch or skip the landing (Space).
+1. **Title → New Game.** The title screen shows the ship in the valley; once you have a save it
+   also shows the lake and the plants you have grown so far. Pick a difficulty; Standard is the default. Watch or skip the landing (Space).
 2. **Inside the dark ship.** Follow the amber floor chevrons to the **AUX POWER** panel and pull the lever (E).
    The lights come on and dust floats in the beams.
 3. Use the **main terminal** (E) to wake VESTA.
@@ -192,8 +193,8 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 2. Take **ground samples** (E) at two different flags.
 3. **Laboratory** (science hall): compare the samples with the foundation profiles. Dewfan and
    Shelterbrush are viable; the comparison screen explains why.
-   From then on the **Plant catalogue** (holo projector in the science hall) shows every species
-   the Meridian has sent: name, traits, where it grows, and a 3D model by day and by night.
+   From then on the **Plant catalogue** (holo projector in the science hall, or E at the lab) shows
+   every species the Meridian has sent: name, traits, where it grows, and a 3D model by day and by night.
 4. **Sow the starter seeds** in the lab propagator (E at the lab again). They germinate under the
    lamp for 45 game minutes (Esc → Rest until jobs finish skips ahead). Then **collect the seedling
    trays** and take them outside.
@@ -226,8 +227,9 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 15. **Scan** the new growth, then report at the terminal. The Meridian verifies the shore and sends a new
     seed line, **Saltcress** (salt- and wind-tolerant), and a weather warning.
 16. **Nursery trays** (lab): sow a tray, wait ~45 min, collect the seedlings and plant them at a bare
-    flag by daylight. Nursery plugs need no first watering. The lab offers the newest seed first,
-    then cycles through the spreading species.
+    flag by daylight. Nursery plugs need no first watering. E at the lab with an empty tray opens the
+    catalogue in choose mode: browse the plants and press *Grow this in the nursery tray*. The one
+    the valley needs most is marked ★ and listed first. Veilbloom is raised in the grow room instead.
 17. **Dust storms** arrive every day or two, forecast 4 hours ahead. Prepare: send the heavy unit
     into the garage (E at it), **cover** each planted bed (E at its flag), **close the pump** (its
     switch at the intake). Then wait inside. Uncovered beds lose about a third of their cover; a

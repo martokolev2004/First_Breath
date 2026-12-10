@@ -5,6 +5,12 @@ extends Control
 ## a short description and its traits. Runs while the game is paused.
 
 signal closed
+signal picked(k: String)  # pick mode: the species chosen for the nursery tray
+
+## Opened from the laboratory to choose what the nursery tray grows (set before adding).
+var pick_mode := false
+var _pick_btn: Button
+var _pick_note: Label
 
 var _list: VBoxContainer
 var _name: Label
@@ -53,7 +59,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
-	v.add_child(UITheme.title("Plant catalogue"))
+	v.add_child(UITheme.title("Laboratory: choose a plant to grow" if pick_mode else "Plant catalogue"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	v.add_child(row)
@@ -89,6 +95,11 @@ func _ready() -> void:
 	info.add_child(_traits)
 	_where = UITheme.wrap_label("", 15, UITheme.GOOD, 330)
 	info.add_child(_where)
+	if pick_mode:
+		_pick_btn = UITheme.button("Grow this in the nursery tray", func() -> void: picked.emit(_k))
+		info.add_child(_pick_btn)
+		_pick_note = UITheme.wrap_label("", 14, UITheme.DIM, 330)
+		info.add_child(_pick_note)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
 	v.add_child(buttons)
@@ -98,14 +109,16 @@ func _ready() -> void:
 	buttons.add_child(_night_btn)
 	buttons.add_child(UITheme.button("Close", func() -> void: closed.emit()))
 	var ks := known()
+	var best := Chapter3.next_tray_species() if pick_mode else ""
 	for k in ks:
 		var kk: String = k
-		_list.add_child(UITheme.button(Habitat.species_name(kk), func() -> void: _show(kk)))
+		var label := Habitat.species_name(kk) + ("  ★" if kk == best else "")
+		_list.add_child(UITheme.button(label, func() -> void: _show(kk)))
 	for k in Habitat.SPECIES:
 		if not k in ks:
 			_list.add_child(UITheme.label("?  not sent yet", 15, UITheme.DIM))
 	if not ks.is_empty():
-		_show(str(ks[0]))
+		_show(best if best in ks else str(ks[0]))
 
 
 func _build_stage() -> void:
@@ -154,6 +167,11 @@ func _show(k: String) -> void:
 				beds.append(Habitat.patch_name(p))
 	_where.text = ("Growing at: " + ", ".join(beds)) if not beds.is_empty() else "Not planted outside yet."
 	_night_btn.text = "Show by day" if _night else "Show at night"
+	if pick_mode:
+		var ok := k in Chapter3.tray_choices()
+		_pick_btn.disabled = not ok
+		_pick_note.text = ("★ suggested next: it is the one the valley needs most." if k == Chapter3.next_tray_species() else "Takes about %d minutes under the lamp." % int(Chapter3.GERM_MINUTES)) if ok \
+			else "Raised on its own in the grow room, not in the nursery tray."
 	# Light: warm sun on rust ground by day, cold blue dark at night.
 	_env.background_color = Color(0.05, 0.06, 0.11) if _night else Color(0.86, 0.66, 0.5)
 	_env.ambient_light_color = Color(0.35, 0.4, 0.6) if _night else Color(0.8, 0.68, 0.6)
