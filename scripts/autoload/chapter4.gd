@@ -99,11 +99,11 @@ var SURVEY_LINES := [
 ]
 
 var FURNACE_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading assay: first ore sample from the drift."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the MX-3's sensor log and drum camera: first ore from the drift."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Dark, heavy, green sheen, glassy veins. It's iron-bearing, but not like ours. We're calling it ferrolite. On your planet this is what you build with."},
 	{"speaker": "VOSS", "kind": "earth", "text": "You can't run a furnace inside a ship. So we built you a foundry: a sealed module with an induction furnace, a casting table and moulds. It's riding the next supply drop down."},
 	{"speaker": "VOSS", "kind": "earth", "text": "It needs flat, firm ground. Have the heavy unit level a pad on the plain north-east of the ship, on the way to the mine. Once the pad is down, we drop the module onto it."},
-	{"speaker": "ODUYA", "kind": "earth", "text": "Then the heavy unit bolts it down and runs a power cable from the ship. Ore can go straight into its hopper from R-2; what's in the hold already gets carried across."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "Then the heavy unit bolts it down and runs a power cable from the ship. Leave the ore in the chute until then: R-2 takes it straight from the chute to the foundry's hopper. No detour through the ship."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Two ore make one ingot. Smelting draws a lot of power: it stops during storms, and it runs faster at night, when the grow lamps and the pump are quiet."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "First thing to cast: support beams. Our drift model says the second stage of the cut is in fractured rock. No cutting there until the ceiling is held up."},
 	{"speaker": "E-1", "kind": "explorer", "text": "A whole building falling from the sky. For us. I will stand a respectful distance away."},
@@ -571,7 +571,7 @@ func _approve_lines() -> Array:
 		{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the seismic cross-section."},
 		{"speaker": "ODUYA", "kind": "earth", "text": verdict},
 		{"speaker": "VOSS", "kind": "earth", "text": "Approved. Mine site: the rust outcrop on the ridge north-east of the lake. There are green-sheened pebbles at its foot. Scan them first, so we know it's ore and not just rust."},
-		{"speaker": "VOSS", "kind": "earth", "text": "Then send the MX-3 out. Your heavy unit can put up a small head-frame with an ore chute; R-2 hauls the ore from there to the cargo pad."},
+		{"speaker": "VOSS", "kind": "earth", "text": "Then send the MX-3 out. Your heavy unit can put up a small head-frame with an ore chute; R-2 hauls the ore from there."},
 		{"speaker": "E-1", "kind": "explorer", "text": "A mine. We are going to have a mine."},
 	]
 
@@ -674,6 +674,9 @@ func _chute() -> Dictionary:
 		return {"ok": true, "info": "Head-frame ordered: the heavy unit drives out and builds it."}
 	if chute() <= 0:
 		return {"ok": true, "info": "Ore chute: empty. The MX-3 tips its hopper here after each cut."}
+	if not f(FOUNDRY):
+		return {"ok": true, "info": "Ore chute: %d ore. Nowhere to take it yet: it waits here until the foundry is set up. %s" % [chute(),
+			"Report the first cut to Earth at the terminal." if not f(FURNACE_TALK) else ""]}
 	if rover_ore() >= ROVER_LOAD:
 		return {"ok": false, "reason": "R-2's bed is full. Unload it first."}
 	if not Habitat.rover_near(CHUTE, 7.0):
@@ -708,10 +711,11 @@ func _unload_ore(hopper := false) -> Dictionary:
 		Habitat.changed.emit()
 		Works.changed.emit()
 		Mission.autosave_requested.emit("ore_unload")
+		if _raise(FIRST_ORE):
+			say("VESTA", "First ferrolite ore in the foundry hopper. Ready to smelt.")
 		return {"ok": true, "anim": "tool", "info": "R-2 tips %d ore into the foundry hopper (%d ore in stock)." % [n, inv("ore")]}
 	Habitat.changed.emit()
-	if _raise(FIRST_ORE):
-		say("VESTA", "First ferrolite ore in the hold. Earth wants the assay: report at the terminal.")
+	_raise(FIRST_ORE)
 	Works.changed.emit()
 	Mission.autosave_requested.emit("ore_unload")
 	return {"ok": true, "anim": "tool", "info": "R-2 tips %d ore onto the cargo pad; the conveyor takes it into the hold (%d ore in storage)." % [n, inv("ore")]}
@@ -970,7 +974,7 @@ func _finish_cut() -> void:
 	m()["mined"] = int(m()["mined"]) + n
 	fx.emit("cut_done", ground(CHUTE))
 	if _raise(FIRST_CUT):
-		say("VESTA", "First stage of the drift cut: %d ore in the chute. R-2 can haul it to the cargo pad." % n)
+		say("VESTA", "First stage of the drift cut: %d ore in the chute. The MX-3's sensor log is on its way to Earth: report at the terminal." % n)
 		say("E-1", "Rocks! Heavy green rocks. Lots of them.", "explorer")
 	else:
 		say("VESTA", "Drift stage %d cut: %d ore in the chute." % [stage(), n])
@@ -1052,7 +1056,7 @@ func on_job_done(j: Dictionary) -> void:
 			Mission.autosave_requested.emit("foundry_pad")
 		"foundry_hookup":
 			if _raise(FOUNDRY):
-				say("VESTA", "Foundry module bolted down and powered from the ship. The ore from the hold is in its stock. Ready to smelt.")
+				say("VESTA", "Foundry module bolted down and powered from the ship. Bring the ore from the chute: R-2 tips it into the hopper on the east wall.")
 				say("E-1", "Our own foundry. Outside, where hot things belong.", "explorer")
 			Mission.autosave_requested.emit("foundry")
 
@@ -1163,6 +1167,8 @@ func prompt(id: String) -> String:
 				return "Order the head-frame and chute (%s)" % _cost_text(HEADFRAME_COST) if f(ORE_FOUND) and not Works.has_open("build_headframe") else "Head-frame site"
 			if chute() <= 0:
 				return "Ore chute (empty)"
+			if not f(FOUNDRY):
+				return "Ore chute (%d ore, waiting for the foundry)" % chute()
 			if rover_ore() >= ROVER_LOAD:
 				return "Ore chute (%d ore; R-2 is full)" % chute()
 			return "Load %d ore onto R-2" % mini(chute(), ROVER_LOAD - rover_ore())
@@ -1260,7 +1266,7 @@ func _pending_dialogue() -> String:
 		return "ch4_survey"
 	if f(STAKED) and not f(APPROVED):
 		return "ch4_approve"
-	if f(FIRST_ORE) and not f(FURNACE_TALK):
+	if f(FIRST_CUT) and not f(FURNACE_TALK):
 		return "ch4_furnace"
 	if f(WINDBREAKS) and not f(CH4):
 		return "ch4_final"
@@ -1363,11 +1369,9 @@ func objective() -> Dictionary:
 			"hint": "The last storm banked sand against the mine. [E] at the drift mouth."}
 	if stage() == 0:
 		return _cut_objective("Cut the first stage of the drift")
-	if not f(FIRST_ORE):
-		return _haul_objective("Haul the first ore home with R-2")
 	if not f(FURNACE_TALK):
 		return {"title": "Report the first ore to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "The ore is in the hold. Use the main terminal."}
+			"hint": "The first ore is in the chute. Earth has the MX-3's sensor log; use the main terminal."}
 	if not f(FOUNDRY):
 		return _foundry_objective()
 	if not f(FIRST_INGOT):
@@ -1565,7 +1569,7 @@ func on_scan(origin: Vector3, scene: String) -> String:
 func scan_env() -> String:
 	if not f(BRIEF) or not GameState.data.has("mine"):
 		return ""
-	if not f(FIRST_ORE):
+	if not f(FIRST_CUT):
 		return ""
 	return "Stores: ore %d, ferrolite ingots %d, beams %d, plates %d." % [inv("ore"), inv("ferrolite"), inv("beam"), inv("plate")]
 

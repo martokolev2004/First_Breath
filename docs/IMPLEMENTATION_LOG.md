@@ -532,3 +532,7 @@
 - **Automatic pump and the fabricator**: in automatic mode (from Chapter 3) the pump now pauses
   while the fabricator needs the power and restarts by itself afterwards, instead of tripping its
   breaker and staying off until reset by hand. A trip left over in an older save clears itself.
+- **Ore goes straight to the foundry**: Earth's foundry talk now follows the first cut (the MX-3's
+  sensor log), not the first haul. The ore waits in the chute until the module is set up, then R-2
+  takes it from the chute to the foundry hopper next door; no more detour through the ship's hold.
+  (The cargo pad still accepts ore.)

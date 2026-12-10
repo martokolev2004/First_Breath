@@ -159,40 +159,7 @@ func _route() -> void:
 	await shot("c4_12_drift_and_headframe")
 	check(Chapter4.chute() >= 6, "ore in the chute (%d)" % Chapter4.chute())
 
-	print("-- R-2 hauls the ore")
-	await tp(g(Habitat.ROVER_PARK + Vector2(-2.5, 3.5)), -PI / 2)
-	if not bool(Habitat.rover()["follow"]):
-		act_ok("rover_bay")
-	print("     rover follow=%s goto=%s pos=%s" % [Habitat.rover()["follow"], Habitat.rover().get("goto", []), Habitat.rover_pos()])
-	var path := [Vector2(8, 12), Vector2(22, 11), Vector2(36, 4), Vector2(50, 0), Vector2(62, 2), Chapter4.CHUTE + Vector2(-2.5, 2.5)]
-	for q in path:
-		await tp(g(q), -PI / 2)
-		await _rover_catch_up(q)
-	check(Habitat.rover_near(Chapter4.CHUTE, 7.0), "R-2 followed out to the head-frame (%.1f m)" % Habitat.rover_pos().distance_to(Chapter4.CHUTE))
-	act_ok("chute")
-	var props3: Ch3Props = main.world.props3
-	await secs(2.0)
-	main.camera.zoom = 11.0
-	await shot("c4_13_ore_loading")
-	var w := 0.0
-	while not props3._job.is_empty() and w < 12.0:
-		await secs(0.25)
-		w += 0.25
-	await secs(0.5)
-	await shot("c4_14_ore_on_r2")
-	check(Chapter4.rover_ore() == 6, "six ore on R-2")
-	for q in [Vector2(46, 0), Vector2(34, 8), Vector2(22, 12), Vector2(12, 13), Habitat.LOADER + Vector2(2.0, 2.5)]:
-		await tp(g(q), PI / 2)
-		await _rover_catch_up(q)
-		if Habitat.rover_pos().distance_to(q) > 4.5:
-			print("     R-2 behind at %s (E-1 at %s) follow=%s job=%s vis=%s drill=%s" % [Habitat.rover_pos(), q, Habitat.rover()["follow"],
-				str(props3._job.get("drive", "-")) + "/" + str(props3._job.get("i", "-")), props3._rover.position, Weather.rover_storm()])
-	check(Habitat.rover_near(Habitat.LOADER, 7.0), "R-2 followed back to the cargo pad")
-	if "--until=haul" in OS.get_cmdline_user_args():
-		return
-	act_ok("loader")
-	check(Works.inv("ore") == 6 and flag(Chapter4.FIRST_ORE), "ore in the hold")
-	act_ok("rover_bay")
+	check(Chapter4.objective()["title"] == "Report the first ore to Earth", "no haul to the ship: report the first cut")
 	await enter_ship()
 	await dialogue(Chapter4.FURNACE_TALK, "c4_15_ferrolite")
 
@@ -237,6 +204,42 @@ func _route() -> void:
 	await wide(fs + Vector2(0.0, 5.5), 18.0, 0.6)
 	await secs(0.6)
 	await shot("c4_16f_foundry_outside")
+	print("-- R-2 hauls the ore straight to the foundry")
+	await tp(g(Habitat.ROVER_PARK + Vector2(-2.5, 3.5)), -PI / 2)
+	if not bool(Habitat.rover()["follow"]):
+		act_ok("rover_bay")
+	print("     rover follow=%s goto=%s pos=%s" % [Habitat.rover()["follow"], Habitat.rover().get("goto", []), Habitat.rover_pos()])
+	var path := [Vector2(8, 12), Vector2(22, 11), Vector2(36, 4), Vector2(50, 0), Vector2(62, 2), Chapter4.CHUTE + Vector2(-2.5, 2.5)]
+	for q in path:
+		await tp(g(q), -PI / 2)
+		await _rover_catch_up(q)
+	check(Habitat.rover_near(Chapter4.CHUTE, 7.0), "R-2 followed out to the head-frame (%.1f m)" % Habitat.rover_pos().distance_to(Chapter4.CHUTE))
+	act_ok("chute")
+	var props3: Ch3Props = main.world.props3
+	await secs(2.0)
+	main.camera.zoom = 11.0
+	await shot("c4_13_ore_loading")
+	var w := 0.0
+	while not props3._job.is_empty() and w < 12.0:
+		await secs(0.25)
+		w += 0.25
+	await secs(0.5)
+	await shot("c4_14_ore_on_r2")
+	check(Chapter4.rover_ore() == 6, "six ore on R-2")
+	var hop := Chapter4.foundry(Chapter4.L_HOPPER)
+	for q in [Vector2(67, 5), hop + Vector2(1.5, 2.2)]:
+		await tp(g(q), PI / 2)
+		await _rover_catch_up(q)
+		if Habitat.rover_pos().distance_to(q) > 4.5:
+			print("     R-2 behind at %s (E-1 at %s) follow=%s job=%s vis=%s drill=%s" % [Habitat.rover_pos(), q, Habitat.rover()["follow"],
+				str(props3._job.get("drive", "-")) + "/" + str(props3._job.get("i", "-")), props3._rover.position, Weather.rover_storm()])
+	check(Habitat.rover_near(hop, 7.5), "R-2 followed to the foundry hopper")
+	if "--until=haul" in OS.get_cmdline_user_args():
+		return
+	check(act_ok("foundry_hopper") and Works.inv("ore") == 6 and flag(Chapter4.FIRST_ORE), "first ore straight into the foundry hopper")
+	main.camera.zoom = 12.0
+	await secs(1.0)
+	await shot("c4_15b_ore_into_hopper")
 	check(await use("furnace", Chapter4.foundry_g(Chapter4.L_FURNACE + Vector2(0, 1.5)), Vector3(0.3, 0, 1), 0.7), "furnace highlighted")
 	check(Chapter4.smelting(), "smelting")
 	await secs(1.5)

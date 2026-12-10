@@ -261,11 +261,12 @@ and do not grow at night but dry out more slowly, and planting is only possible 
 4. **The mine**: send the MX-3 out ([E] at it), build the **head-frame** with its ore chute
    (heavy unit, 1 alloy), then order the **drift** cut stage by stage. The second stage needs
    **support beams**. After a storm the drift mouth is sanded and must be cleared.
-5. **Haul the ore**: call R-2 from its bay (or press **[R]** outside: follow / wait), lead it to
-   the chute (6 ore a trip), back to the **cargo pad** (later straight to the foundry hopper).
+5. **Report the first cut** to Earth: the ore waits in the chute.
 6. **Foundry module**: Earth drops a prefabricated foundry. The heavy unit levels a **pad** on the
    plain north-east of the ship, the module comes down under a **parachute**, then the heavy unit
-   bolts it down and lays a **power cable** to the ship. Inside: smelt ore into **ferrolite ingots**
+   bolts it down and lays a **power cable** to the ship. **Haul the ore**: call R-2 from its bay
+   (or press **[R]** outside: follow / wait), lead it to the chute (6 ore a trip) and on to the
+   foundry's **hopper** next door, no detour through the ship. Inside: smelt ore into **ferrolite ingots**
    (2 ore per ingot, faster at night on the cheap power tariff, paused during storms). Pick a mould
    on the rack and cast: **support beams**, the **cutter drum** (3 ingots; the MX-3 then cuts much
    faster) and **plates**.
