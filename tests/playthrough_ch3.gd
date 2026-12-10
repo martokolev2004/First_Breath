@@ -202,6 +202,8 @@ func _route() -> void:
 	while not props._job.is_empty() and waited < 12.0:
 		await secs(0.25)
 		waited += 0.25
+	if not (props._job.is_empty() and props._rover_cargo.visible):
+		print("DBG job=", props._job, " cargo=", props._rover_cargo.visible, " r=", Habitat.rover(), " rpos=", props._rover.position, " storm=", Weather.phase(), " clock=", GameState.clock())
 	check(props._job.is_empty() and props._rover_cargo.visible, "rover arm put the pot on its bed")
 	await tp(flag_pos("south") + Vector3(-1.0, 0.25, 1.0), 0.8)
 	await secs(5.0)
