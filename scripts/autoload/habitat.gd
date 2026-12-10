@@ -49,8 +49,8 @@ const SPECIES := {
 	"parasol": {"name": "Parasol", "need": 0.4, "wind": 0.6, "rate": 0.0018, "cap": 0.75, "demand": 1.4, "spreads": false, "tree": true},
 	"spire": {"name": "Spire", "need": 0.38, "wind": 0.85, "rate": 0.002, "cap": 0.6, "demand": 1.2, "spreads": false, "tree": true},
 	"glassgrass": {"name": "Glassgrass", "need": 0.3, "wind": 0.8, "rate": 0.0034, "cap": 0.8, "demand": 0.5, "spreads": true, "native": true},
-	"shadefern": {"name": "Shadefern", "need": 0.4, "wind": 0.45, "rate": 0.0028, "cap": 0.6, "demand": 0.9, "spreads": true, "shade": true},
-	"hushcap": {"name": "Hushcap", "need": 0.34, "wind": 0.5, "rate": 0.0022, "cap": 0.45, "demand": 0.5, "spreads": true, "shade": true},
+	"shadefern": {"name": "Shadefern", "need": 0.4, "wind": 0.6, "rate": 0.0028, "cap": 0.6, "demand": 0.9, "spreads": true, "shade": true},
+	"hushcap": {"name": "Hushcap", "need": 0.34, "wind": 0.62, "rate": 0.0022, "cap": 0.45, "demand": 0.5, "spreads": true, "shade": true},
 }
 
 ## The far beds are out of the lake manifold's reach: a relay line out east feeds them, and

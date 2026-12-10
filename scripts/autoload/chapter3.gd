@@ -594,9 +594,10 @@ func patch_action(p: String) -> String:
 		return "cover"
 	if Weather.phase() == "clear" and Weather.is_covered(p):
 		return "uncover"
-	if samples_taken() < SAMPLES_NEEDED and not sampled(p):
+	if not f(SAMPLES) and samples_taken() < SAMPLES_NEEDED and not sampled(p):
 		return "sample"
-	if f(STARTERS_TAKEN) and next_starter() != "":
+	# A tray sapling in hand means the starter round is long over: plant what is carried.
+	if f(STARTERS_TAKEN) and not f(PLANTED) and next_starter() != "" and not carrying_tray():
 		return "plant"
 	if p in unwatered_sites():
 		return "water"

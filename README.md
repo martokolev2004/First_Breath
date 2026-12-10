@@ -5,8 +5,8 @@ A small, cozy terraforming game made in Godot 4. A settlement lander separates f
 the crashed lander and has to restore contact with the colony ship in orbit. Plans for later chapters are in
 `docs/ROADMAP.md`.
 
-**Current state: Chapters 1–4 ("The Last Signal", "The Dry Bore", "Something Green", "Deep Iron") are playable.**
-Chapter 4 is ready for playtesting. Chapter 5 has not been built yet.
+**Current state: Chapters 1–5 ("The Last Signal", "The Dry Bore", "Something Green", "Deep Iron", "Canopy") are playable.**
+Chapter 5 is ready for playtesting. Chapter 6 has not been built yet.
 
 All art and audio are generated in code from primitives and synthesised waveforms. There are no
 imported asset files.
@@ -92,6 +92,12 @@ ground green) is sent from the main terminal. The game shows a "Chapter 3 comple
 Chapter 4 ends when the windbreaks stand at both far beds and you **report to the Meridian** from the main
 terminal. The game shows a "Chapter 4 complete — Deep Iron" card, writes `checkpoint_ch4`, and the
 mine keeps running.
+
+## Chapter 5 endpoint
+
+Chapter 5 ends when trees give shade, the understorey grows under them, the second lake is filling and
+**half the valley is green**; then **report to the Meridian**. The game shows a "Chapter 5 complete —
+Canopy" card and writes `checkpoint_ch5`. The valley keeps growing on its own.
 
 ## Expected playtest route — Chapter 1 (about 10–15 minutes)
 
@@ -280,6 +286,26 @@ and do not grow at night but dry out more slowly, and planting is only possible 
    each, by daylight). Sheltered beds need no storm covers.
 8. Report to the Meridian. **Chapter 4 complete.**
 
+## Expected playtest route — Chapter 5 "Canopy" (about 30–60 minutes, mostly waiting for growth)
+
+1. **Report to the Meridian**: the colony wants half the valley green. Tree saplings (**Parasol**,
+   low and wide; **Spire**, a tall windbreak) can now be raised in the lab tray. Three grove flags
+   appear (West Grove, Low Grove, Bend Grove) plus Low Shore.
+2. **The shimmer** on the south-west shore of the first lake: [E] cuts three blades. Study them at
+   the **lab**: **Glassgrass** is native, the first life found on the planet. Plant the cuttings at
+   any damp flag; from there it spreads on its own.
+3. **Planting pits**: trees need a pit. [E] at a grove flag orders one (1 ferrolite plate, by
+   daylight); the heavy unit digs it. No plates? Cast them in the foundry.
+4. **First tree**: raise a Parasol in the lab tray and plant it in the West Grove pit. The grove is
+   dry: give it a drip branch at the terminal (Irrigation page).
+5. **The spillway**: The Meridian calls about the full lake. [E] at the spillway site south of the
+   lake orders the channel (4 plates). Once cut, water above the first lake's target runs down
+   into the **second lake** in the lower hollow; Low Grove, Bend Grove and Low Shore get damp.
+6. **Shade and understorey**: a grown Parasol casts shade. Then **Shadefern** and **Hushcap**
+   can be raised; they only grow under trees. A Spire shelters its neighbours from wind.
+7. **Green the valley** to 50% (the objective shows the share), then report to the Meridian.
+   **Chapter 5 complete.**
+
 If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
 ramp foot (or the cave entry / the start spot aboard). Nothing else changes.
 
@@ -355,6 +381,14 @@ xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch4.tsc
 `playthrough_ch4` plays Chapter 4 from the end of Chapter 3 (MX-3 repair stages, the heavy unit
 lifting it, the survey stakes, head-frame and drift, R-2 hauling ore, furnace and casting,
 windbreaks, map, chapter card).
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch5.tscn -- --shots=/tmp/shots
+```
+
+`playthrough_ch5` plays Chapter 5 from the end of Chapter 4 (the shimmer, the lab study, planting
+pits dug by the heavy unit, the first Parasol, the spillway channel, the second lake, shade and
+understorey, the green valley, map, chapter card).
 
 ```bash
 xvfb-run -a godot --path . --resolution 1280x720 res://tests/preview_drills.tscn -- --shots=/tmp/shots

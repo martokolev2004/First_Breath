@@ -15,7 +15,10 @@
 - The colony ship crosses the night sky as a bright moving point (it is why deliveries
   arrive so fast: they come from orbit, not from Earth).
 
-## Chapter 5: greening and the second lake
+## Chapter 5: greening and the second lake (built: "Canopy")
+Built as described below, with Glassgrass as the native ground cover (Rustmoss left for later),
+Shadefern and Hushcap as the understorey, planting pits for trees and a 50% green-valley goal.
+
 - Native ground cover (working names Glassgrass, Rustmoss) that slowly carpets the ground.
 - Two shade trees (Parasol: low and wide; Spire: tall windbreak); understorey species that
   only grow in their shade (fern, moss): layers like a forest.

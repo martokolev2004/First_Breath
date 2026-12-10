@@ -583,3 +583,31 @@
 - **Title scene** (`TitleBackdrop`): a live 3D view of the ship in the valley at dusk, stars and
   the Meridian crossing the sky, the camera slowly swinging. It follows the save: from chapter 2 the
   lake, from chapter 3 the plants grown so far.
+
+## Chapter 5 — Canopy
+
+### Structure
+- `Chapter5` autoload (`scripts/autoload/chapter5.gd`): flags, objectives, prompts and dialogue for
+  the chapter; state in `GameState.data["canopy"]` (pits, second lake, flow, glassgrass cuttings).
+- `Habitat` gains four patches (West Grove, Low Grove, Bend Grove, Low Shore) that open with chapter
+  5, five species (Parasol, Spire, Glassgrass, Shadefern, Hushcap), shade and a valley-wide green
+  measure (`valley_percent`, weighted by patch area).
+- `Works` gains two heavy-unit jobs: `dig_pit` and `cut_channel`.
+- Terrain: a lower hollow south of the first lake (`Terrain.LOWER`); `Ch5Props` draws the shimmer,
+  pits, the spillway channel in stages, the second lake and its flow.
+
+### Decisions
+- Trees go only into planting pits (1 plate each): a reason to keep the foundry running.
+- Understorey needs shade (Parasol cover ≥ 0.3 in the patch). A Parasol adds moisture; a Spire
+  lowers exposure for its own patch and its neighbours.
+- The spillway only takes water above the first lake's target, so the first lake never runs dry
+  because of it; the automatic pump keeps filling while the second lake wants water.
+- Glassgrass is native and spreads 2.5× faster than other species; it does most of the greening
+  in the background, trees and understorey add the rest.
+- The 50% goal counts all 13 patches by area, so the new groves have to be planted.
+
+### Verification
+- `test_runner`: the full chapter (shimmer, study, cuttings, pits, plate shortage, tree refusing
+  ground without a pit, drip branch, spillway, second lake, moisture on its shore, shade,
+  understorey refusing open ground, Spire windbreak, goal, save/reload, final call).
+- `playthrough_ch5`: rendered route through the whole chapter with screenshots.
