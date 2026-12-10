@@ -307,6 +307,8 @@ func _on_interact(target: Interactable) -> void:
 		return
 	player.face(target.global_position)
 	Audio.play("confirm", -8.0)
+	if world != null and world.has_method("on_action"):
+		world.on_action(id)
 	if r.has("info"):
 		ui.hud.show_info(target.display_name, str(r["info"]))
 	if r.has("goto"):

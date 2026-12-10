@@ -51,6 +51,10 @@ const RACKS_Z := [2.65, 5.1]
 var _germ: Node3D  # starter seedlings in the lab propagator
 var _germ_sig := "?"
 var _germ_lamp: StandardMaterial3D
+var _lab_burst := 0.0  # seconds of fast analysis after E-1 loads samples
+var _drawer: Node3D  # seed bank drawer that slides out when E-1 takes seeds
+var _drawer_t := 0.0
+var _mist: CPUParticles3D  # nursery tray mister
 
 
 func _ready() -> void:
@@ -383,6 +387,13 @@ func _build_grow_room() -> void:
 	for k in 4:
 		Build.box(self, Vector3(0.04, 0.3, 0.85), dark, sb + Vector3(-0.46, 0.3 + k * 0.38, 0))
 	Build.box(self, Vector3(0.04, 0.08, 0.3), Mats.emissive(Color(0.5, 0.85, 1.0), 1.5), sb + Vector3(-0.47, 1.6, 0))
+	_drawer = Node3D.new()
+	_drawer.position = sb + Vector3(-0.46, 1.06, 0)
+	add_child(_drawer)
+	Build.box(_drawer, Vector3(0.7, 0.26, 0.8), Mats.solid(Color(0.75, 0.8, 0.85), 0.4, 0.3), Vector3(0.36, 0, 0))
+	Build.box(_drawer, Vector3(0.04, 0.3, 0.85), dark, Vector3(0, 0, 0))
+	for k in 6:
+		Build.cyl(_drawer, 0.04, 0.04, 0.1, Mats.solid([Color(0.9, 0.85, 0.5), Color(0.55, 0.8, 0.5), Color(0.85, 0.5, 0.45)][k % 3], 0.5), Vector3(0.2 + (k / 3) * 0.25, 0.14, -0.25 + (k % 3) * 0.25), Vector3.ZERO, 8)
 	Build.label3d(self, "SEED BANK", sb + Vector3(0, 1.95, 0), 24, Color(0.9, 1.0, 0.7), 0.006, true)
 	for lp in [Vector3(12.7, 2.9, 1.6), Vector3(12.7, 2.9, 4.2), Vector3(12.7, 2.9, 6.8), Vector3(17.0, 2.9, 4.0)]:
 		_lights.append(Build.omni(self, lp, Color(0.95, 0.65, 1.0), 0.0, 6.5))
@@ -395,6 +406,27 @@ func _build_grow_room() -> void:
 	_tray.position = Vector3(tp.x, 1.01, tz)
 	add_child(_tray)
 	_tray_light = Build.omni(self, Vector3(tp.x, 1.7, tz - 0.2), Color(0.95, 0.5, 1.0), 0.0, 3.0)
+	_mist = CPUParticles3D.new()
+	_mist.position = Vector3(tp.x, 1.3, tz)
+	_mist.emitting = false
+	_mist.one_shot = true
+	_mist.amount = 40
+	_mist.lifetime = 1.6
+	_mist.explosiveness = 0.6
+	_mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_mist.emission_box_extents = Vector3(0.4, 0.05, 0.2)
+	_mist.direction = Vector3(0, -1, 0)
+	_mist.spread = 40.0
+	_mist.initial_velocity_min = 0.1
+	_mist.initial_velocity_max = 0.3
+	_mist.gravity = Vector3(0, 0.05, 0)
+	_mist.scale_amount_min = 0.5
+	_mist.scale_amount_max = 1.2
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.12, 0.12)
+	qm.material = Mats.particle(Color(0.9, 0.95, 1.0, 0.5))
+	_mist.mesh = qm
+	add_child(_mist)
 	Interactable.make(self, "grow_tray", "Nursery tray", tp, 1.3, "Nursery tray on the first rack: heated soil, a lamp of its own.")
 	Interactable.make(self, "seed_bank", "Seed bank", ShipLayout.SEED_BANK, 1.3, "Seed bank: Earth's foundation lines in cold storage.")
 
@@ -480,14 +512,25 @@ func refresh_grow(animate := false) -> void:
 func _refresh_tray() -> void:
 	var v: Dictionary = Habitat.h()["veil"]
 	var st := str(v["stage"])
-	var sig := "%s%.2f" % [st, snappedf(float(v["grow"]), 0.05)]
+	var sig := "%s%.2f%s%s%.1f" % [st, snappedf(float(v["grow"]), 0.05), Chapter3.tray()["k"], Chapter3.tray()["taken"], snappedf(Chapter3.tray_progress(), 0.1)]
 	if sig == _tray_sig:
 		return
 	_tray_sig = sig
 	for c in _tray.get_children():
 		c.queue_free()
-	_tray_light.light_energy = 0.8 if st in ["growing", "ready"] and _powered else 0.0
+	var tr: Dictionary = Chapter3.tray()
+	var tk := str(tr["k"])
+	var in_tray := tk != "" and not bool(tr["taken"])
+	_tray_light.light_energy = 0.8 if (st in ["growing", "ready"] or in_tray) and _powered else 0.0
 	if not st in ["growing", "ready"]:
+		if in_tray:
+			# A later species raised in the tray: its real model, growing with the batch.
+			var pn := Node3D.new()
+			pn.scale = Vector3.ONE * (0.15 + 0.35 * Chapter3.tray_progress())
+			_tray.add_child(pn)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 31
+			PlantModels.build(tk, pn, "thriving", false, rng)
 		return
 	var g := clampf(float(v["grow"]), 0.05, 1.0)
 	var stem := Mats.solid(Color(0.42, 0.58, 0.48), 0.7)
@@ -557,8 +600,28 @@ func _process(delta: float) -> void:
 	var busy := GameState.has_flag(Chapter2.CORE_STORED) or GameState.has_flag(Chapter2.ICE_STORED)
 	if Settings.reduced_motion:
 		return
-	_rotor.rotation.y += delta * (25.0 if busy else 1.5)
+	_lab_burst = maxf(_lab_burst - delta, 0.0)
+	var fast := 4.0 if _lab_burst > 0.0 else 1.0
+	_rotor.rotation.y += delta * (25.0 if busy or _lab_burst > 0.0 else 1.5) * (2.0 if _lab_burst > 0.0 else 1.0)
 	_holo.rotation.y = _t * 0.5
 	_holo_mat.albedo_color.a = 0.08 + 0.025 * sin(_t * 3.0)
-	_arm.rotation.y = sin(_t * 0.6) * 0.9
-	_arm_fore.rotation.x = 0.3 + sin(_t * 0.9) * 0.35
+	_arm.rotation.y = sin(_t * 0.6 * fast) * 0.9
+	_arm_fore.rotation.x = 0.3 + sin(_t * 0.9 * fast) * 0.35
+	if _drawer_t > 0.0:
+		_drawer_t = maxf(_drawer_t - delta, 0.0)
+		# Out over the first half second, held, then back in.
+		var e := smoothstep(3.0, 2.5, _drawer_t) * smoothstep(0.0, 0.6, _drawer_t)
+		_drawer.position.x = 18.05 - 0.46 - 0.55 * e
+
+
+## E-1 just used something in the wing: give the machine a visible reaction.
+func on_action(id: String) -> void:
+	match id:
+		"lab":
+			_lab_burst = 5.0
+			_lab_screen.emission_energy_multiplier = 1.4 if _powered else 0.0
+		"seed_bank":
+			_drawer_t = 3.0
+		"grow_tray":
+			_mist.restart()
+			_mist.emitting = true

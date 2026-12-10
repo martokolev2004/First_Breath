@@ -42,6 +42,20 @@ var _heavy_body: StaticBody3D
 var _hold_light: OmniLight3D
 var _work_light: OmniLight3D
 var _fab_glow: StandardMaterial3D
+var _fab_part: MeshInstance3D
+var _fab_gantry: Node3D
+var _fab_head: Node3D
+var _fab_nozzle: StandardMaterial3D
+var _fab_status: StandardMaterial3D
+var _job_screen: StandardMaterial3D
+var _weld_glow: StandardMaterial3D
+var _arm: Node3D
+var _arm_shoulder: Node3D
+var _arm_elbow: Node3D
+var _spark: StandardMaterial3D
+var _spark_ball: MeshInstance3D
+var _spark_light: OmniLight3D
+var _burst := 0.0  # seconds of busy workshop after E-1 works at the bench
 var _bay_door: Node3D
 var _crates: Node3D
 var _crates_sig := ""
@@ -352,17 +366,72 @@ func _build_workshop(steel: Material) -> void:
 	Build.box(self, Vector3(0.25, 0.14, 0.3), Mats.solid(Color(0.25, 0.4, 0.6), 0.5, 0.4), b + Vector3(-1.4, 0.99, -0.2))
 	Build.box(self, Vector3(0.12, 0.12, 0.2), steel, b + Vector3(-1.4, 1.1, -0.28))
 	Build.cyl(self, 0.03, 0.03, 0.3, steel, b + Vector3(-1.4, 0.99, -0.42), Vector3(90, 0, 0), 6)
-	# Fabricator: a squat printer box with a lit build window.
+	# Fabricator: an open-frame printer under a glass lid, so the head can be seen working
+	# from above; the part on the build plate grows while the deck has power.
 	var fb := b + Vector3(0.1, 0.92, 0.05)
-	Build.box(self, Vector3(0.7, 0.55, 0.55), Mats.solid(Color(0.88, 0.88, 0.86), 0.4), fb + Vector3(0, 0.28, 0))
-	Build.box(self, Vector3(0.5, 0.32, 0.02), Mats.glass(Color(0.6, 0.9, 1.0), 0.35), fb + Vector3(0, 0.3, -0.28))
+	var frame := Mats.solid(Color(0.88, 0.88, 0.86), 0.4)
+	Build.box(self, Vector3(0.74, 0.08, 0.6), frame, fb + Vector3(0, 0.04, 0))
+	for x in [-0.34, 0.34]:
+		for z in [-0.27, 0.27]:
+			Build.box(self, Vector3(0.05, 0.6, 0.05), frame, fb + Vector3(x, 0.34, z))
+	Build.box(self, Vector3(0.74, 0.05, 0.6), frame, fb + Vector3(0, 0.66, 0))
+	Build.box(self, Vector3(0.64, 0.01, 0.5), Mats.glass(Color(0.6, 0.9, 1.0), 0.18), fb + Vector3(0, 0.69, 0))
+	Build.box(self, Vector3(0.64, 0.5, 0.01), Mats.glass(Color(0.6, 0.9, 1.0), 0.15), fb + Vector3(0, 0.36, 0.27))
+	Build.box(self, Vector3(0.01, 0.5, 0.5), Mats.glass(Color(0.6, 0.9, 1.0), 0.15), fb + Vector3(0.34, 0.36, 0))
 	_fab_glow = Mats.emissive(Color(1.0, 0.55, 0.2), 0.0)
-	Build.box(self, Vector3(0.45, 0.03, 0.4), _fab_glow, fb + Vector3(0, 0.12, 0))
-	Build.box(self, Vector3(0.12, 0.08, 0.02), Mats.emissive(Color(0.4, 1.0, 0.6), 1.2), fb + Vector3(0.24, 0.48, -0.28))
+	Build.box(self, Vector3(0.5, 0.02, 0.42), _fab_glow, fb + Vector3(0, 0.09, 0))
+	_fab_part = Build.box(self, Vector3(0.16, 0.2, 0.16), Mats.solid(Color(0.95, 0.6, 0.25), 0.5), fb + Vector3(0, 0.1, 0))
+	_fab_part.scale = Vector3(1, 0.05, 1)
+	_fab_gantry = Node3D.new()
+	_fab_gantry.position = fb + Vector3(0, 0.52, 0)
+	add_child(_fab_gantry)
+	Build.box(_fab_gantry, Vector3(0.66, 0.03, 0.04), dark, Vector3.ZERO)
+	_fab_head = Node3D.new()
+	_fab_gantry.add_child(_fab_head)
+	Build.box(_fab_head, Vector3(0.08, 0.07, 0.07), hazard, Vector3.ZERO)
+	Build.cyl(_fab_head, 0.012, 0.02, 0.1, steel, Vector3(0, -0.08, 0), Vector3.ZERO, 6)
+	_fab_nozzle = Mats.emissive(Color(1.0, 0.5, 0.15), 0.0)
+	Build.sphere(_fab_head, 0.012, _fab_nozzle, Vector3(0, -0.135, 0), Vector3.ONE, 6)
+	# Status strip on the printer's front (east) face.
+	_fab_status = Mats.emissive(Color(0.4, 1.0, 0.6), 0.0)
+	Build.box(self, Vector3(0.02, 0.06, 0.3), _fab_status, fb + Vector3(0.37, 0.12, 0))
 	# Loose tools and a part on the bench.
 	Build.box(self, Vector3(0.35, 0.04, 0.08), Mats.solid(Color(0.85, 0.3, 0.15), 0.6), b + Vector3(-0.7, 0.94, -0.1), Vector3(0, 25, 0))
 	Build.cyl(self, 0.08, 0.08, 0.12, steel, b + Vector3(-0.35, 0.98, 0.1), Vector3.ZERO, 10)
-	Build.box(self, Vector3(0.3, 0.06, 0.22), Mats.solid(Color(0.15, 0.45, 0.25), 0.6), b + Vector3(0.75, 0.95, 0.05))
+	# Tool tray: spanners laid out by size and a screwdriver set.
+	var tt := b + Vector3(-0.95, 0.93, 0.2)
+	Build.box(self, Vector3(0.42, 0.03, 0.24), dark, tt)
+	for k in 4:
+		Build.box(self, Vector3(0.03, 0.015, 0.12 + k * 0.025), steel, tt + Vector3(-0.15 + k * 0.1, 0.022, 0))
+	for k in 3:
+		Build.cyl(self, 0.012, 0.012, 0.16, [red, hazard, Mats.solid(Color(0.25, 0.4, 0.6), 0.5)][k], b + Vector3(-0.55 + k * 0.05, 0.94, 0.3), Vector3(90, 0, 0), 6)
+	# Robot arm at the east end of the bench, welding a motor housing clamped to a jig.
+	var wp := b + Vector3(0.78, 0.92, 0.0)
+	Build.box(self, Vector3(0.3, 0.04, 0.3), dark, wp + Vector3(0, 0.02, 0))
+	Build.cyl(self, 0.09, 0.09, 0.16, Mats.solid(Color(0.4, 0.42, 0.45), 0.4, 0.6), wp + Vector3(0, 0.12, 0), Vector3(90, 0, 0), 12)
+	Build.torus(self, 0.08, 0.1, red, wp + Vector3(0, 0.12, 0.0), Vector3(90, 0, 0))
+	_weld_glow = Mats.emissive(Color(1.0, 0.75, 0.4), 0.0)
+	Build.sphere(self, 0.03, _weld_glow, wp + Vector3(0.05, 0.12, 0.09), Vector3.ONE, 8)
+	var arm_mat := Mats.solid(Color(0.95, 0.6, 0.12), 0.45, 0.3)
+	_arm = Node3D.new()
+	_arm.position = b + Vector3(1.35, 0.92, 0.12)
+	add_child(_arm)
+	Build.cyl(_arm, 0.1, 0.12, 0.08, dark, Vector3(0, 0.04, 0), Vector3.ZERO, 12)
+	_arm_shoulder = Node3D.new()
+	_arm_shoulder.position = Vector3(0, 0.1, 0)
+	_arm.add_child(_arm_shoulder)
+	Build.sphere(_arm_shoulder, 0.06, dark, Vector3.ZERO, Vector3.ONE, 10)
+	Build.box(_arm_shoulder, Vector3(0.06, 0.36, 0.07), arm_mat, Vector3(0, 0.18, 0))
+	_arm_elbow = Node3D.new()
+	_arm_elbow.position = Vector3(0, 0.36, 0)
+	_arm_shoulder.add_child(_arm_elbow)
+	Build.sphere(_arm_elbow, 0.05, dark, Vector3.ZERO, Vector3.ONE, 10)
+	Build.box(_arm_elbow, Vector3(0.05, 0.3, 0.06), arm_mat, Vector3(0, 0.15, 0))
+	Build.cyl(_arm_elbow, 0.015, 0.035, 0.08, steel, Vector3(0, 0.34, 0), Vector3.ZERO, 8)
+	_spark = Mats.emissive(Color(1.0, 0.85, 0.5), 0.0)
+	_spark_ball = Build.sphere(_arm_elbow, 0.035, _spark, Vector3(0, 0.39, 0), Vector3.ONE, 8)
+	_spark_light = Build.omni(self, wp + Vector3(-0.05, 0.3, 0.1), Color(0.75, 0.85, 1.0), 0.0, 2.5)
+	_arm.rotation_degrees.y = 90.0
 	# Work lamp on an arm.
 	var lp := b + Vector3(-0.8, 0.92, 0.3)
 	Build.cyl(self, 0.08, 0.1, 0.05, dark, lp, Vector3.ZERO, 10)
@@ -379,6 +448,33 @@ func _build_workshop(steel: Material) -> void:
 	for x in [-0.3, 0.3]:
 		Build.cyl(self, 0.05, 0.05, 0.05, dark, tc + Vector3(x, 0.05, -0.22), Vector3(0, 0, 90), 8)
 	Build.static_box(self, Vector3(0.75, 1.2, 0.6), tc + Vector3(0, 0.6, 0))
+	# Tools hung on the cabinet's open side: a spanner, a hammer and a coil of cable.
+	Build.box(self, Vector3(0.02, 0.5, 0.5), Mats.solid(Color(0.35, 0.36, 0.38), 0.7), tc + Vector3(0.39, 0.75, 0))
+	Build.box(self, Vector3(0.03, 0.3, 0.04), steel, tc + Vector3(0.41, 0.78, -0.15), Vector3(20, 0, 0))
+	Build.box(self, Vector3(0.03, 0.28, 0.03), wood, tc + Vector3(0.41, 0.75, 0.05))
+	Build.box(self, Vector3(0.05, 0.06, 0.14), dark, tc + Vector3(0.42, 0.9, 0.05))
+	Build.torus(self, 0.07, 0.1, red, tc + Vector3(0.43, 0.72, 0.19), Vector3(0, 0, 90))
+	# Job screen on top of the cabinet, tilted toward the room.
+	Build.box(self, Vector3(0.06, 0.3, 0.45), dark, tc + Vector3(0.1, 1.3, 0), Vector3(0, 0, -15))
+	_job_screen = Mats.emissive(Color(0.35, 0.75, 1.0), 0.0)
+	Build.box(self, Vector3(0.01, 0.24, 0.39), _job_screen, tc + Vector3(0.14, 1.31, 0), Vector3(0, 0, -15))
+	# Welding cart beside the bench: two gas bottles, a regulator and a coiled hose.
+	var wc := w + Vector3(-2.25, 0, -0.55)
+	Build.box(self, Vector3(0.6, 0.06, 0.4), dark, wc + Vector3(0, 0.12, 0))
+	Build.box(self, Vector3(0.5, 0.04, 0.35), dark, wc + Vector3(0, 0.75, 0))
+	for x in [-0.26, 0.26]:
+		Build.box(self, Vector3(0.04, 0.9, 0.04), dark, wc + Vector3(x, 0.5, -0.17))
+		Build.cyl(self, 0.06, 0.06, 0.04, dark, wc + Vector3(x, 0.06, 0.15), Vector3(0, 0, 90), 8)
+	for k in 2:
+		var gx := -0.12 + k * 0.24
+		var bottle := Mats.solid([Color(0.2, 0.5, 0.3), Color(0.55, 0.55, 0.6)][k], 0.5, 0.3)
+		Build.cyl(self, 0.1, 0.1, 0.95, bottle, wc + Vector3(gx, 0.62, -0.02), Vector3.ZERO, 12)
+		Build.sphere(self, 0.1, bottle, wc + Vector3(gx, 1.1, -0.02), Vector3(1, 0.6, 1), 10)
+		Build.cyl(self, 0.03, 0.03, 0.08, steel, wc + Vector3(gx, 1.2, -0.02), Vector3.ZERO, 6)
+	Build.box(self, Vector3(0.14, 0.08, 0.08), hazard, wc + Vector3(0, 1.24, -0.02))
+	Build.torus(self, 0.1, 0.14, Mats.solid(Color(0.15, 0.15, 0.15), 0.8), wc + Vector3(0, 0.8, 0.0))
+	Build.sphere(self, 0.13, Mats.solid(Color(0.2, 0.22, 0.25), 0.4, 0.3), wc + Vector3(0.18, 0.84, 0.08), Vector3(1, 0.8, 0.6), 10)
+	Build.static_box(self, Vector3(0.6, 1.3, 0.45), wc + Vector3(0, 0.65, 0))
 	# Parts bins on a low rack at the east end.
 	var pr := w + Vector3(2.35, 0, 0.7)
 	for tier in 2:
@@ -390,6 +486,53 @@ func _build_workshop(steel: Material) -> void:
 		Build.box(self, Vector3(0.05, 0.95, 0.05), steel, pr + Vector3(x, 0.47, -0.27))
 	Build.static_box(self, Vector3(0.95, 1.0, 0.65), pr + Vector3(0, 0.5, 0))
 	Build.label3d(self, "WORKSHOP", w + Vector3(0, 2.0, 1.0), 34, Color(1.0, 0.85, 0.5), 0.007, true)
+
+
+
+## Workshop machines at work: the printer head traces layers and the part grows, the robot
+## arm swings between its rest pose and the jig and welds in short bursts. Working at the
+## bench (on_action) runs everything fast for a few seconds.
+func _update_workshop(delta: float, powered: bool) -> void:
+	_burst = maxf(_burst - delta, 0.0)
+	var busy := _burst > 0.0
+	var still := Settings.reduced_motion and not busy
+	_job_screen.emission_energy_multiplier = (1.4 if busy else 0.9) if powered else 0.0
+	_fab_status.emission_energy_multiplier = (2.0 if busy or fmod(_t, 1.0) < 0.6 else 0.6) if powered else 0.0
+	if not powered or still:
+		_fab_nozzle.emission_energy_multiplier = 0.0
+		_spark.emission_energy_multiplier = 0.0
+		_weld_glow.emission_energy_multiplier = 0.0
+		_spark_light.light_energy = 0.0
+		return
+	var speed := 3.0 if busy else 1.0
+	var ft := _t * speed
+	_fab_head.position.x = sin(ft * 2.6) * 0.2
+	_fab_gantry.position.z = (ShipLayout.WORKBENCH.z + 0.8) + sin(ft * 1.1) * 0.15
+	var grow := fmod(_t * (0.25 if busy else 0.05), 1.0)
+	_fab_part.scale.y = maxf(grow, 0.05)
+	_fab_part.position.y = ShipLayout.WORKBENCH.y + 1.02 + 0.1 * _fab_part.scale.y
+	_fab_nozzle.emission_energy_multiplier = 2.5
+	# Arm cycle: reach the jig, weld, return, rest.
+	var cyc := fmod(_t * (0.5 if busy else 0.16), 1.0)
+	var reach := smoothstep(0.0, 0.2, cyc) * (1.0 - smoothstep(0.7, 0.9, cyc))
+	_arm.rotation_degrees.y = lerpf(90.0, 0.0, reach)
+	_arm_shoulder.rotation_degrees.z = lerpf(-10.0, 40.0, reach)
+	_arm_elbow.rotation_degrees.z = lerpf(-20.0, 95.0, reach) + (sin(_t * 9.0) * 4.0 if reach > 0.95 else 0.0)
+	var welding := reach > 0.95
+	var flick := randf() if welding else 0.0
+	_spark.emission_energy_multiplier = 3.0 + flick * 5.0 if welding else 0.0
+	_spark_ball.scale = Vector3.ONE * (0.6 + flick) if welding else Vector3.ONE * 0.3
+	_weld_glow.emission_energy_multiplier = 2.0 if welding else maxf(_weld_glow.emission_energy_multiplier - delta * 0.8, 0.0)
+	_spark_light.light_energy = (0.6 + flick * (2.0 if Settings.reduced_flashes else 3.5)) * (0.4 if Settings.reduced_flashes else 1.0) if welding else 0.0
+
+
+## E-1 just did something at a machine in here; animate the matching prop.
+func on_action(id: String) -> void:
+	match id:
+		"workbench":
+			_burst = 6.0
+	if _wing != null and _wing.has_method("on_action"):
+		_wing.on_action(id)
 
 
 func _build_ramp() -> void:
@@ -772,6 +915,7 @@ func _process(delta: float) -> void:
 		var powered := GameState.active and GameState.has_flag(Mission.AUX)
 		_work_light.light_energy = 0.9 if powered else 0.0
 		_fab_glow.emission_energy_multiplier = (0.8 + 0.6 * sin(_t * 2.0)) if powered else 0.0
+		_update_workshop(delta, powered)
 	_grace = maxf(_grace - delta, 0.0)
 	if not GameState.has_flag(Mission.AUX):
 		# Chase pattern on the emergency markers toward the panel.

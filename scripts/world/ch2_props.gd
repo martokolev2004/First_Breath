@@ -20,6 +20,7 @@ var _tow_line: MeshInstance3D
 var _tow_id := ""
 var _switch_label: Label3D
 var _switch_lamp: StandardMaterial3D
+var _switch_lever: Node3D  # throws up when the pump runs, down when it stops
 var _gauge_label: Label3D
 var _carry: Node3D
 var _t := 0.0
@@ -388,6 +389,8 @@ func _update_water() -> void:
 				txt = "PIPE DISCONNECTED"
 				col = Color(1.0, 0.35, 0.25)
 		_switch_label.text = txt
+		var want := -50.0 if Works.pump_on() else 50.0
+		_switch_lever.rotation_degrees.x = move_toward(_switch_lever.rotation_degrees.x, want, 400.0 * get_process_delta_time())
 		_switch_lamp.albedo_color = col
 		_switch_lamp.emission = col
 		var urgent := st in ["clog", "power"]
@@ -930,6 +933,7 @@ func _build_saddle(n: Node3D) -> void:
 
 func _build_route(n: Node3D) -> void:
 	_switch_label = null
+	_switch_lever = null
 	_gauge_label = null
 	if not GameState.has_flag(Chapter2.WATER_TALK):
 		return
@@ -977,6 +981,13 @@ func _build_route(n: Node3D) -> void:
 		Build.box(n, Vector3(0.5, 0.4, 0.25), _dark, sp + Vector3(0, 1.3, 0))
 		_switch_lamp = Mats.emissive(Color(1, 0.8, 0.3), 1.2)
 		Build.sphere(n, 0.1, _switch_lamp, sp + Vector3(0, 1.58, 0), Vector3.ONE, 8)
+		_switch_lever = Node3D.new()
+		_switch_lever.position = sp + Vector3(0.27, 1.3, 0)
+		n.add_child(_switch_lever)
+		Build.cyl(_switch_lever, 0.05, 0.05, 0.06, _dark, Vector3.ZERO, Vector3(0, 0, 90), 8)
+		Build.segment(_switch_lever, Vector3.ZERO, Vector3(0.0, 0.32, 0), 0.025, _steel)
+		Build.sphere(_switch_lever, 0.05, _orange, Vector3(0, 0.34, 0), Vector3.ONE, 8)
+		_switch_lever.rotation_degrees.x = -50.0 if Works.pump_on() else 50.0
 		_switch_label = Build.label3d(n, "", sp + Vector3(0, 2.2, 0), 30, Color(1, 0.95, 0.85), 0.006, true)
 		Interactable.make(n, "pump_switch", "Pump switch", sp, 1.8, "Pump control: start, stop, reset after a trip.")
 		Interactable.make(n, "strainer", "Intake strainer", ip + Vector3(0, 0, 0) - Vector3(WorldLayout.ravine_dir().x, 0, WorldLayout.ravine_dir().y) * -1.6, 1.8,
