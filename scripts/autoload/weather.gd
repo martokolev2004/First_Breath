@@ -137,6 +137,7 @@ func _send_rover_in() -> void:
 	if str(r["state"]) != "active" or rover_storm() in ["going", "in"]:
 		return
 	r["storm"] = "going"
+	r["storm_follow"] = bool(r["follow"])
 	r["follow"] = false
 	r["goto"] = []
 	Mission.say("VESTA", "R-2 heard the forecast too. It is driving itself into the garage.")
@@ -183,7 +184,13 @@ func _step_rover(minutes: float) -> void:
 			changed.emit()
 		else:
 			r["storm"] = ""
-			r["goto"] = [Habitat.ROVER_PARK.x, Habitat.ROVER_PARK.y, PI]
+			# Back to what it was doing: following E-1 again, or parked in its bay.
+			if bool(r.get("storm_follow", false)):
+				r["follow"] = true
+				r["goto"] = []
+			else:
+				r["goto"] = [Habitat.ROVER_PARK.x, Habitat.ROVER_PARK.y, PI]
+			r.erase("storm_follow")
 		Habitat.changed.emit()
 
 
