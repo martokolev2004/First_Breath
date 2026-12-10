@@ -131,8 +131,8 @@ func _icon(kind: String, c: Vector2) -> void:
 			draw_circle(c, 6, Color(0.92, 0.92, 0.96))
 			draw_arc(c, 6, 0, TAU, 16, UITheme.CYAN, 2.0)
 		"patch":
-			draw_arc(c, 8, 0, TAU, 20, Color(0.5, 1.0, 0.6), 2.0)
-			draw_circle(c, 3, Color(0.5, 1.0, 0.6))
+			draw_circle(c, 6, Color(0.3, 0.8, 0.4))
+			draw_arc(c, 6, 0, TAU, 16, Color(0.1, 0.3, 0.12), 1.5)
 		"area":
 			draw_arc(c, 9, 0, TAU, 20, UITheme.CYAN, 1.5)
 			draw_circle(c, 9, Color(UITheme.CYAN, 0.15))
@@ -143,9 +143,15 @@ func _icon(kind: String, c: Vector2) -> void:
 		"trail":
 			draw_line(c - Vector2(10, 0), c + Vector2(10, 0), Color(1.0, 0.85, 0.55, 0.7), 2.0)
 		"pipe":
-			draw_line(c - Vector2(10, 0), c + Vector2(10, 0), UITheme.GOOD, 3.0)
+			draw_line(c - Vector2(10, 0), c + Vector2(10, 0), Color(0.35, 0.75, 1.0), 4.0)
 		"lake":
 			draw_circle(c, 7, Color(0.3, 0.6, 0.85, 0.9))
+		"crate":
+			draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color(0.75, 0.55, 0.3))
+			draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), Color(0.2, 0.12, 0.05), false, 1.5)
+			draw_string(ThemeDB.fallback_font, c + Vector2(-3, 5), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.08, 0.03))
+		"goal":
+			draw_arc(c, 9, 0, TAU, 20, Color(1.0, 0.85, 0.3), 3.0)
 		"fog":
 			draw_rect(Rect2(c - Vector2(9, 7), Vector2(18, 14)), FOG)
 			draw_rect(Rect2(c - Vector2(9, 7), Vector2(18, 14)), UITheme.DIM, false, 1.0)
@@ -158,118 +164,127 @@ func _note(kind: String, text: String) -> void:
 	_legend.append([kind, text])
 
 
+func _process(_delta: float) -> void:
+	if visible:
+		queue_redraw()  # the goal ring pulses
+
+
+## Where the current objective is, in valley coordinates (inside the ship or in the
+## cavity counts as the ship or the cave mouth), or null when it has no place.
+func _goal() -> Variant:
+	var obj := Mission.objective()
+	if not obj.has("target"):
+		return null
+	match str(obj.get("scene", "")):
+		"exterior":
+			return obj["target"]
+		"cave":
+			var g := WorldLayout.cave_gap()
+			return Vector3(g.x, 0, g.y)
+		"interior":
+			return Vector3(Terrain.SHIP.x, 0, Terrain.SHIP.y)
+	return null
+
+
 func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	_legend = []
+	_t = Time.get_ticks_msec() / 1000.0
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.035, 0.94))
 	var r := _map_rect()
-	draw_string(font, Vector2(40, r.position.y - 16), "MAP — SHIP VALLEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.AMBER)
-	if main != null and main.world_name == "cave":
-		draw_string(font, Vector2(300, r.position.y - 16), "(the cavity is below the valley floor; shown at its entrance)", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
+	draw_string(font, Vector2(40, r.position.y - 16), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, UITheme.AMBER)
 	_fit_view()
-	draw_texture_rect_region(_tex, r, _src(_tex))
+	# Plain sand with the relief only faintly underneath, so the icons stand out.
+	draw_rect(r, Color(0.58, 0.42, 0.31))
+	draw_texture_rect_region(_tex, r, _src(_tex), Color(1, 1, 1, 0.28))
 	var scale := r.size.x / _view.size.x
-	# Faint 50 m grid.
-	for k in range(-100, 101, 50):
-		var gx := _to_map(r, Vector3(k, 0, 0)).x
-		var gy := _to_map(r, Vector3(0, 0, k)).y
-		if gx > r.position.x and gx < r.end.x:
-			draw_line(Vector2(gx, r.position.y), Vector2(gx, r.end.y), Color(0, 0, 0, 0.12), 1.0)
-		if gy > r.position.y and gy < r.end.y:
-			draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(0, 0, 0, 0.12), 1.0)
-	# Trail = where E-1 has driven.
+	# Where E-1 has driven: a thin pale line.
 	var trail: Array = GameState.data.get("trail", [])
 	for i in range(1, trail.size()):
-		var a: Array = trail[i - 1]
-		var b: Array = trail[i]
-		var pa := _to_map(r, Vector3(float(a[0]), 0, float(a[1])))
-		var pb := _to_map(r, Vector3(float(b[0]), 0, float(b[1])))
+		var ta: Array = trail[i - 1]
+		var tb: Array = trail[i]
+		var pa := _to_map(r, Vector3(float(ta[0]), 0, float(ta[1])))
+		var pb := _to_map(r, Vector3(float(tb[0]), 0, float(tb[1])))
 		if pa.distance_to(pb) < 40.0 * scale:
-			draw_line(pa, pb, Color(1.0, 0.85, 0.55, 0.5), 2.0)
-	# Chapter 2: planned or laid pipe, and the lake.
+			draw_line(pa, pb, Color(1.0, 0.92, 0.75, 0.35), 1.5)
+	var tags := []  # [position, text, colour, size]
 	if GameState.has_flag(Mission.CH1):
 		var rt: Dictionary = Works.w()["route"]
 		var pts := Works.route_points(rt["draft"])
 		for i in range(1, pts.size()):
-			var col := UITheme.GOOD if (bool(rt["confirmed"]) and i <= int(rt["laid"])) else Color(UITheme.CYAN, 0.7)
-			draw_line(_to_map(r, Vector3(pts[i - 1].x, 0, pts[i - 1].y)), _to_map(r, Vector3(pts[i].x, 0, pts[i].y)), col, 3.0)
+			var col := Color(0.35, 0.75, 1.0) if (bool(rt["confirmed"]) and i <= int(rt["laid"])) else Color(0.35, 0.75, 1.0, 0.45)
+			draw_line(_to_map(r, Vector3(pts[i - 1].x, 0, pts[i - 1].y)), _to_map(r, Vector3(pts[i].x, 0, pts[i].y)), col, 4.0)
 		if pts.size() > 1:
-			_note("pipe", "Water pipe (blue = planned)")
+			_note("pipe", "Water pipe")
 		if Works.lake() > 1.0:
 			var lp := _to_map(r, Vector3(Terrain.BASIN.x, 0, Terrain.BASIN.y))
-			draw_circle(lp, 13.0 * scale * clampf(Works.lake() / Works.LAKE_TARGET, 0.3, 1.2), Color(0.3, 0.6, 0.85, 0.8))
+			var lr := 13.0 * scale * clampf(Works.lake() / Works.LAKE_TARGET, 0.3, 1.2)
+			draw_circle(lp, lr, Color(0.25, 0.55, 0.9))
+			draw_arc(lp, lr, 0, TAU, 32, Color(0.8, 0.93, 1.0), 2.0)
+			tags.append([lp + Vector2(-18, 5), "LAKE", Color(0.85, 0.95, 1.0), 15])
 			_note("lake", "Lake (%d m³)" % int(Works.lake()))
-			draw_string(font, lp + Vector2(-16, 4), "Lake", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.95, 1.0))
 	var ch3: bool = GameState.has_flag("ch3_brief")
 	if ch3:
 		_draw_layer(r, scale, font)
-	# Unexplored ground stays dark.
-	var fog := _fog_texture()
-	draw_texture_rect_region(fog, r, _src(fog))
 	draw_rect(r, UITheme.COPPER, false, 2.0)
-	# Markers: icons first, then labels on top so nothing hides a name.
-	var tags := []
+	# Places. Only the main ones get a name; the rest are explained by the legend.
 	for m in Mission.map_markers():
 		var pos: Vector3 = m["pos"]
 		var kind := str(m["kind"])
+		var label := str(m["label"])
 		if kind in ["landmark", "clue", "patch"] and not _seen(pos):
 			continue  # only what E-1 has actually seen
 		if kind == "offmap":
 			var top := Vector2(_to_map(r, Vector3(clampf(pos.x, _view.position.x + 10.0, _view.end.x - 30.0), 0, 0)).x, r.position.y + 14)
-			draw_line(top + Vector2(0, 12), top + Vector2(0, -8), UITheme.AMBER, 2.0)
-			draw_line(top + Vector2(0, -8), top + Vector2(-6, 0), UITheme.AMBER, 2.0)
-			draw_line(top + Vector2(0, -8), top + Vector2(6, 0), UITheme.AMBER, 2.0)
-			tags.append([top + Vector2(12, 6), "%s (%d m north)" % [m["label"], int(-pos.z)], UITheme.AMBER])
+			draw_line(top + Vector2(0, 12), top + Vector2(0, -8), UITheme.IVORY, 2.0)
+			draw_line(top + Vector2(0, -8), top + Vector2(-6, 0), UITheme.IVORY, 2.0)
+			draw_line(top + Vector2(0, -8), top + Vector2(6, 0), UITheme.IVORY, 2.0)
+			tags.append([top + Vector2(12, 6), "%s (north)" % label, UITheme.IVORY, 14])
 			continue
 		var mp := _to_map(r, pos)
 		if not r.grow(-4.0).has_point(mp):
 			continue
-		var label := str(m["label"])
 		match kind:
 			"ship":
 				_icon("ship", mp)
-				tags.append([mp + Vector2(22, 5), label, UITheme.IVORY])
-				_note("ship", "Ship — home base")
+				tags.append([mp + Vector2(24, 6), "SHIP", UITheme.IVORY, 17])
+				_note("ship", "Ship (home)")
 			"area":
-				var rad := float(m.get("radius", 30.0)) * scale
-				draw_circle(mp, rad, Color(UITheme.CYAN, 0.12))
-				draw_arc(mp, rad, 0, TAU, 40, Color(UITheme.CYAN, 0.8), 1.5)
-				tags.append([mp + Vector2(-rad, -rad - 6), label + "?", UITheme.CYAN])
-				_note("area", "Search here (rough area)")
+				if label.begins_with("Crate"):
+					_icon("crate", mp)
+					_note("crate", "Lost crate (about here)")
+				else:
+					var rad := float(m.get("radius", 30.0)) * scale
+					_dashed_circle(mp, rad, UITheme.CYAN)
+					tags.append([mp + Vector2(-rad * 0.5, -rad - 6), label, UITheme.CYAN, 15])
+					_note("area", "Search somewhere here")
 			"zone":
 				var zr := float(m.get("radius", 10.0)) * scale
-				draw_circle(mp, zr, Color(1.0, 0.6, 0.2, 0.12))
-				for k in 24:
-					if k % 2 == 0:
-						draw_arc(mp, zr, TAU * k / 24.0, TAU * (k + 1) / 24.0, 4, UITheme.AMBER, 2.0)
-				tags.append([mp + Vector2(-zr, -zr - 6), label, UITheme.AMBER])
-				_note("zone", "Zone marked by Earth")
+				_dashed_circle(mp, zr, UITheme.AMBER)
+				tags.append([mp + Vector2(-zr * 0.5, -zr - 6), label, UITheme.AMBER, 15])
+				_note("zone", "Work zone")
 			"target":
 				_icon("target", mp)
-				tags.append([mp + Vector2(16, 5), label, UITheme.CYAN])
-				_note("target", "Goal / known site")
+				tags.append([mp + Vector2(15, 5), label, Color(0.8, 0.97, 1.0), 15])
+				_note("target", "Known place")
 			"robot":
 				_icon("robot", mp)
-				tags.append([mp + Vector2(12, 5), label, Color(1.0, 0.75, 0.4)])
-				_note("robot", "Heavy unit (loader)")
+				_note("robot", "Heavy unit")
 			"patch":
-				var pr := float(Habitat.PATCHES[str(m["patch"])]["r"]) * scale * 1.6
-				draw_arc(mp, pr, 0, TAU, 24, Color(0.5, 1.0, 0.6, 0.9), 1.5)
-				tags.append([mp + Vector2(pr + 4, 4), label, Color(0.7, 1.0, 0.75)])
-				_note("patch", "Planting patch")
+				_icon("patch", mp)
+				_note("patch", "Plant bed")
 			"rover":
 				_icon("rover", mp)
-				tags.append([mp + Vector2(10, 5), label, UITheme.CYAN])
-				_note("rover", "Rover")
+				_note("rover", "Rover R-2")
 			"clue":
 				_icon("clue", mp)
-				tags.append([mp + Vector2(9, 4), label, UITheme.AMBER])
-				_note("clue", "Find / bore site")
+				tags.append([mp + Vector2(9, 4), label, UITheme.AMBER, 14])
+				_note("clue", "Find")
 			_:
 				_icon("landmark", mp)
-				tags.append([mp + Vector2(12, 5), label, Color(0.92, 0.82, 0.7)])
+				tags.append([mp + Vector2(12, 5), label, Color(0.96, 0.9, 0.8), 14])
 				_note("landmark", "Landmark")
-	# Explorer.
+	# E-1.
 	var inside: bool = main != null and main.world_name != "exterior"
 	var pp := Vector3(Terrain.RAMP_FOOT)
 	var yaw := 0.0
@@ -277,25 +292,42 @@ func _draw() -> void:
 		pp = main.player.global_position
 		yaw = main.player.rotation.y
 	var c := _to_map(r, pp)
+	if inside and main.world_name == "cave":
+		var g := WorldLayout.cave_gap()
+		c = _to_map(r, Vector3(g.x, 0, g.y))
+	# The goal: a pulsing gold ring and a dashed line from E-1 to it.
+	var goal: Variant = _goal()
+	if goal != null:
+		var gp := _to_map(r, goal as Vector3)
+		gp = gp.clamp(r.position + Vector2(10, 10), r.end - Vector2(10, 10))
+		if gp.distance_to(c) > 20.0:
+			var d := (gp - c).normalized()
+			var n := int(c.distance_to(gp) / 12.0)
+			for k in n:
+				if k % 2 == 0:
+					draw_line(c + d * (k * 12.0), c + d * minf((k + 1) * 12.0, c.distance_to(gp)), Color(1.0, 0.85, 0.3, 0.85), 2.5)
+		var pulse := 14.0 + 4.0 * sin(_t * 4.0)
+		draw_arc(gp, pulse, 0, TAU, 32, Color(1.0, 0.85, 0.3), 3.0)
+		draw_arc(gp, pulse + 6.0, 0, TAU, 32, Color(1.0, 0.85, 0.3, 0.35), 2.0)
+		tags.append([gp + Vector2(-20, -pulse - 10), "GOAL", Color(1.0, 0.88, 0.35), 17])
+		_note("goal", "Your goal now")
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var side := Vector2(fwd.y, -fwd.x)
-	draw_circle(c, 13, Color(UITheme.AMBER, 0.18))
-	draw_colored_polygon(PackedVector2Array([c + fwd * 11, c - fwd * 7 + side * 7, c - fwd * 7 - side * 7]), UITheme.AMBER)
+	draw_circle(c, 15, Color(0, 0, 0, 0.35))
+	draw_colored_polygon(PackedVector2Array([c + fwd * 13, c - fwd * 8 + side * 8, c - fwd * 8 - side * 8]), UITheme.AMBER)
 	var where := ""
 	if inside:
-		where = " (in the cavity)" if main.world_name == "cave" else " (inside the ship)"
-		if main.world_name == "cave":
-			var g := WorldLayout.cave_gap()
-			c = _to_map(r, Vector3(g.x, 0, g.y))
-	# Labels: E-1 first, then the rest nudged up or down so no two overlap.
+		where = " (in the cave)" if main.world_name == "cave" else " (in the ship)"
+	tags.push_front([c + Vector2(16, 20), "YOU" + where, UITheme.AMBER, 17])
+	# Labels on dark pills, nudged so no two overlap.
 	var placed: Array[Rect2] = []
-	tags.push_front([c + Vector2(14, 18), "YOU" + where, UITheme.AMBER])
 	for t in tags:
 		var text := str(t[1])
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 8.0
+		var fs := int(t[3])
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 8.0
 		var at: Vector2 = t[0]
-		for dy: float in [0.0, 19.0, -19.0, 38.0, -38.0, 57.0, -57.0]:
-			var rect := Rect2(at + Vector2(-4, dy - 13), Vector2(w, 19))
+		for dy: float in [0.0, 20.0, -20.0, 40.0, -40.0, 60.0, -60.0]:
+			var rect := Rect2(at + Vector2(-4, dy - fs), Vector2(w, fs + 6))
 			var free := true
 			for q in placed:
 				if q.intersects(rect):
@@ -305,7 +337,7 @@ func _draw() -> void:
 				at.y += dy
 				placed.append(rect)
 				break
-		_tag(font, at, text, t[2], 13)
+		_tag(font, at, text, t[2], fs)
 	# North arrow and scale bar.
 	var na := r.position + Vector2(r.size.x - 26, 34)
 	draw_colored_polygon(PackedVector2Array([na + Vector2(0, -16), na + Vector2(7, 4), na + Vector2(-7, 4)]), UITheme.IVORY)
@@ -314,35 +346,42 @@ func _draw() -> void:
 	var bar := 20.0 if _view.size.x < 120.0 else 50.0
 	draw_line(sb, sb + Vector2(bar * scale, 0), UITheme.IVORY, 3.0)
 	draw_string(font, sb + Vector2(bar * scale + 8, 5), "%d m" % int(bar), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.IVORY)
-	# Legend: the real icons, only for what is on the map.
+	# Side panel: the goal first, then what the icons mean.
 	var lx := r.end.x + 30.0
 	var ly := r.position.y + 10.0
-	draw_string(font, Vector2(lx, ly), "LEGEND", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.AMBER)
-	ly += 26.0
+	draw_string(font, Vector2(lx, ly), "GOAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, UITheme.AMBER)
+	ly += 24.0
+	draw_string(font, Vector2(lx, ly), str(Mission.objective().get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, 330, 17, Color(1.0, 0.88, 0.35))
+	ly += 38.0
 	var legend := [["you", "You (E-1)"]] + _legend
 	for l in legend:
 		_icon(str(l[0]), Vector2(lx + 12, ly - 5))
-		draw_string(font, Vector2(lx + 34, ly), str(l[1]), HORIZONTAL_ALIGNMENT_LEFT, 300, 15, UITheme.IVORY)
+		draw_string(font, Vector2(lx + 42, ly), str(l[1]), HORIZONTAL_ALIGNMENT_LEFT, 300, 15, UITheme.IVORY)
 		ly += 24.0
-	var lines := [
-		["", UITheme.DIM],
-		["OBJECTIVE", UITheme.AMBER],
-		[str(Mission.objective().get("title", "")), UITheme.IVORY],
-		["", UITheme.DIM],
-	]
+	ly += 10.0
 	if ch3:
-		lines.append(["LAYERS — keys [1]–[4]", UITheme.AMBER])
+		var row := ""
 		for i in LAYERS.size():
-			var on: bool = LAYERS[i][0] == layer
-			lines.append(["%s[%d] %s" % ["▶ " if on else "   ", i + 1, LAYERS[i][1]], UITheme.IVORY if on else UITheme.DIM])
-		var extra := _layer_notes()
-		for t in extra:
-			lines.append([t, UITheme.GOOD])
-	lines.append(["", UITheme.DIM])
-	lines.append(["[M] or [Esc] Close", UITheme.AMBER])
-	for l in lines:
-		draw_string(font, Vector2(lx, ly), str(l[0]), HORIZONTAL_ALIGNMENT_LEFT, 330, 15, l[1])
-		ly += 21.0 if ch3 else 23.0
+			if LAYERS[i][0] == layer:
+				row = "Showing: %s" % LAYERS[i][1]
+		draw_string(font, Vector2(lx, ly), row, HORIZONTAL_ALIGNMENT_LEFT, 330, 15, UITheme.GOOD)
+		ly += 21.0
+		for t in _layer_notes():
+			draw_string(font, Vector2(lx, ly), str(t), HORIZONTAL_ALIGNMENT_LEFT, 330, 14, UITheme.DIM)
+			ly += 20.0
+		draw_string(font, Vector2(lx, ly), "[1]–[4] change view", HORIZONTAL_ALIGNMENT_LEFT, 330, 14, UITheme.DIM)
+		ly += 30.0
+	draw_string(font, Vector2(lx, ly), "[M] or [Esc] Close", HORIZONTAL_ALIGNMENT_LEFT, 330, 15, UITheme.AMBER)
+
+
+var _t := 0.0
+
+
+func _dashed_circle(c: Vector2, rad: float, col: Color) -> void:
+	draw_circle(c, rad, Color(col, 0.1))
+	for k in 24:
+		if k % 2 == 0:
+			draw_arc(c, rad, TAU * k / 24.0, TAU * (k + 1) / 24.0, 4, col, 2.0)
 
 
 func _draw_layer(r: Rect2, scale: float, font: Font) -> void:
