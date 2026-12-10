@@ -922,7 +922,7 @@ func map_markers() -> Array:
 		if st == "field":
 			var cp: Vector2 = WorldLayout.CRATES[k]["pos"]
 			var off := Vector2(sin(cp.x * 0.7) * 5.0, cos(cp.y * 0.7) * 5.0)
-			m.append({"pos": Vector3(cp.x + off.x, 0, cp.y + off.y), "label": "Crate %s (manifest)" % k.insert(1, "-"),
+			m.append({"pos": Vector3(cp.x + off.x, 0, cp.y + off.y), "label": "Crate %s" % k.insert(1, "-"),
 				"kind": "area", "exact": false, "radius": 9.0})
 	if f(DRILL_LOST):
 		var g := WorldLayout.cave_gap()

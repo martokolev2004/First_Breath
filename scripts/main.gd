@@ -660,7 +660,7 @@ func manual_save(slot: String, label: String) -> void:
 	var r := SaveSystem.save(slot, label.strip_edges())
 	ui.pop()
 	if bool(r["ok"]):
-		ui.hud.toast("Saved to %s." % SaveSystem.SLOT_NAMES[slot], "good")
+		ui.hud.toast("Saved to %s." % SaveSystem.SLOT_NAMES[slot], "info")
 		ui.message("Saved", "Campaign saved to %s." % SaveSystem.SLOT_NAMES[slot])
 	else:
 		ui.message("Save failed", str(r["error"]))

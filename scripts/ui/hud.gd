@@ -6,6 +6,7 @@ extends Control
 
 var main: Node
 var _obj_title: Label
+var _hint_time := 0.0
 var _obj_hint: Label
 var _clock: Label
 var _charge_box: VBoxContainer
@@ -215,8 +216,16 @@ func _process(delta: float) -> void:
 	if not GameState.active:
 		return
 	var obj := Mission.objective()
-	_obj_title.text = str(obj.get("title", ""))
+	# Short objective: the title stays, the longer hint shows for a while when the
+	# objective changes and then folds away (the arrow keeps pointing the way).
+	var ttl := str(obj.get("title", ""))
+	if ttl != _obj_title.text:
+		_obj_title.text = ttl
+		_hint_time = 12.0
+	_hint_time = maxf(_hint_time - delta, 0.0)
 	_obj_hint.text = str(obj.get("hint", ""))
+	_obj_hint.visible = _hint_time > 0.0 and _obj_hint.text != ""
+	_obj_hint.modulate.a = clampf(_hint_time, 0.0, 1.0)
 	_clock.text = GameState.clock_text()
 	_update_charge()
 	_update_prompt()
@@ -306,13 +315,21 @@ func _update_prompt() -> void:
 		text = "%s — move closer (%.1f m)" % [it.display_name, p.focus_distance]
 		style = UITheme.DIM
 	elif reason != "":
-		text = "UNAVAILABLE — %s: %s" % [it.display_name, reason]
+		text = "%s: %s" % [it.display_name, short_text(reason)]
 		style = UITheme.WARN
 	else:
-		text = "[E] %s" % Mission.prompt(it.action_id)
+		text = "[E] %s" % short_text(Mission.prompt(it.action_id))
 	_prompt.text = text
 	_prompt.add_theme_color_override("font_color", style)
 	_prompt_panel.visible = true
+
+
+## One sentence is enough on the prompt line: the first, without its full stop.
+static func short_text(t: String) -> String:
+	var cut := t.find(". ")
+	if cut > 12:
+		t = t.substr(0, cut)
+	return t.trim_suffix(".")
 
 
 # ------------------------------------------------------------- subtitles
@@ -384,17 +401,32 @@ func toast(text: String, kind := "info") -> void:
 			prefix = "READING: "
 		"good":
 			border = UITheme.GOOD
+	# The same message twice: keep the one on screen.
+	for c in _toasts.get_children():
+		if c.get_meta("text", "") == prefix + text:
+			return
 	p.add_theme_stylebox_override("panel", UITheme.panel_style(0.85, border))
+	p.set_meta("text", prefix + text)
+	p.set_meta("important", kind in ["warn", "good"])
 	var l := UITheme.wrap_label(prefix + text, 15, color, 330)
 	p.add_child(l)
 	_toasts.add_child(p)
-	# Remove at once: queue_free alone keeps the child counted until the frame ends.
-	while _toasts.get_child_count() > 4:
+	# At most three; plain notes make room before warnings do. Remove at once:
+	# queue_free alone keeps the child counted until the frame ends.
+	while _toasts.get_child_count() > 3:
 		var old := _toasts.get_child(0)
+		for c in _toasts.get_children():
+			if c != p and not bool(c.get_meta("important", false)):
+				old = c
+				break
 		_toasts.remove_child(old)
 		old.queue_free()
+	# Warnings and good news stay long enough to read twice; plain notes by length.
+	var hold := 5.0 + text.length() * 0.04
+	if kind in ["warn", "good"]:
+		hold = 10.0 + text.length() * 0.05
 	var tw := p.create_tween()
-	tw.tween_interval(5.5)
+	tw.tween_interval(hold)
 	tw.tween_property(p, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(p.queue_free)
 

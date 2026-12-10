@@ -40,12 +40,45 @@ func _map_rect() -> Rect2:
 
 
 func _to_map(r: Rect2, p: Vector3) -> Vector2:
-	var u := (p.x + Terrain.HALF) / (2.0 * Terrain.HALF)
-	var v := (p.z + Terrain.HALF) / (2.0 * Terrain.HALF)
+	var u := (p.x - _view.position.x) / _view.size.x
+	var v := (p.z - _view.position.y) / _view.size.y
 	return r.position + Vector2(u, v) * r.size
 
 
-const FOG := Color(0.035, 0.035, 0.04, 0.94)
+## The part of the valley worth showing: everything E-1 knows about plus a margin, as a
+## square, so the map is zoomed in on what matters instead of the whole empty plain.
+var _view := Rect2(-Terrain.HALF, -Terrain.HALF, 2.0 * Terrain.HALF, 2.0 * Terrain.HALF)
+
+
+func _fit_view() -> void:
+	var pts: Array[Vector2] = [Terrain.SHIP]
+	if main != null and main.player != null and main.world_name == "exterior":
+		pts.append(Vector2(main.player.global_position.x, main.player.global_position.z))
+	for m in Mission.map_markers():
+		var pos: Vector3 = m["pos"]
+		if str(m["kind"]) == "offmap":
+			continue
+		if str(m["kind"]) in ["landmark", "clue", "patch"] and not _seen(pos):
+			continue
+		pts.append(Vector2(pos.x, pos.z))
+	var lo := pts[0]
+	var hi := pts[0]
+	for q in pts:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var side := clampf(maxf(hi.x - lo.x, hi.y - lo.y) + 40.0, 80.0, 2.0 * Terrain.HALF)
+	var c := (lo + hi) * 0.5
+	var pos := (c - Vector2(side, side) * 0.5).clamp(Vector2(-Terrain.HALF, -Terrain.HALF), Vector2(Terrain.HALF - side, Terrain.HALF - side))
+	_view = Rect2(pos, Vector2(side, side))
+
+
+## The texture region (in pixels) that matches the view.
+func _src(tex: Texture2D) -> Rect2:
+	var k := Vector2(tex.get_width(), tex.get_height()) / (2.0 * Terrain.HALF)
+	return Rect2((_view.position + Vector2(Terrain.HALF, Terrain.HALF)) * k, _view.size * k)
+
+
+const FOG := Color(0.035, 0.035, 0.04, 0.62)
 var _fog_tex: ImageTexture
 var _legend: Array = []  # [kind, text] for the icons actually on the map
 
@@ -133,14 +166,17 @@ func _draw() -> void:
 	draw_string(font, Vector2(40, r.position.y - 16), "MAP — SHIP VALLEY", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.AMBER)
 	if main != null and main.world_name == "cave":
 		draw_string(font, Vector2(300, r.position.y - 16), "(the cavity is below the valley floor; shown at its entrance)", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
-	draw_texture_rect(_tex, r, false)
-	var scale := r.size.x / (2.0 * Terrain.HALF)
+	_fit_view()
+	draw_texture_rect_region(_tex, r, _src(_tex))
+	var scale := r.size.x / _view.size.x
 	# Faint 50 m grid.
 	for k in range(-100, 101, 50):
 		var gx := _to_map(r, Vector3(k, 0, 0)).x
 		var gy := _to_map(r, Vector3(0, 0, k)).y
-		draw_line(Vector2(gx, r.position.y), Vector2(gx, r.end.y), Color(0, 0, 0, 0.12), 1.0)
-		draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(0, 0, 0, 0.12), 1.0)
+		if gx > r.position.x and gx < r.end.x:
+			draw_line(Vector2(gx, r.position.y), Vector2(gx, r.end.y), Color(0, 0, 0, 0.12), 1.0)
+		if gy > r.position.y and gy < r.end.y:
+			draw_line(Vector2(r.position.x, gy), Vector2(r.end.x, gy), Color(0, 0, 0, 0.12), 1.0)
 	# Trail = where E-1 has driven.
 	var trail: Array = GameState.data.get("trail", [])
 	for i in range(1, trail.size()):
@@ -150,8 +186,6 @@ func _draw() -> void:
 		var pb := _to_map(r, Vector3(float(b[0]), 0, float(b[1])))
 		if pa.distance_to(pb) < 40.0 * scale:
 			draw_line(pa, pb, Color(1.0, 0.85, 0.55, 0.5), 2.0)
-	if trail.size() > 1:
-		_note("trail", "Your tracks")
 	# Chapter 2: planned or laid pipe, and the lake.
 	if GameState.has_flag(Mission.CH1):
 		var rt: Dictionary = Works.w()["route"]
@@ -170,8 +204,8 @@ func _draw() -> void:
 	if ch3:
 		_draw_layer(r, scale, font)
 	# Unexplored ground stays dark.
-	draw_texture_rect(_fog_texture(), r, false)
-	_note("fog", "Not explored yet")
+	var fog := _fog_texture()
+	draw_texture_rect_region(fog, r, _src(fog))
 	draw_rect(r, UITheme.COPPER, false, 2.0)
 	# Markers: icons first, then labels on top so nothing hides a name.
 	var tags := []
@@ -181,13 +215,15 @@ func _draw() -> void:
 		if kind in ["landmark", "clue", "patch"] and not _seen(pos):
 			continue  # only what E-1 has actually seen
 		if kind == "offmap":
-			var top := Vector2(_to_map(r, Vector3(clampf(pos.x, -100, 100), 0, -Terrain.HALF)).x, r.position.y + 14)
+			var top := Vector2(_to_map(r, Vector3(clampf(pos.x, _view.position.x + 10.0, _view.end.x - 30.0), 0, 0)).x, r.position.y + 14)
 			draw_line(top + Vector2(0, 12), top + Vector2(0, -8), UITheme.AMBER, 2.0)
 			draw_line(top + Vector2(0, -8), top + Vector2(-6, 0), UITheme.AMBER, 2.0)
 			draw_line(top + Vector2(0, -8), top + Vector2(6, 0), UITheme.AMBER, 2.0)
 			tags.append([top + Vector2(12, 6), "%s (%d m north)" % [m["label"], int(-pos.z)], UITheme.AMBER])
 			continue
 		var mp := _to_map(r, pos)
+		if not r.grow(-4.0).has_point(mp):
+			continue
 		var label := str(m["label"])
 		match kind:
 			"ship":
@@ -275,8 +311,9 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([na + Vector2(0, -16), na + Vector2(7, 4), na + Vector2(-7, 4)]), UITheme.IVORY)
 	draw_string(font, na + Vector2(-5, 22), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.IVORY)
 	var sb := Vector2(r.position.x + 14, r.end.y - 16)
-	draw_line(sb, sb + Vector2(50.0 * scale, 0), UITheme.IVORY, 3.0)
-	draw_string(font, sb + Vector2(50.0 * scale + 8, 5), "50 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.IVORY)
+	var bar := 20.0 if _view.size.x < 120.0 else 50.0
+	draw_line(sb, sb + Vector2(bar * scale, 0), UITheme.IVORY, 3.0)
+	draw_string(font, sb + Vector2(bar * scale + 8, 5), "%d m" % int(bar), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.IVORY)
 	# Legend: the real icons, only for what is on the map.
 	var lx := r.end.x + 30.0
 	var ly := r.position.y + 10.0
