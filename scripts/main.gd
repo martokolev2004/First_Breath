@@ -688,6 +688,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_overlay("journal")
 			elif event.is_action_pressed("scan"):
 				do_scan()
+			elif event.is_action_pressed("rover_call"):
+				var msg := Chapter3.call_rover(world_name == "exterior")
+				if msg != "":
+					ui.hud.toast(msg, "info")
 			elif event.is_action_pressed("construction"):
 				if GameState.has_flag(Chapter2.WATER_TALK):
 					open_overlay("build")

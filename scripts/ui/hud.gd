@@ -184,7 +184,7 @@ func _ready() -> void:
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt)
 
-	_hints = UITheme.label("[WASD] Drive   [E] Use   [Q] Scan   [M] Map   [J] Journal   [B] Build   [Wheel / + -] Zoom   [Esc] Menu", 14, UITheme.AMBER)
+	_hints = UITheme.label("[WASD] Drive   [E] Use   [Q] Scan   [R] R-2   [M] Map   [J] Journal   [B] Build   [Wheel / + -] Zoom   [Esc] Menu", 14, UITheme.AMBER)
 	_hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_hints.position = Vector2(16, -30)
 	_hints.modulate.a = 0.85

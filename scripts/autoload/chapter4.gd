@@ -639,13 +639,15 @@ func _chute() -> Dictionary:
 	if rover_ore() >= ROVER_LOAD:
 		return {"ok": false, "reason": "R-2's bed is full. Unload at the cargo pad first."}
 	if not Habitat.rover_near(CHUTE, 7.0):
-		return {"ok": false, "reason": "Bring R-2 here (it follows you): the chute pours ore onto its bed."}
+		return {"ok": false, "reason": "Bring R-2 here ([R] calls it to follow you): the chute pours ore onto its bed."}
 	if str(Habitat.rover()["cargo"]) == "veil" or Chapter3.parts_in("rover") > 0:
 		return {"ok": false, "reason": "R-2's bed is in use. Unload it at the cargo pad first."}
 	var n := mini(chute(), ROVER_LOAD - rover_ore())
 	m()["chute"] = chute() - n
 	m()["rover_ore"] = rover_ore() + n
 	Habitat.rover()["cargo"] = "ore"
+	Habitat.rover()["follow"] = true
+	Habitat.rover()["goto"] = []
 	fx.emit("ore_load", ground(CHUTE))
 	Habitat.changed.emit()
 	Works.changed.emit()
@@ -656,7 +658,7 @@ func _chute() -> Dictionary:
 
 func _unload_ore() -> Dictionary:
 	if not Habitat.rover_near(Habitat.LOADER, 7.0):
-		return {"ok": false, "reason": "Bring R-2 to the cargo pad first: the ore is on its bed."}
+		return {"ok": false, "reason": "Bring R-2 to the cargo pad first: the ore is on its bed. [R] calls it to follow you."}
 	var n := rover_ore()
 	m()["rover_ore"] = 0
 	Habitat.rover()["cargo"] = ""
@@ -1196,7 +1198,7 @@ func complete_dialogue(id: String) -> void:
 			if not _raise(FURNACE_TALK):
 				return
 			GameState.add_journal("radio_ch4_furnace", "radio", "Earth: ferrolite", transcript.strip_edges())
-			Mission.toast.emit("The furnace room beside the garage is unsealed. Smelt the ore.", "info")
+			Mission.toast.emit("The foundry south of the cargo hold is unsealed. Smelt the ore.", "info")
 		"ch4_final":
 			if not _raise(CH4):
 				return
@@ -1358,7 +1360,7 @@ func _cut_objective(title: String) -> Dictionary:
 func _haul_objective(title: String) -> Dictionary:
 	if rover_ore() > 0:
 		return {"title": title + ": unload at the cargo pad", "scene": "exterior", "target": ground(Habitat.LOADER), "marker": true,
-			"hint": "Bring R-2 to the cargo pad by the ramp and [E] there. (%d ore on its bed.)" % rover_ore()}
+			"hint": "Bring R-2 to the cargo pad by the ramp and [E] there. (%d ore on its bed. R-2 follows you; [R] calls it.)" % rover_ore()}
 	return {"title": title, "scene": "exterior", "target": ground(CHUTE), "marker": true,
 		"hint": "Lead R-2 to the ore chute at the head-frame ([E] at its bay post calls it out) and [E] at the chute. Its bed takes %d ore a trip." % ROVER_LOAD}
 

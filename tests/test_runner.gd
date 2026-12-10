@@ -1164,3 +1164,6 @@ func _drills() -> void:
 	run_until(func() -> bool: return Habitat.rover_near(Habitat.ROVER_PARK, 0.5), 30.0)
 	check(Weather.rover_storm() == "" and Habitat.rover_near(Habitat.ROVER_PARK, 0.5), "a parked R-2 is back in its bay after the storm")
 	check(Chapter3.rover_parked(), "and waits there to be called out")
+	check(Chapter3.call_rover(true).begins_with("R-2: following") and bool(Habitat.rover()["follow"]), "[R] calls a parked R-2 out to follow")
+	check(Chapter3.call_rover(true).begins_with("R-2: waiting") and not bool(Habitat.rover()["follow"]), "[R] again makes it wait")
+	check(not Chapter3.call_rover(false).is_empty() and not bool(Habitat.rover()["follow"]), "inside the ship [R] only reports")

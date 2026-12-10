@@ -261,7 +261,7 @@ func _build_room() -> void:
 	Build.cyl(self, 0.62, 0.62, 0.05, _melt, fp + Vector3(0, 2.12, 0), Vector3.ZERO, 20)
 	Build.box(self, Vector3(0.5, 0.12, 0.28), _dark, fp + Vector3(1.0, 2.05, 0), Vector3(0, 0, -12))
 	Build.cyl(self, 0.7, 0.7, 0.08, _dark, fp + Vector3(-0.55, 2.4, -0.4), Vector3(28, 0, 20), 20)
-	Build.cyl(self, 1.1, 0.4, 0.7, Mats.solid(Color(0.5, 0.5, 0.52), 0.5, 0.5), fp + Vector3(0, 3.25, 0), Vector3.ZERO, 18)
+	Build.cyl(self, 0.8, 0.35, 0.55, Mats.solid(Color(0.5, 0.5, 0.52), 0.5, 0.5), fp + Vector3(0, 3.4, 0), Vector3.ZERO, 18)
 	Build.cyl(self, 0.32, 0.32, 0.8, Mats.solid(Color(0.5, 0.5, 0.52), 0.5, 0.5), fp + Vector3(0, 3.8, 0), Vector3.ZERO, 12)
 	Build.static_box(self, Vector3(2.4, 2.2, 2.4), fp + Vector3(0, 1.1, 0))
 	# Power trunk and control console.

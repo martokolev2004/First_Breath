@@ -17,6 +17,8 @@ var _hf_beam: Node3D
 var _hf_sparks: CPUParticles3D
 var _hf_flash: OmniLight3D
 var _hf_arc: MeshInstance3D
+var _hf_hook: MeshInstance3D
+var _hf_glow: MeshInstance3D
 var _t := 0.0
 const HF_PILE := Vector2(3.2, -2.6)
 var _steel: StandardMaterial3D
@@ -237,9 +239,17 @@ func _build_headframe_work(n: Node3D) -> void:
 		Build.box(n, Vector3(0.14, 0.1, 0.7), _dark, pile + Vector3(x, 0.03, 0))
 	_hf_beam = Node3D.new()
 	n.add_child(_hf_beam)
-	Build.box(_hf_beam, Vector3(0.16, 2.4, 0.16), _hazard, Vector3.ZERO)
-	_hf_arc = Build.segment(n, Vector3.ZERO, Vector3(0, 1, 0), 0.02, _dark)
-	_hf_sparks = Build.dust_particles(40, Vector3(0.1, 0.1, 0.1), Color(1.0, 0.85, 0.5, 1.0), 0.6, 0.03)
+	var raw := Mats.solid(Color(0.75, 0.28, 0.12), 0.6, 0.4)
+	Build.box(_hf_beam, Vector3(0.2, 2.4, 0.2), raw, Vector3.ZERO)
+	for y in [-1.0, 1.0]:
+		Build.box(_hf_beam, Vector3(0.3, 0.06, 0.3), _dark, Vector3(0, y * 1.15, 0))
+	# Hook block and cable.
+	_hf_arc = Build.segment(n, Vector3.ZERO, Vector3(0, 1, 0), 0.03, _dark)
+	_hf_hook = Build.box(n, Vector3(0.32, 0.3, 0.32), _orange, Vector3.ZERO)
+	_hf_glow = Build.sphere(n, 0.14, Mats.emissive(Color(0.75, 0.9, 1.0), 4.0), Vector3.ZERO, Vector3.ONE, 8)
+	_hf_sparks = Build.dust_particles(60, Vector3(0.08, 0.08, 0.08), Color(1.0, 0.85, 0.4, 1.0), 1.0, 0.06)
+	_hf_sparks.lifetime = 0.7
+	_hf_sparks.preprocess = 0.0
 	_hf_sparks.direction = Vector3(0, 1, 0)
 	_hf_sparks.spread = 80.0
 	_hf_sparks.initial_velocity_min = 1.5
@@ -261,6 +271,7 @@ func _update_headframe_work() -> void:
 	var lifting := working and not ph.begins_with("Setting")
 	_hf_beam.visible = lifting
 	_hf_arc.visible = lifting
+	_hf_hook.visible = lifting
 	var weld := false
 	var at := g + Vector3(0, 0.3, 0)
 	if lifting:
@@ -279,10 +290,15 @@ func _update_headframe_work() -> void:
 		_hf_beam.position = pos
 		_hf_beam.rotation = Vector3(deg_to_rad(90.0 * (1.0 - e)), deg_to_rad(_t * 8.0 if e < 1.0 else 0.0), 0)
 		# The cable from above (the robot's mast) to the beam's middle.
-		var hook := pos + Vector3(0, 1.4 + 1.2 * (1.0 - e), 0)
-		_hf_arc.position = (hook + pos) * 0.5
-		_hf_arc.scale = Vector3(1, hook.distance_to(pos), 1)
-		_hf_arc.rotation = Vector3.ZERO
+		var hook := pos + Vector3(0, 1.3, 0)
+		_hf_hook.position = hook
+		# The cable runs up from the hook block to the heavy unit's mast head.
+		var head := Works.robot_pos()
+		var mast := Vector3(head.x, Chapter4.ground(head).y + 4.2, head.y)
+		var mid := (hook + mast) * 0.5
+		_hf_arc.look_at_from_position(mid, mast, Vector3.UP if absf((mast - hook).normalized().y) < 0.99 else Vector3.RIGHT)
+		_hf_arc.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		_hf_arc.scale = Vector3(1, hook.distance_to(mast), 1)
 		weld = u > 0.62 and u < 0.95
 		at = dest + Vector3(0, 0.9, 0)
 	elif working:
@@ -292,6 +308,8 @@ func _update_headframe_work() -> void:
 		weld = fmod(_t, 3.0) > 0.8
 	_hf_sparks.position = at
 	_hf_sparks.emitting = weld and not Settings.reduced_motion
+	_hf_glow.visible = weld and fmod(_t, 0.25) < 0.17
+	_hf_glow.position = at
 	_hf_flash.position = at + Vector3(0, 0.3, 0)
 	var flick := 0.6 + 0.4 * sin(_t * 47.0) * sin(_t * 23.0)
 	_hf_flash.light_energy = (2.5 * flick if not Settings.reduced_flashes else 1.2) if weld else 0.0

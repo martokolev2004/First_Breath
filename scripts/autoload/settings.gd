@@ -13,6 +13,7 @@ const KEYS := {
 	"move_right": [KEY_D, KEY_RIGHT],
 	"interact": [KEY_E],
 	"scan": [KEY_Q],
+	"rover_call": [KEY_R],
 	"map": [KEY_M],
 	"journal": [KEY_J],
 	"construction": [KEY_B],

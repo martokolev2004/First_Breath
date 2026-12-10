@@ -711,7 +711,7 @@ func availability(id: String) -> String:
 				return "Nothing planned here yet."
 		"loader":
 			if f(POTTED) and not f(LOADED) and not Habitat.rover_near(Habitat.LOADER, 7.0):
-				return "Bring the rover to the cargo pad first. It follows you; call it with [E] if it is waiting."
+				return "Bring the rover to the cargo pad first. It follows you; [R] calls it if it is waiting."
 			if parts_in("rover") > 0 and not Habitat.rover_near(Habitat.LOADER, 7.0):
 				return "Bring R-2 to the cargo pad first: the parts are on its bed."
 			if pod_state() == "loaded" and not Habitat.rover_near(Habitat.LOADER, 7.0):
@@ -1095,6 +1095,7 @@ func _pod() -> Dictionary:
 			if str(r["cargo"]) != "" or parts_in("rover") > 0 or Chapter4.rover_ore() > 0:
 				return {"ok": false, "reason": "R-2's bed is full. Unload it at the cargo pad first."}
 			r["pod"] = "loaded"
+			_rover_come_along()
 			fx.emit("crate_load", ground(Habitat.LANDING))
 			Habitat.changed.emit()
 			say("VESTA", "Three supply crates were packed under the rover. R-2 has them on its bed: take them to the cargo pad.")
@@ -1402,7 +1403,33 @@ func _next_delivered() -> String:
 	return PART_ORDER[0]
 
 
+## [R] anywhere outside: R-2 follows E-1, or waits where it is. Inside the ship it only
+## reports where it is.
+func call_rover(outside: bool) -> String:
+	var r := Habitat.rover()
+	if str(r.get("state", "")) != "active":
+		return ""
+	if Weather.rover_sheltering():
+		return "R-2 is on its storm drill (garage). It comes back by itself after the storm."
+	if not outside:
+		return "R-2 is outside%s. [R] outside calls it." % (" in its bay" if rover_parked() else "")
+	r["goto"] = []
+	r["follow"] = not bool(r["follow"])
+	Habitat.changed.emit()
+	if bool(r["follow"]):
+		return "R-2: following you."
+	return "R-2: waiting here. [R] calls it again."
+
+
+## After its arm has loaded something, R-2 comes along: the load is going home.
+func _rover_come_along() -> void:
+	var r := Habitat.rover()
+	r["follow"] = true
+	r["goto"] = []
+
+
 func _load_part(k: String) -> Dictionary:
+	_rover_come_along()
 	parts()[k] = "rover"
 	fx.emit("part_load", ground(PARTS[k]["pos"]))
 	Habitat.changed.emit()
