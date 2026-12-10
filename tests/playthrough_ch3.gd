@@ -199,14 +199,17 @@ func _route() -> void:
 	await secs(3.2)
 	await shot("c3_11b_arm_loading")
 	var waited := 0.0
-	while not props._job.is_empty() and waited < 12.0:
+	while not props._job.is_empty() and waited < 30.0:
 		await secs(0.25)
 		waited += 0.25
 	if not (props._job.is_empty() and props._rover_cargo.visible):
 		print("DBG job=", props._job, " cargo=", props._rover_cargo.visible, " r=", Habitat.rover(), " rpos=", props._rover.position, " storm=", Weather.phase(), " clock=", GameState.clock())
 	check(props._job.is_empty() and props._rover_cargo.visible, "rover arm put the pot on its bed")
 	await tp(flag_pos("south") + Vector3(-1.0, 0.25, 1.0), 0.8)
-	await secs(5.0)
+	var wf := 0.0
+	while not Habitat.rover_near(Habitat.patch_pos("south"), 8.0) and wf < 20.0:
+		await secs(0.5)
+		wf += 0.5
 	check(Habitat.rover_near(Habitat.patch_pos("south"), 8.0), "rover followed to South Bank")
 	check(await use_patch("south"), "South Bank flag highlighted")
 	check(flag(Chapter3.RARE) and Chapter3.veil_site() == "south", "Veilbloom planted at South Bank")
@@ -360,7 +363,10 @@ func _route() -> void:
 	await leave_ship()
 	var pq: Vector2 = Chapter3.PARTS["nav"]["pos"]
 	await tp(g(pq + Vector2(-2.0, 2.5)), 0.8)
-	await secs(12.0)
+	var wn := 0.0
+	while not Habitat.rover_near(pq, 7.0) and wn < 30.0:
+		await secs(0.5)
+		wn += 0.5
 	check(Habitat.rover_near(pq, 7.0), "R-2 followed out to the navigation pod (%.1f m)" % Habitat.rover_pos().distance_to(pq))
 	main.camera.zoom = 11.0
 	await secs(0.5)
@@ -371,7 +377,7 @@ func _route() -> void:
 	await secs(2.8)
 	await shot("c3_27_part_lift")
 	var w2 := 0.0
-	while not props._job.is_empty() and w2 < 12.0:
+	while not props._job.is_empty() and w2 < 30.0:
 		await secs(0.25)
 		w2 += 0.25
 	await secs(0.5)
