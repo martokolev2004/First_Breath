@@ -159,6 +159,8 @@ func _route() -> void:
 	check(await rest_until(func() -> bool: return flag(Chapter3.MANIFOLD), 60.0), "rest until the manifold is installed")
 	await use_patch("inlet")
 	await use_patch("south")
+	# The flag is raised by the chapter's periodic check (and the branches may still be going in).
+	await fast(func() -> bool: return flag(Chapter3.BRANCHES), 60.0)
 	check(flag(Chapter3.BRANCHES), "drip branches connected")
 	await wide(Habitat.MANIFOLD + Vector2(2, 6), 20.0)
 	await shot("c3_06_manifold")
