@@ -1154,5 +1154,13 @@ func _drills() -> void:
 	tend_storms = true
 	run_until(func() -> bool: return Weather.rover_storm() == "", 900.0)
 
-	check(Weather.rover_storm() == "" and Habitat.rover_near(Habitat.ROVER_PARK, 0.5), "after the storm R-2 is back in its bay")
+	check(Weather.rover_storm() == "" and bool(Habitat.rover()["follow"]), "after the storm R-2 follows E-1 again, as before it")
+	# Parked before the storm: it goes back to its bay.
+	Habitat.rover()["follow"] = false
+	Habitat.rover()["goto"] = []
+	Weather.s()["next"] = GameState.clock()
+	run_until(func() -> bool: return Weather.rover_storm() == "in", 60.0)
+	run_until(func() -> bool: return Weather.rover_storm() == "" and Weather.phase() == "clear", 900.0)
+	run_until(func() -> bool: return Habitat.rover_near(Habitat.ROVER_PARK, 0.5), 30.0)
+	check(Weather.rover_storm() == "" and Habitat.rover_near(Habitat.ROVER_PARK, 0.5), "a parked R-2 is back in its bay after the storm")
 	check(Chapter3.rover_parked(), "and waits there to be called out")
