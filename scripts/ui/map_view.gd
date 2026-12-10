@@ -223,6 +223,14 @@ func _draw() -> void:
 			draw_arc(lp, lr, 0, TAU, 32, Color(0.8, 0.93, 1.0), 2.0)
 			tags.append([lp + Vector2(-18, 5), "LAKE", Color(0.85, 0.95, 1.0), 15])
 			_note("lake", "Lake (%d m³)" % int(Works.lake()))
+		if Chapter5.lake2() > 1.0:
+			var ch := [Chapter5.GATE, Chapter5.CHANNEL_END]
+			draw_line(_to_map(r, Vector3(ch[0].x, 0, ch[0].y)), _to_map(r, Vector3(ch[1].x, 0, ch[1].y)), Color(0.35, 0.65, 0.95), 3.0)
+			var lp2 := _to_map(r, Vector3(Chapter5.LOWER.x, 0, Chapter5.LOWER.y))
+			var lr2 := maxf(Chapter5.lake2_radius(), 2.0) * scale
+			draw_circle(lp2, lr2, Color(0.25, 0.55, 0.9))
+			draw_arc(lp2, lr2, 0, TAU, 32, Color(0.8, 0.93, 1.0), 2.0)
+			_note("lake", "Lakes (%d m³ and %d m³)" % [int(Works.lake()), int(Chapter5.lake2())])
 	var ch3: bool = GameState.has_flag("ch3_brief")
 	if ch3:
 		_draw_layer(r, scale, font)

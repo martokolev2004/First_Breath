@@ -13,7 +13,10 @@ const DRY := Color(0.56, 0.47, 0.3)
 const STRESSED := Color(0.66, 0.62, 0.34)
 
 ## How much each species nods in the wind.
-const SWAY := {"dewfan": 0.07, "brush": 0.025, "veil": 0.1, "saltcress": 0.03, "glowmoss": 0.0}
+const SWAY := {"dewfan": 0.07, "brush": 0.025, "veil": 0.1, "saltcress": 0.03, "glowmoss": 0.0,
+	"parasol": 0.012, "spire": 0.008, "glassgrass": 0.09, "shadefern": 0.05, "hushcap": 0.0}
+## Trees: one model is a whole tree (a few metres tall at full size).
+const TREES := ["parasol", "spire"]
 
 ## What the lab's catalogue says about each species: a working name, the foundation line's
 ## Latin name, a one-line description and its traits (short, for the catalogue panel).
@@ -33,6 +36,21 @@ const INFO := {
 	"glowmoss": {"latin": "Bryolux humida",
 		"what": "A soft teal cushion speckled with points of light.",
 		"traits": ["Carpets damp ground fast", "Its specks glow at night", "Keeps the soil moist for its neighbours", "Water: medium · Wind: some"]},
+	"parasol": {"latin": "Umbraculum latum",
+		"what": "A low tree with a wide, flat teal crown and hanging tassels.",
+		"traits": ["Tree: needs a planting pit at a grove", "Its shade cools and dampens the ground", "Tassels glow softly at night", "Water: damp ground · Wind: medium"]},
+	"spire": {"latin": "Columnaris ventifrangens",
+		"what": "A tall, narrow tree of stacked dark tiers on a rust-red trunk.",
+		"traits": ["Tree: needs a planting pit at a grove", "A living windbreak for its grove and neighbours", "Amber buds along the tiers", "Water: medium · Wind: takes a lot"]},
+	"glassgrass": {"latin": "Vitrigramen indigenum",
+		"what": "Clear, glassy blades that ring faintly in the wind. Native.",
+		"traits": ["Was here first: woken by lake water", "Spreads on its own, fast, to damp ground", "Catches the light; glints at dawn", "Water: low · Wind: takes a lot"]},
+	"shadefern": {"latin": "Umbrifilix plumosa",
+		"what": "Arching emerald fronds that unroll only in shade.",
+		"traits": ["Understorey: grows only under a grown tree", "Spreads under the canopy", "Curls its fronds at night", "Water: medium · Wind: little"]},
+	"hushcap": {"latin": "Silentipileus pallidus",
+		"what": "Pale lavender caps on soft stems, gills faintly lit beneath.",
+		"traits": ["Understorey: grows only under a grown tree", "Gills glow at night", "Feeds on fallen Parasol tassels", "Water: low · Wind: some"]},
 }
 
 
@@ -62,6 +80,16 @@ static func build(k: String, n: Node3D, st: String, night: bool, rng: RandomNumb
 			saltcress(n, st, night, rng)
 		"glowmoss":
 			glowmoss(n, st, night, rng)
+		"parasol":
+			parasol(n, st, night, rng)
+		"spire":
+			spire(n, st, night, rng)
+		"glassgrass":
+			glassgrass(n, st, night, rng)
+		"shadefern":
+			shadefern(n, st, night, rng)
+		"hushcap":
+			hushcap(n, st, night, rng)
 
 
 ## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
@@ -185,3 +213,153 @@ static func glowmoss(n: Node3D, st: String, night: bool, rng: RandomNumberGenera
 		Build.sphere(n, 0.018, speck, Vector3(cos(a) * d, 0.09 + rng.randf() * 0.04, sin(a) * d), Vector3.ONE, 4)
 	if night and lit:
 		Build.omni(n, Vector3(0, 0.3, 0), Color(0.45, 1.0, 0.8), 0.3, 2.0)
+
+
+const PARASOL := Color(0.15, 0.44, 0.47)
+const SPIRE := Color(0.12, 0.33, 0.27)
+const FERN := Color(0.16, 0.5, 0.3)
+
+
+## Parasol: a short, leaning grey-violet trunk that forks into a wide, flat crown of
+## overlapping teal pads, with tassels hanging from the rim (they glow at night).
+static func parasol(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var bark := Mats.solid(Color(0.42, 0.38, 0.44), 0.9)
+	var col := tint(PARASOL, st)
+	var lean := Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
+	var fork := Vector3(0, 1.9, 0) + lean
+	Build.cyl(n, 0.16, 0.26, 0.5, bark, Vector3(0, 0.25, 0), Vector3.ZERO, 8)
+	Build.segment(n, Vector3(0, 0.3, 0), fork, 0.17, bark)
+	var crown_y := 2.75
+	var arms := 5
+	var rims: Array[Vector3] = []
+	for i in arms:
+		var a := TAU * i / arms + rng.randf_range(-0.2, 0.2)
+		var tip := Vector3(cos(a) * 1.5, crown_y - 0.15, sin(a) * 1.5) + lean * 0.5
+		Build.segment(n, fork, tip, 0.08, bark)
+		rims.append(tip)
+	# The crown: a broad flat pad with smaller pads round its rim, darker underneath.
+	var dry := st == "dry"
+	var pad := Mats.solid(col, 0.85)
+	var under := Mats.solid(col.darkened(0.45), 0.9)
+	var centre := Vector3(0, crown_y, 0) + lean * 0.5
+	Build.sphere(n, 1.0, under, centre + Vector3(0, -0.12, 0), Vector3(2.3, 0.22, 2.3), 18)
+	Build.sphere(n, 1.0, pad, centre, Vector3(2.2, 0.32, 2.2) * (0.85 if dry else 1.0), 18)
+	for i in 8:
+		var a := TAU * i / 8.0 + rng.randf() * 0.3
+		var d := rng.randf_range(1.5, 2.1)
+		var q := centre + Vector3(cos(a) * d, rng.randf_range(-0.05, 0.12), sin(a) * d)
+		Build.sphere(n, 1.0, Mats.solid(col.lightened(rng.randf_range(-0.04, 0.12)), 0.85), q, Vector3(0.9, 0.22, 0.9), 12)
+	Build.sphere(n, 1.0, Mats.solid(col.lightened(0.1), 0.8), centre + Vector3(0, 0.2, 0), Vector3(1.2, 0.18, 1.2), 14)
+	# Tassels.
+	if dry:
+		return
+	var lit := Mats.emissive(Color(0.75, 1.0, 0.85), 2.2 if night else 0.25)
+	var cord := Mats.solid(col.darkened(0.2), 0.9)
+	for i in 14:
+		var a := TAU * i / 14.0 + rng.randf() * 0.2
+		var d := rng.randf_range(1.9, 2.3)
+		var top := centre + Vector3(cos(a) * d, -0.1, sin(a) * d)
+		var drop := rng.randf_range(0.5, 0.9)
+		Build.segment(n, top, top + Vector3(0, -drop, 0), 0.015, cord)
+		Build.sphere(n, 0.06, lit, top + Vector3(0, -drop - 0.04, 0), Vector3(1, 1.4, 1), 6)
+	if night:
+		Build.omni(n, centre + Vector3(0, -0.6, 0), Color(0.7, 1.0, 0.85), 0.5, 5.0)
+
+
+## Spire: a tall, tapering rust-red trunk carrying stacked tiers of dark foliage that narrow
+## to a point, with amber buds along the tiers.
+static func spire(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var bark := Mats.solid(Color(0.55, 0.26, 0.18), 0.85)
+	var col := tint(SPIRE, st)
+	var h := 6.2
+	Build.cyl(n, 0.07, 0.24, h, bark, Vector3(0, h * 0.5, 0), Vector3.ZERO, 8)
+	var tiers := 7
+	var bud := Mats.emissive(Color(1.0, 0.7, 0.3), 1.6 if night else 0.4)
+	for i in tiers:
+		var t := float(i) / (tiers - 1)
+		var y := 1.3 + t * (h - 1.5)
+		var r := lerpf(1.05, 0.25, t) * (0.8 if st == "dry" else 1.0)
+		var c := col.lightened(0.02 + t * 0.14 + rng.randf_range(-0.03, 0.03))
+		# Each tier a little lopsided, so the column does not read as a stack of plates.
+		var off := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+		Build.sphere(n, 1.0, Mats.solid(c, 0.9), Vector3(0, y, 0) + off, Vector3(r * rng.randf_range(0.9, 1.1), 0.46 + 0.12 * (1.0 - t), r * rng.randf_range(0.9, 1.1)), 12)
+		Build.sphere(n, 1.0, Mats.solid(c.darkened(0.35), 0.95), Vector3(0, y - 0.18, 0), Vector3(r * 0.92, 0.2, r * 0.92), 10)
+		if st != "dry":
+			for k in 3:
+				var a := TAU * k / 3.0 + i * 0.9
+				Build.sphere(n, 0.05, bud, Vector3(cos(a) * r * 0.9, y + 0.05, sin(a) * r * 0.9), Vector3.ONE, 5)
+	Build.sphere(n, 0.12, Mats.solid(col.lightened(0.25), 0.8), Vector3(0, h + 0.1, 0), Vector3(1, 2.2, 1), 8)
+	# Root flare.
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		Build.segment(n, Vector3(0, 0.35, 0), Vector3(cos(a) * 0.55, 0.0, sin(a) * 0.55), 0.07, bark)
+
+
+## Glassgrass: a tuft of thin clear blades, leaning out; they catch the light, and glint
+## faint cyan at night.
+static func glassgrass(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var clear := Mats.glass(Color(0.62, 0.92, 0.8).lerp(Color(0.7, 0.62, 0.45), 0.6 if st == "dry" else 0.0), 0.72)
+	clear.emission_enabled = true
+	clear.emission = Color(0.5, 0.95, 1.0)
+	clear.emission_energy_multiplier = 0.9 if night else 0.12
+	var blades := 16 + rng.randi() % 6
+	for i in blades:
+		var a := rng.randf() * TAU
+		var lean := rng.randf_range(8.0, 34.0)
+		var length := rng.randf_range(0.35, 0.6) * (0.55 if st == "seedling" else 1.0)
+		var yaw := Node3D.new()
+		yaw.rotation.y = a
+		yaw.position = Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+		n.add_child(yaw)
+		var arm := Node3D.new()
+		arm.rotation_degrees = Vector3(lean, 0, 0)
+		yaw.add_child(arm)
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.035, length, 0.008)
+		Build.mesh_instance(arm, pm, clear, Vector3(0, length * 0.5, 0))
+	Build.sphere(n, 0.09, Mats.solid(Color(0.5, 0.56, 0.5), 0.6), Vector3(0, 0.02, 0), Vector3(1, 0.4, 1), 8)
+
+
+## Shadefern: arching fronds of paired leaflets; at night they curl in toward the crown.
+static func shadefern(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var col := tint(FERN, st)
+	var fronds := 6 + rng.randi() % 3
+	for i in fronds:
+		var yaw := Node3D.new()
+		yaw.rotation.y = TAU * i / fronds + rng.randf_range(-0.2, 0.2)
+		n.add_child(yaw)
+		var arm := Node3D.new()
+		arm.rotation_degrees = Vector3(20.0 if night else rng.randf_range(42.0, 58.0), 0, 0)
+		yaw.add_child(arm)
+		var length := rng.randf_range(0.55, 0.8)
+		var rib := Mats.solid(col.darkened(0.3), 0.8)
+		Build.box(arm, Vector3(0.015, length, 0.015), rib, Vector3(0, length * 0.5, 0))
+		var leaflets := 7
+		for k in leaflets:
+			var t := float(k + 1) / (leaflets + 1)
+			var w := 0.14 * (1.0 - t * 0.7)
+			for s2 in [-1.0, 1.0]:
+				var lf := Node3D.new()
+				lf.position = Vector3(0, length * t, 0)
+				lf.rotation_degrees = Vector3(0, 0, 70.0 * s2)
+				arm.add_child(lf)
+				Build.sphere(lf, 0.5, Mats.solid(col.lightened(t * 0.15), 0.8), Vector3(0, w * 0.5, 0), Vector3(0.05, w, 0.02), 6)
+
+
+## Hushcap: a cluster of pale lavender caps on soft stems; their gills glow at night.
+static func hushcap(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var cap := Mats.solid(tint(Color(0.78, 0.72, 0.86), st), 0.6)
+	var stem := Mats.solid(Color(0.9, 0.88, 0.82), 0.7)
+	var gill := Mats.emissive(Color(0.75, 0.6, 1.0), 1.8 if night else 0.15)
+	var count := 3 + rng.randi() % 3
+	for i in count:
+		var a := rng.randf() * TAU
+		var d := 0.0 if i == 0 else rng.randf_range(0.12, 0.3)
+		var h := rng.randf_range(0.18, 0.34) * (0.6 if st == "seedling" else 1.0)
+		var r := rng.randf_range(0.09, 0.16)
+		var base := Vector3(cos(a) * d, 0, sin(a) * d)
+		Build.cyl(n, 0.025, 0.035, h, stem, base + Vector3(0, h * 0.5, 0), Vector3.ZERO, 6)
+		Build.sphere(n, r, cap, base + Vector3(0, h + r * 0.15, 0), Vector3(1, 0.5, 1), 10)
+		Build.cyl(n, r * 0.9, r * 0.3, 0.03, gill, base + Vector3(0, h - 0.01, 0), Vector3.ZERO, 10)
+	if night and st in ["thriving", "recovering"]:
+		Build.omni(n, Vector3(0, 0.25, 0), Color(0.75, 0.6, 1.0), 0.25, 1.6)

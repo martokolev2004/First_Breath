@@ -156,6 +156,15 @@ static func patch_pos(p: String) -> Vector2:
 	return PATCHES[p]["pos"]
 
 
+## Where a patch's survey flag stands: a little north of its centre, or for a grove off to
+## the side, clear of the tree crown.
+static func flag_xz(p: String) -> Vector2:
+	var pr := float(PATCHES[p]["r"])
+	if bool(PATCHES[p].get("grove", false)):
+		return patch_pos(p) + Vector2(pr * 0.6, pr * 0.5)
+	return patch_pos(p) + Vector2(0.0, -pr * 0.2)
+
+
 static func species_name(k: String) -> String:
 	return str(SPECIES[k]["name"]) if SPECIES.has(k) else k
 

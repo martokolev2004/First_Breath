@@ -68,6 +68,7 @@ func _ready() -> void:
 	_moss.render_priority = -1
 	Chapter3.fx.connect(_on_fx)
 	Chapter4.fx.connect(_on_fx4)
+	Chapter5.fx.connect(_on_fx)
 	Mission.effect.connect(_on_effect)
 	_sync(true)
 
@@ -185,7 +186,7 @@ func _sync(force: bool) -> void:
 func _build_flags(n: Node3D) -> void:
 	for p in Habitat.visible_patches():
 		var q := Habitat.patch_pos(p)
-		var fp := Chapter3.ground(q + Vector2(0.0, -float(Habitat.PATCHES[p]["r"]) * 0.2))
+		var fp := Chapter3.ground(Habitat.flag_xz(p))
 		if Weather.flag_broken(p):
 			# Knocked flat by the storm: pole on the ground, flag torn, sensor box on its side.
 			Build.cyl(n, 0.04, 0.04, 1.8, _steel, fp + Vector3(0.9, 0.08, 0.1), Vector3(0, 0, 88), 6)
@@ -308,13 +309,22 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 		var cv := float(pl["cov"])
 		var st := str(pl["state"])
 		var rng := _rng_for(p, k)
+		var tree: bool = k in PlantModels.TREES
 		var count := 1 if k == "veil" else clampi(1 + int(cv * 18.0), 1, 16)
 		var spread := 0.5 + pr * sqrt(cv) * 1.1
+		if tree:
+			# A sapling in the pit grows into a tree; a full grove gets two more round it.
+			count = clampi(1 + int(cv * 3.4), 1, 3)
+			spread = pr * 0.55
 		for i in count:
 			var a := rng.randf() * TAU
 			var d := sqrt(rng.randf()) * spread if i > 0 else 0.6
+			if tree:
+				d = 0.0 if i == 0 else spread * rng.randf_range(0.75, 1.0)
 			var q := c + Vector2(cos(a), sin(a)) * d
 			var scl := rng.randf_range(0.75, 1.15) * (0.55 + 0.6 * minf(cv * 2.5, 1.0))
+			if tree:
+				scl = (0.18 + 0.82 * clampf(cv / 0.6, 0.0, 1.0)) * (1.0 if i == 0 else rng.randf_range(0.55, 0.8))
 			var node := Node3D.new()
 			node.position = Chapter3.ground(q, -0.02)
 			node.rotation.y = rng.randf() * TAU

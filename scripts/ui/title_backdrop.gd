@@ -207,6 +207,28 @@ func set_chapter(ch: int) -> void:
 			n.scale = Vector3.ONE * rng.randf_range(2.0, 3.2)
 			_progress.add_child(n)
 			PlantModels.build(str(kinds[i % kinds.size()]), n, "thriving", false, rng)
+	if ch >= 5:
+		# Chapter 5 on: groves of Parasols and Spires round the lake, glassgrass at the shore.
+		var trng := RandomNumberGenerator.new()
+		trng.seed = 11
+		# On the far (ship) side of the lake only, so none of them fills the foreground.
+		for i in 7:
+			var a := -2.7 + i * 0.36 + trng.randf_range(-0.08, 0.08)
+			var q := LAKE_AT + Vector2(cos(a), sin(a)) * trng.randf_range(10.5, 13.0)
+			var n := Node3D.new()
+			n.position = Vector3(q.x, Terrain.height(q.x, q.y) - 0.1, q.y)
+			n.rotation.y = trng.randf() * TAU
+			n.scale = Vector3.ONE * trng.randf_range(0.8, 1.1)
+			_progress.add_child(n)
+			PlantModels.build("parasol" if i % 3 != 1 else "spire", n, "thriving", false, trng)
+		for i in 24:
+			var a := trng.randf() * TAU
+			var q := LAKE_AT + Vector2(cos(a), sin(a)) * trng.randf_range(7.2, 8.6)
+			var n := Node3D.new()
+			n.position = Vector3(q.x, Terrain.height(q.x, q.y), q.y)
+			n.scale = Vector3.ONE * 2.2
+			_progress.add_child(n)
+			PlantModels.glassgrass(n, "thriving", false, trng)
 
 
 func _process(delta: float) -> void:

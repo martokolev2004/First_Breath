@@ -32,7 +32,7 @@ const GLASS_SPOT := Vector2(11.5, 20.5)
 ## The spillway: a gate on the south shore of the first lake and a lined channel down to
 ## the lower hollow, where the second lake fills.
 const GATE := Vector2(30.0, 37.0)
-const CHANNEL_END := Vector2(30.5, 52.0)
+const CHANNEL_END := Vector2(30.5, 54.5)
 const LOWER := Terrain.LOWER
 const LAKE2_CAP := 300.0
 const LAKE2_TARGET := 200.0
@@ -136,7 +136,7 @@ func glass_carried() -> bool:
 func lake2_level() -> float:
 	if lake2() <= 0.5:
 		return -INF
-	return Terrain.height(LOWER.x, LOWER.y) + 0.08 + Terrain.LOWER_DEPTH * 0.75 * clampf(lake2() / LAKE2_CAP, 0.0, 1.0)
+	return Terrain.height(LOWER.x, LOWER.y) + 0.08 + Terrain.LOWER_DEPTH * 0.85 * clampf(lake2() / LAKE2_CAP, 0.0, 1.0)
 
 
 func water_depth2(p: Vector2) -> float:

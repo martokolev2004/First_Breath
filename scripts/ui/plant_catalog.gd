@@ -186,12 +186,14 @@ func _show(k: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7 + k.hash() % 1000
 	# Spreading species show a small clump, the rest a single plant.
-	var spots := [Vector3.ZERO] if k == "veil" else [Vector3.ZERO, Vector3(0.38, 0, 0.18), Vector3(-0.32, 0, 0.26)]
+	var tree: bool = k in PlantModels.TREES
+	var spots := [Vector3.ZERO] if k == "veil" or tree else [Vector3.ZERO, Vector3(0.38, 0, 0.18), Vector3(-0.32, 0, 0.26)]
 	for i in spots.size():
 		var n := Node3D.new()
 		n.position = spots[i]
 		n.rotation.y = rng.randf() * TAU
-		n.scale = Vector3.ONE * (1.0 if i == 0 else 0.7)
+		# A whole tree is shown as a small model of itself on the stand.
+		n.scale = Vector3.ONE * (1.0 if i == 0 else 0.7) * ((0.17 if k == "parasol" else 0.13) if tree else 1.0)
 		_plant.add_child(n)
 		PlantModels.build(k, n, "thriving", _night, rng)
 

@@ -12,7 +12,7 @@ const SHIP := Vector2(0, 0)
 const BASIN := Vector2(26, 24)
 ## Lower hollow south of the basin: the second lake (Chapter 5) fills it.
 const LOWER := Vector2(30, 63)
-const LOWER_R := 12.0
+const LOWER_R := 16.0
 const LOWER_DEPTH := 2.6
 const MESA := Vector2(52, -48)
 const MESA_TOP := 5.5

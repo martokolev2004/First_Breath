@@ -5,8 +5,7 @@ extends "res://tests/playthrough_ch2.gd"
 
 
 func flag_pos(p: String) -> Vector3:
-	var q := Habitat.patch_pos(p) + Vector2(0.0, -float(Habitat.PATCHES[p]["r"]) * 0.2)
-	return Chapter3.ground(q)
+	return Chapter3.ground(Habitat.flag_xz(p))
 
 
 func use_patch(p: String) -> bool:

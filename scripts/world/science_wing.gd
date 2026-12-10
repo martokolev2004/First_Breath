@@ -526,7 +526,7 @@ func _refresh_tray() -> void:
 		if in_tray:
 			# A later species raised in the tray: its real model, growing with the batch.
 			var pn := Node3D.new()
-			pn.scale = Vector3.ONE * (0.15 + 0.35 * Chapter3.tray_progress())
+			pn.scale = Vector3.ONE * (0.15 + 0.35 * Chapter3.tray_progress()) * (0.12 if tk in PlantModels.TREES else 1.0)
 			_tray.add_child(pn)
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 31
