@@ -35,6 +35,9 @@ var _outside_glow: MeshInstance3D
 var _outside_dust: CPUParticles3D
 var _shutter: Node3D
 var _shutter_body: StaticBody3D
+var _garage_leds: Array[StandardMaterial3D] = []
+var _garage_screen: StandardMaterial3D
+var _crane: Node3D
 var _bay_light: OmniLight3D
 var _bay_roof: MeshInstance3D
 var _heavy: HeavyRobot
@@ -657,6 +660,7 @@ func _build_bay() -> void:
 	for k in 7:
 		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-18.8 + k * 0.4, 2.4 + (0.15 if k % 2 == 0 else -0.1), gz + 0.2), Vector3(0, 0, 12.0 * (k - 3)))
 	Build.label3d(self, "GARAGE", Vector3(-17.0, 3.4, gz + 0.12), 44, Color(1.0, 0.85, 0.5))
+	_garage_kit(x0, gz, hz, dark, steel, hazard)
 	# Second stall: MX-3, the mining unit, (chapter 4).
 	add_child(Ch4Interior.new())
 	# Cargo hold: numbered floor slots for the crates, shelves along the north side of
@@ -689,7 +693,9 @@ func _build_bay() -> void:
 	for i in 6:
 		Build.box(_shutter, Vector3(0.22, 0.12, 0.4), hazard, Vector3(0.02, 0.6, -1.6 + i * 0.65), Vector3(40, 0, 0))
 	_shutter_body = Build.static_box(self, Vector3(0.4, 5, 4.0), Vector3(-8.2, 2.5, -1.0))
-	Build.label3d(self, "GARAGE · CARGO", Vector3(-7.95, 3.6, -1.0), 30, Color(1.0, 0.85, 0.5)).rotation_degrees = Vector3(0, 90, 0)
+	# Housing the shutter rolls up into, so it never stands above the walls.
+	Build.box(self, Vector3(0.5, 0.42, 4.2), wall_mat, Vector3(-8.15, 3.75, -1.0))
+	Build.box(self, Vector3(0.52, 0.06, 4.2), hazard, Vector3(-8.15, 3.52, -1.0))
 	# Heavy robot (leaves through the outer door once it is woken in Chapter 2).
 	_heavy = HeavyRobot.new()
 	_heavy.position = hp
@@ -707,6 +713,73 @@ func _build_bay() -> void:
 	add_child(_crates)
 	Interactable.make(self, "cargo_bay", "Garage and cargo hold", ShipLayout.BAY_DOOR, 1.8,
 		"Garage and cargo hold. Something large inside: thermal signature cold, mass about nine tonnes.")
+
+
+## Garage equipment along the west wall and overhead, so the garage looks like a working
+## garage even when the machines are out: a battery charging rack, stacked spare track
+## sections, a maintenance bench with a parts washer, oil drums, a hose reel, a status
+## screen and an overhead crane with a hook between the two stalls.
+func _garage_kit(x0: float, gz: float, hz: float, dark: Material, steel: Material, hazard: Material) -> void:
+	var wx := x0 + 0.55
+	var orange := Mats.solid(Color(0.92, 0.5, 0.15), 0.5, 0.2)
+	# Battery charging rack: six packs on two shelves, each with a charge light.
+	var bz := gz + 1.6
+	for tier in 2:
+		Build.box(self, Vector3(0.8, 0.06, 2.4), steel, Vector3(wx, 0.4 + tier * 0.75, bz))
+		for k in 3:
+			var c := Vector3(wx, 0.62 + tier * 0.75, bz - 0.75 + k * 0.75)
+			Build.box(self, Vector3(0.6, 0.38, 0.5), Mats.solid(Color(0.2, 0.32, 0.45), 0.5, 0.3), c)
+			var led := Mats.emissive(Color(0.4, 1.0, 0.6) if (k + tier) % 3 != 0 else Color(1.0, 0.75, 0.2), 0.0)
+			_garage_leds.append(led)
+			Build.box(self, Vector3(0.04, 0.08, 0.2), led, c + Vector3(0.31, 0.08, 0))
+	for z in [bz - 1.2, bz + 1.2]:
+		Build.box(self, Vector3(0.06, 1.6, 0.06), steel, Vector3(wx, 0.8, z))
+	Build.static_box(self, Vector3(0.9, 1.6, 2.5), Vector3(wx, 0.8, bz))
+	# Spare track sections stacked on a pallet.
+	var tz := gz + 4.1
+	Build.box(self, Vector3(1.0, 0.12, 1.2), Mats.solid(Color(0.5, 0.38, 0.25), 0.9), Vector3(wx + 0.1, 0.06, tz))
+	for k in 4:
+		Build.box(self, Vector3(0.9, 0.13, 1.05), dark, Vector3(wx + 0.1, 0.19 + k * 0.14, tz), Vector3(0, 8.0 * (k % 2), 0))
+		for j in 5:
+			Build.box(self, Vector3(0.92, 0.04, 0.06), steel, Vector3(wx + 0.1, 0.26 + k * 0.14, tz - 0.42 + j * 0.21), Vector3(0, 8.0 * (k % 2), 0))
+	Build.static_box(self, Vector3(1.0, 0.8, 1.2), Vector3(wx + 0.1, 0.4, tz))
+	# Maintenance bench with a vice, a parts washer and a lamp.
+	var mz := gz + 6.6
+	Build.box(self, Vector3(0.9, 0.08, 2.2), Mats.solid(Color(0.62, 0.64, 0.66), 0.35, 0.5), Vector3(wx + 0.05, 0.9, mz))
+	Build.box(self, Vector3(0.8, 0.82, 2.0), Mats.solid(Color(0.75, 0.2, 0.15), 0.5, 0.2), Vector3(wx + 0.05, 0.45, mz))
+	for k in 4:
+		Build.box(self, Vector3(0.02, 0.16, 0.85), dark, Vector3(wx + 0.46, 0.2 + k * 0.19, mz - 0.5))
+	Build.box(self, Vector3(0.6, 0.35, 0.7), Mats.solid(Color(0.3, 0.5, 0.35), 0.5, 0.3), Vector3(wx + 0.05, 1.12, mz + 0.55))
+	Build.box(self, Vector3(0.5, 0.02, 0.6), Mats.glass(Color(0.5, 0.8, 1.0), 0.5), Vector3(wx + 0.05, 1.3, mz + 0.55))
+	Build.box(self, Vector3(0.25, 0.14, 0.3), Mats.solid(Color(0.25, 0.4, 0.6), 0.5, 0.4), Vector3(wx + 0.1, 1.01, mz - 0.7))
+	Build.segment(self, Vector3(wx - 0.2, 0.94, mz - 0.1), Vector3(wx - 0.1, 1.6, mz - 0.2), 0.02, dark)
+	Build.cyl(self, 0.06, 0.11, 0.12, hazard, Vector3(wx, 1.6, mz - 0.25), Vector3(0, 0, -30), 10)
+	Build.static_box(self, Vector3(0.9, 1.0, 2.2), Vector3(wx + 0.05, 0.5, mz))
+	# Oil drums by the partition.
+	var dz := hz - 0.6
+	for k in 3:
+		var dc := Vector3(wx + 0.05 + (k % 2) * 0.55, 0.45, dz - 0.6 * k)
+		Build.cyl(self, 0.28, 0.28, 0.9, [orange, Mats.solid(Color(0.2, 0.45, 0.65), 0.5, 0.2), orange][k], dc, Vector3.ZERO, 14)
+		Build.torus(self, 0.27, 0.3, dark, dc + Vector3(0, 0.2, 0))
+		Build.torus(self, 0.27, 0.3, dark, dc + Vector3(0, -0.2, 0))
+	Build.static_box(self, Vector3(1.2, 0.9, 1.8), Vector3(wx + 0.3, 0.45, dz - 0.6))
+	# Hose reel and status screen on the west wall.
+	Build.torus(self, 0.18, 0.36, Mats.solid(Color(0.85, 0.75, 0.15), 0.6), Vector3(x0 + 0.08, 2.2, gz + 4.1), Vector3(0, 0, 90))
+	Build.box(self, Vector3(0.06, 0.7, 1.1), dark, Vector3(x0 + 0.05, 2.4, gz + 6.6))
+	_garage_screen = Mats.emissive(Color(0.35, 0.8, 1.0), 0.0)
+	Build.box(self, Vector3(0.02, 0.58, 0.98), _garage_screen, Vector3(x0 + 0.09, 2.4, gz + 6.6))
+	var scr := Build.label3d(self, "BAY STATUS\nCHARGERS  OK\nCRANE  READY", Vector3(x0 + 0.11, 2.4, gz + 6.6), 26, Color(0.85, 0.97, 1.0), 0.004)
+	scr.rotation_degrees = Vector3(0, 90, 0)
+	# Overhead crane: a beam across the garage between the stalls, a trolley and a hook.
+	var cz := -4.6
+	Build.box(self, Vector3(-8.5 - x0, 0.22, 0.3), hazard, Vector3((x0 - 8.5) * 0.5, 3.92, cz))
+	_crane = Node3D.new()
+	_crane.position = Vector3(-15.0, 3.77, cz)
+	add_child(_crane)
+	Build.box(_crane, Vector3(0.6, 0.2, 0.5), dark, Vector3.ZERO)
+	Build.segment(_crane, Vector3(0, -0.1, 0), Vector3(0, -1.2, 0), 0.015, steel)
+	Build.box(_crane, Vector3(0.22, 0.22, 0.16), hazard, Vector3(0, -1.3, 0))
+	Build.torus(_crane, 0.06, 0.1, steel, Vector3(0, -1.48, 0), Vector3(90, 0, 0))
 
 
 ## Floor slot for the i-th crate in the cargo hold (two rows of four).
@@ -870,14 +943,16 @@ func _apply_bay(animate: bool) -> void:
 		Audio.play("servo", 0.0, 0.5)
 		var tw := create_tween()
 		tw.set_parallel(true)
-		tw.tween_property(_shutter, "position:y", 3.4, 3.0).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(_shutter, "position:y", 3.5, 3.0).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(_shutter, "scale:y", 0.08, 3.0).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(_bay_light, "light_energy", 1.6, 2.0)
 		tw.tween_property(_hold_light, "light_energy", 1.2, 2.0)
 		tw.chain().tween_callback(func() -> void: Audio.play("clunk", -4.0))
 		tw.tween_callback(func() -> void: _bay_roof.visible = false)
 	else:
 		_bay_roof.visible = not open
-		_shutter.position.y = 3.4 if open else 0.0
+		_shutter.position.y = 3.5 if open else 0.0
+		_shutter.scale.y = 0.08 if open else 1.0
 		_bay_light.light_energy = 1.6 if open else 0.0
 		_hold_light.light_energy = 1.2 if open else 0.0
 
@@ -916,6 +991,12 @@ func _process(delta: float) -> void:
 		_work_light.light_energy = 0.9 if powered else 0.0
 		_fab_glow.emission_energy_multiplier = (0.8 + 0.6 * sin(_t * 2.0)) if powered else 0.0
 		_update_workshop(delta, powered)
+		for i in _garage_leds.size():
+			var blink := Settings.reduced_flashes or fmod(_t * 0.8 + i * 0.37, 2.0) < 1.5
+			_garage_leds[i].emission_energy_multiplier = (1.8 if blink else 0.4) if powered else 0.0
+		_garage_screen.emission_energy_multiplier = 0.8 if powered else 0.0
+		if powered and not Settings.reduced_motion:
+			_crane.position.x = -15.0 + sin(_t * 0.12) * 4.0
 	_grace = maxf(_grace - delta, 0.0)
 	if not GameState.has_flag(Mission.AUX):
 		# Chase pattern on the emergency markers toward the panel.
