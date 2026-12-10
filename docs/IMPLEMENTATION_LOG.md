@@ -529,3 +529,6 @@
   mast with a hook block, weld sparks and glow.
 - **[R]** calls R-2 to follow / wait from anywhere outside; R-2 follows on its own after loading ore,
   crates or parts. The storm drill restores follow afterwards.
+- **Automatic pump and the fabricator**: in automatic mode (from Chapter 3) the pump now pauses
+  while the fabricator needs the power and restarts by itself afterwards, instead of tripping its
+  breaker and staying off until reset by hand. A trip left over in an older save clears itself.

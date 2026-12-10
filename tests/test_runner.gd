@@ -1126,6 +1126,28 @@ func _chapter4() -> void:
 
 
 func _drills() -> void:
+	print("-- automatic pump: yields to the fabricator instead of tripping")
+	var wt: Dictionary = Works.w()["water"]
+	var saved := wt.duplicate(true)
+	var fab0 := int(Works.w()["fab"]["job"])
+	wt["auto"] = true
+	wt["hold"] = false
+	wt["fault"] = ""
+	wt["on"] = true
+	wt["lake"] = 100.0
+	Works.w()["fab"]["job"] = 999999
+	Works._step_water(1.0)
+	check(Works.pump_fault() == "" and not Works.pump_on(), "auto pump pauses for the fabricator, no trip")
+	Works.w()["fab"]["job"] = 0
+	Works._step_water(1.0)
+	check(Works.pump_on(), "auto pump restarts once the fabricator is idle")
+	wt["on"] = false
+	wt["fault"] = "power"
+	Works._step_water(1.0)
+	check(Works.pump_fault() == "" and Works.pump_on(), "a stuck power trip clears itself in automatic mode")
+	for k in saved:
+		wt[k] = saved[k]
+	Works.w()["fab"]["job"] = fab0
 	print("-- the heavy unit drives round planted beds, rocks and the lake")
 	var blk := Works.path_blockers()
 	var crossed := 0

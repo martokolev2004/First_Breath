@@ -840,6 +840,11 @@ func _step_water(dt: float) -> bool:
 	var src := float(wt["source"])
 	wt["source"] = minf(src + SOURCE_RECHARGE * dt, SOURCE_START)
 	wt["flow"] = 0.0
+	# Automatic mode (from Chapter 3) manages its own breaker: a power trip clears itself once
+	# the load allows the pump again (older saves could be left stuck on a trip).
+	if bool(wt.get("auto", false)) and str(wt["fault"]) == "power" and float(power_load()["total"]) + LOAD_PUMP <= POWER_CAP:
+		wt["fault"] = ""
+		Mission.toast.emit("Pump breaker reset automatically: the load is back under the limit.", "info")
 	# Automatic top-up (from Chapter 3): the pump restarts itself when the lake runs low.
 	if bool(wt.get("auto", false)) and not bool(wt["on"]) and not bool(wt.get("hold", false)) and str(wt["fault"]) == "" and pipeline_complete() \
 			and lake < LAKE_TARGET * 0.9 and float(power_load()["total"]) + LOAD_PUMP <= POWER_CAP:
@@ -848,6 +853,12 @@ func _step_water(dt: float) -> bool:
 		wt["on"] = false  # automatic mode rests the pump once the lake is well above target
 	if bool(wt["on"]):
 		var pw := power_load()
+		if float(pw["total"]) > POWER_CAP and bool(wt.get("auto", false)):
+			# Automatic mode yields to the fabricator instead of tripping, and resumes after.
+			wt["on"] = false
+			wt["flow"] = 0.0
+			changed.emit()
+			return true
 		if float(pw["total"]) > POWER_CAP:
 			wt["on"] = false
 			wt["fault"] = "power"
