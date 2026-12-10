@@ -606,7 +606,7 @@ func can_cut() -> String:
 	if stage() + 1 > int(m()["supported"]):
 		return "Fractured rock ahead: the ceiling needs ferrolite supports (support beam ×2) before the next cut."
 	if chute() > HOPPER_FULL:
-		return "The chute is full (%d ore). Haul ore home with R-2 first." % chute()
+		return "The chute is full (%d ore). Haul it to the foundry with R-2 first." % chute()
 	return ""
 
 
@@ -814,7 +814,7 @@ func _furnace() -> Dictionary:
 	var n := mini(inv("ore"), 6)
 	n -= n % 2
 	if n < 2:
-		return {"ok": false, "reason": "The furnace takes ore two at a time; storage holds %d. Haul ore home from the mine." % inv("ore")}
+		return {"ok": false, "reason": "The furnace takes ore two at a time; storage holds %d. Haul ore from the mine to the foundry hopper." % inv("ore")}
 	Works.add_items({"ore": -n})
 	var fz := furnace()
 	fz["mode"] = "smelt"
@@ -1472,7 +1472,7 @@ func _cut_objective(title: String) -> Dictionary:
 		return {"title": "MX-3 cutting drift stage %d (%d%%)" % [stage() + 1, int(mx_progress() * 100.0)], "scene": "exterior", "target": ground(MOUTH), "marker": false,
 			"hint": "About %d minutes per stage. It stops for storms. Rest at the terminal or haul ore meanwhile." % int(cut_minutes())}
 	if chute() > HOPPER_FULL or rover_ore() > 0:
-		return _haul_objective("Haul ore home: the chute is full")
+		return _haul_objective("Chute full: haul ore to the foundry")
 	return {"title": title, "scene": "exterior", "target": ground(MOUTH), "marker": true,
 		"hint": "[E] at the drift mouth on the ridge. The MX-3 cuts the stage and tips the ore into the chute."}
 
@@ -1517,7 +1517,7 @@ func _ingots_objective(n: int) -> Dictionary:
 		return {"title": "Smelt ore at the foundry", "scene": "exterior", "target": foundry_g(L_FURNACE), "marker": true,
 			"hint": "The foundry module stands north-east of the ship. [E] at the furnace: two ore make one ingot."}
 	if rover_ore() > 0 or chute() > 0:
-		return _haul_objective("Haul ore home for the furnace")
+		return _haul_objective("Haul ore to the foundry")
 	return _cut_objective("Cut another stage of the drift for more ore")
 
 

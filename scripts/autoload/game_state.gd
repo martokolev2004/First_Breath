@@ -7,6 +7,7 @@ signal journal_added(entry: Dictionary)
 signal campaign_started
 
 const SAVE_VERSION := 3
+const CHAPTER_NAMES := ["The Last Signal", "The Dry Bore", "Something Green", "Deep Iron"]
 const START_CLOCK := 7.0 * 60.0 + 20.0  # Sol 1, 07:20 in game minutes
 const TIME_SCALE := 1.0 / 6.0  # game minutes per real second (10 game seconds per second)
 const LOW_CHARGE := 25.0

@@ -163,7 +163,7 @@ func _build_title() -> void:
 	name_label.add_theme_color_override("font_outline_color", Color(0.3, 0.15, 0.08))
 	name_label.add_theme_constant_override("outline_size", 10)
 	v.add_child(name_label)
-	v.add_child(UITheme.label("Chapter 1 — The Last Signal  ·  Chapter 2 — The Dry Bore", 22, UITheme.AMBER))
+	v.add_child(UITheme.label("A lander alone on a red world", 22, UITheme.AMBER))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 24)
 	v.add_child(gap)
@@ -197,7 +197,10 @@ func refresh_title() -> void:
 		for info in SaveSystem.list_slots():
 			if info["slot"] == slot:
 				var s: Dictionary = info["summary"]
-				_title_status.text = "%s — %s — %s" % [info["name"], s.get("clock_text", ""), s.get("objective", "")]
+				var ch := int(s.get("chapter", 1))
+				var names: Array = GameState.CHAPTER_NAMES
+				var cname: String = names[clampi(ch, 1, names.size()) - 1]
+				_title_status.text = "Chapter %d · %s — %s\n%s" % [ch, cname, s.get("clock_text", ""), s.get("objective", "")]
 	if main != null and main.dev_mode:
 		_title_status.text += "\n[DEV MODE: saves go to user://dev_saves, F1 opens stage jumps]"
 	if not _continue_btn.disabled:
