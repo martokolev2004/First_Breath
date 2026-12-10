@@ -844,6 +844,8 @@ func _chapter3() -> void:
 	tend_weather()
 	var oh: Dictionary = Mission.objective()
 	check(str(oh["title"]) != "Chapter 3 complete" or str(oh["hint"]).contains("5 ship parts"), "the open-play hint mentions the side task: %s" % str(oh))
+	# R-2 may be on its storm drill (into the garage and back): this test takes it out of it.
+	Habitat.rover()["storm"] = ""
 	var pq: Vector2 = Chapter3.PARTS["plate"]["pos"]
 	Habitat.rover()["cargo"] = ""
 	Habitat.set_rover_pos(Vector2(80, 80))
@@ -891,6 +893,8 @@ func _chapter3() -> void:
 	check(arrived and deepest < 0.4, "heavy unit drives round the lake, not through it (deepest %.2f m)" % deepest)
 	check(Works.water_depth(bsn) > 1.0 and Works.water_depth(bsn + Vector2(30, 0)) == 0.0, "water depth: deep in the middle, none on dry ground")
 	check(Works.water_depth(Chapter3.lake_shore()) < 0.12, "the water point is at the edge, not in deep water")
+
+	_drills()
 
 	print("-- version 2 saves load with Chapter 3 defaults")
 	var old := GameState.default_data("standard")
@@ -1099,3 +1103,56 @@ func _chapter4() -> void:
 	Mission.complete_dialogue("ch4_final")
 	check(GameState.has_flag(Chapter4.CH4) and done[0], "Chapter 4 completes")
 	check(str(Mission.objective()["title"]) == "Chapter 4 complete", "open play after chapter 4")
+
+
+func _drills() -> void:
+	print("-- the heavy unit drives round planted beds, rocks and the lake")
+	var blk := Works.path_blockers()
+	var crossed := 0
+	for to: Vector2 in [Vector2(60, 24), Vector2(58, 48), Chapter4.MX_MINE, Habitat.RELAY, Vector2(30, -40)]:
+		var p := WorldLayout.HEAVY_HOME
+		var n := 0
+		while p.distance_to(to) > 0.1 and n < 300:
+			var via := Works.next_waypoint(p, to, "probe")
+			var d := via - p
+			p = p + d.normalized() * minf(d.length(), 2.0) if d.length() > 0.001 else via
+			for c: Dictionary in blk:
+				var cp: Vector2 = c["pos"]
+				if p.distance_to(cp) < float(c["r"]) - 0.05 and to.distance_to(cp) > float(c["r"]) + 1.5:
+					crossed += 1
+			n += 1
+		check(p.distance_to(to) <= 0.1, "path reaches %s (%d steps)" % [to, n])
+	check(crossed == 0, "no step inside a bed, rock or the lake (%d)" % crossed)
+
+	print("-- the rover's landing pod: crates, then scrap")
+	check(Chapter3.pod_state() == "full", "the pod still holds the supply crates")
+	Habitat.rover()["follow"] = false
+	Habitat.rover()["goto"] = []
+	Habitat.set_rover_pos(WorldLayout.HEAVY_HOME + Vector2(-30, 0))
+	check(Mission.availability("pod") != "", "the pod wants R-2 beside it")
+	Habitat.set_rover_pos(Habitat.LANDING + Vector2(-2.0, 2.0))
+	check(_ok("pod") and Chapter3.pod_state() == "loaded", "R-2's arm lifts the crates out")
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(1.5, 1.5))
+	var alloy := Works.inv("alloy")
+	check(_ok("loader") and Chapter3.pod_state() == "empty", "crates unloaded at the cargo pad")
+	check(Works.inv("alloy") == alloy + 2, "supplies in stock (alloy %d → %d)" % [alloy, Works.inv("alloy")])
+	check(_ok("pod") and Works.has_open("salvage_pod"), "the empty pod is ordered cut up")
+	run_until(func() -> bool: return Chapter3.pod_state() == "gone", 300.0)
+	check(Chapter3.pod_state() == "gone" and Works.inv("alloy") == alloy + 4, "pod cut up for metal")
+
+	print("-- storms: R-2 drives itself into the garage and back")
+	_calm()
+	Habitat.rover()["follow"] = true
+	Habitat.set_rover_pos(Vector2(40, 10))
+	Weather.s()["next"] = GameState.clock()
+	run_until(func() -> bool: return Weather.pending(), 5.0)
+	check(Weather.rover_storm() == "going" and not bool(Habitat.rover()["follow"]), "on the forecast R-2 heads for the garage")
+	run_until(func() -> bool: return Weather.rover_storm() == "in", 60.0)
+	check(Weather.rover_storm() == "in", "R-2 is in the garage before the storm")
+	check(not Habitat.rover_near(Habitat.rover_pos(), 1.0), "a sheltering R-2 is not out in the field")
+	check(not bool(Mission.act("rover_bay").get("ok", false)), "the bay post waits while it shelters")
+	tend_storms = true
+	run_until(func() -> bool: return Weather.rover_storm() == "", 900.0)
+
+	check(Weather.rover_storm() == "" and Habitat.rover_near(Habitat.ROVER_PARK, 0.5), "after the storm R-2 is back in its bay")
+	check(Chapter3.rover_parked(), "and waits there to be called out")

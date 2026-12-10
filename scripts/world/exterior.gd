@@ -533,12 +533,36 @@ func _process(delta: float) -> void:
 	_nav_t += delta
 	_water_hazard(delta)
 	_update_hatch(delta)
+	_update_garage(delta)
 	var nav: OmniLight3D = ship["nav"]
 	nav.light_energy = 1.2 if (Settings.reduced_flashes or fmod(_nav_t, 2.0) < 0.3) else 0.1
 
 
 var _storm: CPUParticles3D
 var _hatch_open := 1.0  # E-1 usually arrives through it, so it starts open
+
+
+var _garage_open := 0.0
+
+
+## The garage shutter rolls up while the heavy unit or R-2 drives through it, amber lamps
+## flashing while it moves.
+func _update_garage(delta: float) -> void:
+	var g: Node3D = ship.get("garage")
+	if g == null:
+		return
+	var want := 0.0
+	if (props != null and props.garage_busy()) or (props3 != null and props3.garage_busy()):
+		want = 1.0
+	var moving := not is_equal_approx(_garage_open, want)
+	_garage_open = move_toward(_garage_open, want, delta * 0.8)
+	var e := _garage_open * _garage_open * (3.0 - 2.0 * _garage_open)
+	var shutter: Node3D = g.get_meta("shutter")
+	shutter.position.y = 1.85 + e * 1.7
+	shutter.scale.y = maxf(1.0 - e * 0.94, 0.06)
+	var lamp: StandardMaterial3D = g.get_meta("lamp")
+	var busy := moving or want > 0.0
+	lamp.emission_energy_multiplier = (2.5 if fmod(_nav_t * 2.0, 1.0) < 0.5 else 0.3) if busy else 0.0
 
 
 ## The ship's hatch slides up when E-1 is near the ramp and closes behind it when it

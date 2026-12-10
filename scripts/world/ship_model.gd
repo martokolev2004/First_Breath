@@ -13,6 +13,9 @@ const DARK := Color(0.12, 0.12, 0.13)
 const SHIELD := Color(0.3, 0.28, 0.27)
 
 ## Nozzle exit centres in the body's space (the intro hangs flames off these).
+## The garage door: a roller shutter in a collar on the south flank, west of the ramp. The heavy
+## unit and R-2 drive in here before a storm.
+const GARAGE_X := -3.6
 const NOZZLES := [Vector3(-12.3, 2.5, -1.9), Vector3(-12.3, 2.5, 1.9), Vector3(-12.3, 5.1, -1.9), Vector3(-12.3, 5.1, 1.9)]
 
 
@@ -155,6 +158,9 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 		for k in 3:
 			Build.box(door_panel, Vector3(2.3, 0.05, 0.17), panel, Vector3(0, -0.45 + k * 0.5, 0.02))
 		Build.omni(root, Vector3(3.0, 2.6, 4.6), Color(1.0, 0.86, 0.62), 0.0, 5.0).name = "DoorLight"
+	var garage_door: Node3D = null
+	if with_ramp:
+		garage_door = _garage(root, hull, panel, accent, dark, copper)
 	var lights := []
 	var ramp_node: MeshInstance3D = null
 	if with_ramp:
@@ -169,4 +175,55 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 		lights.append(flood)
 	var nav := Build.omni(body, Vector3(-8.0, 10.0, 0), Color(1.0, 0.25, 0.2), 1.0, 6.0)
 	Build.sphere(body, 0.18, Mats.emissive(Color(1.0, 0.25, 0.2), 3.0), Vector3(-9.8, 10.05, 0), Vector3.ONE, 8)
-	return {"root": root, "body": body, "door_glow": door_glow, "hatch": door_panel, "lights": lights, "nav": nav, "ramp": ramp_node, "engine_glow": glow}
+	return {"root": root, "body": body, "door_glow": door_glow, "hatch": door_panel, "lights": lights, "nav": nav, "ramp": ramp_node, "engine_glow": glow, "garage": garage_door}
+
+
+## Garage collar on the south flank: hull-white jambs and lintel standing proud of the belly,
+## hazard-striped edges, a lit bay behind, a roller shutter (returned; the exterior rolls it up)
+## and a short steel apron down to the sand.
+static func _garage(root: Node3D, hull: Material, panel: Material, accent: Material, dark: Material, copper: Material) -> Node3D:
+	var gx := GARAGE_X
+	var yellow := Mats.solid(Color(0.96, 0.78, 0.12), 0.6)
+	var g := Node3D.new()
+	g.name = "Garage"
+	root.add_child(g)
+	# Lit bay floor and back wall seen through the open door.
+	Build.box(g, Vector3(3.3, 3.7, 0.1), Mats.emissive(Color(0.95, 0.85, 0.65), 0.35), Vector3(gx, 1.9, 1.6))
+	Build.box(g, Vector3(3.3, 0.1, 2.8), Mats.solid(Color(0.35, 0.34, 0.33), 0.7), Vector3(gx, 0.05, 3.0))
+	for k in 3:
+		Build.box(g, Vector3(3.3, 0.02, 0.12), yellow, Vector3(gx, 0.11, 2.0 + k * 0.9))
+	# Collar: lintel, jambs and a copper band.
+	Build.box(g, Vector3(4.3, 0.6, 2.9), hull, Vector3(gx, 4.05, 3.0))
+	Build.box(g, Vector3(4.0, 0.14, 2.95), copper, Vector3(gx, 3.72, 3.02))
+	for sd: float in [-1.0, 1.0]:
+		Build.box(g, Vector3(0.5, 4.0, 2.9), hull, Vector3(gx + 1.9 * sd, 2.0, 3.0))
+		for k in 7:
+			Build.box(g, Vector3(0.06, 0.32, 0.04), yellow if k % 2 == 0 else dark, Vector3(gx + 1.66 * sd, 0.3 + k * 0.5, 4.47), Vector3(0, 0, 35.0 * sd))
+		# Amber warning lamp on each jamb.
+		Build.box(g, Vector3(0.18, 0.18, 0.12), dark, Vector3(gx + 1.9 * sd, 3.45, 4.5))
+	Build.box(g, Vector3(4.3, 0.08, 0.06), accent, Vector3(gx, 3.76, 4.48))
+	var lbl := Build.label3d(g, "GARAGE", Vector3(gx, 4.05, 4.47), 90, Color(0.22, 0.24, 0.27), 0.008)
+	lbl.outline_size = 0
+	var lamp := Mats.emissive(Color(1.0, 0.62, 0.1), 0.0)
+	g.set_meta("lamp", lamp)
+	for sd: float in [-1.0, 1.0]:
+		Build.box(g, Vector3(0.14, 0.14, 0.04), lamp, Vector3(gx + 1.9 * sd, 3.45, 4.57))
+	# Steel apron down to the sand, ribbed.
+	var top := Vector3(gx, 0.12, 4.45)
+	var foot := Vector3(gx, Terrain.height(gx, 6.4) - 0.04, 6.4)
+	var ang := rad_to_deg(atan2(top.y - foot.y, foot.z - top.z))
+	Build.box(g, Vector3(3.3, 0.12, top.distance_to(foot)), panel, (top + foot) * 0.5, Vector3(ang, 0, 0))
+	for k in 5:
+		Build.box(g, Vector3(3.2, 0.04, 0.06), dark, top.lerp(foot, (k + 0.5) / 5.0) + Vector3(0, 0.07, 0), Vector3(ang, 0, 0))
+	# The roller shutter: slats on a node the exterior moves up and squashes into its drum.
+	var shutter := Node3D.new()
+	shutter.name = "Shutter"
+	shutter.position = Vector3(gx, 1.85, 4.42)
+	g.add_child(shutter)
+	Build.box(shutter, Vector3(3.35, 3.7, 0.08), hull, Vector3.ZERO)
+	for k in 12:
+		Build.box(shutter, Vector3(3.3, 0.04, 0.1), panel, Vector3(0, -1.7 + k * 0.3, 0.02))
+	Build.box(shutter, Vector3(3.35, 0.18, 0.12), accent, Vector3(0, -1.76, 0.02))
+	g.set_meta("shutter", shutter)
+	Build.static_box(g, Vector3(4.3, 4.2, 2.9), Vector3(gx, 2.1, 3.0))
+	return g

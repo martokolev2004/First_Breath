@@ -79,9 +79,10 @@ func schedule(minutes: float) -> void:
 
 # ------------------------------------------------------------------ stepping
 
-func step(_minutes: float) -> void:
+func step(minutes: float) -> void:
 	if not GameState.active or GameState.data.is_empty():
 		return
+	_step_rover(minutes)
 	var d := s()
 	var c := GameState.clock()
 	match phase():
@@ -111,8 +112,79 @@ func _forecast() -> void:
 		Mission.say("E-1", "Garage, covers, pump. Got it. Then I hide too.", "explorer")
 	Works.fault.emit("Storm warning: dust storm at %s (in %d h). Prepare: heavy unit into the garage, cover the beds, close the pump." % [
 		GameState.clock_text(float(d["start"])), int(round(LEAD / 60.0))])
+	_send_rover_in()
 	Mission.autosave_requested.emit("storm_forecast")
 	changed.emit()
+
+
+# --------------------------------------------------------------- R-2 and storms
+
+const ROVER_SPEED := 15.0  # metres per game minute when it drives itself
+
+
+## R-2's own storm drill: "" (normal), "going" (driving to the garage door), "in" (parked in
+## the garage), "out" (driving back to its bay after the storm).
+func rover_storm() -> String:
+	return str(Habitat.rover().get("storm", ""))
+
+
+func rover_sheltering() -> bool:
+	return rover_storm() != ""
+
+
+func _send_rover_in() -> void:
+	var r := Habitat.rover()
+	if str(r["state"]) != "active" or rover_storm() in ["going", "in"]:
+		return
+	r["storm"] = "going"
+	r["follow"] = false
+	r["goto"] = []
+	Mission.say("VESTA", "R-2 heard the forecast too. It is driving itself into the garage.")
+	Habitat.changed.emit()
+
+
+func _send_rover_out() -> void:
+	var r := Habitat.rover()
+	if not rover_storm() in ["going", "in"]:
+		return
+	r["storm"] = "out"
+	r["x"] = WorldLayout.GARAGE_FRONT.x
+	r["z"] = WorldLayout.GARAGE_FRONT.y
+	Habitat.changed.emit()
+
+
+func _step_rover(minutes: float) -> void:
+	var st := rover_storm()
+	if st != "going" and st != "out":
+		return
+	var r := Habitat.rover()
+	var to := WorldLayout.GARAGE_FRONT if st == "going" else Habitat.ROVER_PARK
+	var p := Habitat.rover_pos()
+	var left := ROVER_SPEED * minutes
+	var guard := 0
+	while left > 0.0 and guard < 20:
+		guard += 1
+		var via := Works.next_waypoint(p, to, "rover")
+		var d := via - p
+		if d.length() <= left:
+			left -= d.length()
+			p = via
+			if via == to:
+				break
+		else:
+			p += d.normalized() * left
+			r["yaw"] = atan2(-d.x, -d.y)
+			left = 0.0
+	r["x"] = p.x
+	r["z"] = p.y
+	if p.distance_to(to) < 0.05:
+		if st == "going":
+			r["storm"] = "in"
+			changed.emit()
+		else:
+			r["storm"] = ""
+			r["goto"] = [Habitat.ROVER_PARK.x, Habitat.ROVER_PARK.y, PI]
+		Habitat.changed.emit()
 
 
 func _rand() -> float:
@@ -139,6 +211,9 @@ func _aftermath() -> void:
 			r["dusty"] = true
 			lines.append("Heavy unit: caught outside. Lost %d%% charge; its air filters are packed with dust and it will not work until they are cleaned." % int(ROBOT_LOSS))
 		r["shelter"] = false
+	if rover_storm() in ["going", "in"]:
+		lines.append("R-2: safe in the garage; it drives back to its bay.")
+		_send_rover_out()
 	# Beds: covered ones are fine; open ones are sandblasted.
 	var lost := 0.0
 	var hurt := []

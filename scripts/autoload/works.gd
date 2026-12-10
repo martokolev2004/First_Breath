@@ -58,6 +58,8 @@ const KINDS := {
 		"phases": [["Trenching at the shore", 4.0], ["Fitting the manifold", 5.0], ["Laying the feed line to the ship", 4.0]]},
 	"install_relay": {"label": "Lay the relay line to the far beds", "unit": "robot", "drain": 1.2,
 		"phases": [["Trenching east from the manifold", 6.0], ["Fitting the relay pump", 4.0]]},
+	"salvage_pod": {"label": "Cut up the empty landing pod", "unit": "robot", "drain": 1.0,
+		"phases": [["Cutting the shell", 5.0], ["Stacking the panels", 3.0]]},
 	"fab_mx_core": {"label": "Fabricate the MX-3 control core", "unit": "fab", "phases": [["Printing the core", 10.0]]},
 	"fab_temp_drum": {"label": "Fabricate a temporary cutter drum", "unit": "fab", "phases": [["Printing the drum", 12.0]]},
 	"mx_track": {"label": "Lift the MX-3 for the track refit", "unit": "robot", "drain": 0.8,
@@ -502,40 +504,50 @@ func _seg_hits_rect(a: Vector2, b: Vector2, rc: Rect2) -> bool:
 	return t1 - t0 > 0.0001
 
 
-## Next point to drive at on the way from p to `to`: `to` itself when the straight line
-## is clear of the ship, otherwise the best corner of the keep-out box.
-func next_waypoint(p: Vector2, to: Vector2) -> Vector2:
-	var rc := SHIP_KEEP_OUT
-	if rc.has_point(p) or rc.has_point(to) or not _seg_hits_rect(p, to, rc):
+var _pfs: Dictionary = {}  # who -> Pathfinder (each keeps its own plan)
+var _blk: Array = []
+var _blk_at := -INF
+
+
+## Everything the big machines (heavy unit, MX-3) drive round, as circles {pos, r}:
+## boulders, the lake, beds with plants in them, and the mine's structures.
+func path_blockers() -> Array:
+	var out := _circles().duplicate()
+	if GameState.data.has("habitat"):
+		for p in Habitat.PATCH_ORDER:
+			if Habitat.plants_in(p).is_empty():
+				continue
+			var pr := float(Habitat.PATCHES[p]["r"])
+			var tot := Habitat.total_cov(p)
+			out.append({"pos": Habitat.patch_pos(p), "r": snappedf(pr * (0.55 + 0.7 * sqrt(tot)), 0.5), "name": Habitat.patch_name(p)})
+	out.append_array(Chapter4.path_blockers())
+	return out
+
+
+## Next point to drive at on the way from p to `to`: `to` itself when the straight line is
+## clear, otherwise the next corner of a path round the ship, rocks, lake and planted beds.
+## Inside the ship's box (the garage) the unit drives straight.
+func next_waypoint(p: Vector2, to: Vector2, who := "robot") -> Vector2:
+	if SHIP_KEEP_OUT.has_point(p):
 		return to
-	var m := 0.6
-	var corners := [Vector2(rc.position.x - m, rc.position.y - m), Vector2(rc.end.x + m, rc.position.y - m),
-		Vector2(rc.end.x + m, rc.end.y + m), Vector2(rc.position.x - m, rc.end.y + m)]
-	var best := to
-	var best_cost := INF
-	for i in 4:
-		var c: Vector2 = corners[i]
-		if p.distance_to(c) < 0.05 or _seg_hits_rect(p, c, rc):
-			continue
-		var cost := p.distance_to(c)
-		if _seg_hits_rect(c, to, rc):
-			# Needs one more corner: go round via a neighbour.
-			var n1: Vector2 = corners[(i + 1) % 4]
-			var n2: Vector2 = corners[(i + 3) % 4]
-			cost += minf(c.distance_to(n1) + n1.distance_to(to), c.distance_to(n2) + n2.distance_to(to))
-		else:
-			cost += c.distance_to(to)
-		if cost < best_cost:
-			best_cost = cost
-			best = c
-	return best
+	if not _pfs.has(who):
+		_pfs[who] = Pathfinder.new()
+	var pf: Pathfinder = _pfs[who]
+	# The blocker list changes slowly (plants spread, boulders cleared): refresh it every
+	# few game minutes, or at once after a load.
+	var c := GameState.clock()
+	if absf(c - _blk_at) > 5.0:
+		_blk = path_blockers()
+		_blk_at = c
+	pf.set_world(_blk, [SHIP_KEEP_OUT])
+	return pf.next(p, to)
 
 
 func _move_robot(to: Vector2, dt: float) -> bool:
 	var r: Dictionary = w()["robot"]
 	var p := robot_pos()
 	var goal := to
-	var via := _avoid(p, next_waypoint(p, to))
+	var via := next_waypoint(p, to)
 	if via != to:
 		# Head for the corner; arriving there is not arriving at the goal.
 		var dv := via - p
@@ -751,6 +763,7 @@ func _complete(j: Dictionary) -> void:
 			var cl: Array = w()["cleared"]
 			if not str(j.get("field", "saddle")) in cl:
 				cl.append(str(j.get("field", "saddle")))
+	_blk_at = -INF  # the world may have changed: re-read what to drive round
 	job_finished.emit(j)
 	var ch := get_node_or_null("/root/Chapter2")
 	if ch != null:
@@ -1026,6 +1039,19 @@ func cleared(field: String) -> bool:
 ## True when nothing solid is left in the dune saddle (tests and the route view).
 func anchor_ok_on_saddle() -> bool:
 	return _anchor_problem(WorldLayout.saddle()) == ""
+
+
+## The laid main pipe as [a, b] pairs on the ground (what R-2 climbs over).
+func pipe_segments() -> Array:
+	var out := []
+	var rt: Dictionary = w()["route"]
+	if not bool(rt.get("confirmed", false)):
+		return out
+	var pts := route_points(rt["draft"])
+	var laid := int(rt["laid"])
+	for i in range(1, mini(laid + 1, pts.size())):
+		out.append([pts[i - 1], pts[i]])
+	return out
 
 
 func route_points(anchors: Array) -> Array[Vector2]:

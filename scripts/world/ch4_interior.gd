@@ -100,12 +100,39 @@ func _sync(force: bool) -> void:
 	n = _group("stock", stock, force)
 	if n != null and ch4:
 		_build_stock(n)
+	var rv := "0"
+	if str(Habitat.rover().get("state", "")) == "active":
+		rv = "1" + ("in" if Weather.rover_storm() == "in" else "")
+	n = _group("r2", rv, force)
+	if n != null and rv != "0":
+		_build_r2(n, rv == "1in")
 	var crate := "0"
 	if ch4:
 		crate = "%s%s" % [_fl(Chapter4.MOTOR), bool(Chapter4.m()["motor_carry"])]
 	n = _group("crate", crate, force)
 	if n != null:
 		_build_crate(n, ch4 and (GameState.has_flag(Chapter4.MOTOR) or bool(Chapter4.m()["motor_carry"])))
+
+
+# ------------------------------------------------------------------ R-2
+
+## R-2's storm spot in the garage: a painted box, and R-2 itself while a storm blows.
+func _build_r2(n: Node3D, inside: bool) -> void:
+	var c := ShipLayout.ROVER_GARAGE
+	var paint := Mats.solid(Color(0.95, 0.8, 0.35), 0.8)
+	for s2: float in [-1.0, 1.0]:
+		Build.box(n, Vector3(2.8, 0.012, 0.08), paint, c + Vector3(0, 0.006, 1.0 * s2))
+		Build.box(n, Vector3(0.08, 0.012, 2.0), paint, c + Vector3(1.4 * s2, 0.006, 0))
+	var tag := Build.label3d(n, "R-2", c + Vector3(-0.9, 0.02, 0.55), 48, Color(0.95, 0.8, 0.35, 0.85), 0.01)
+	tag.rotation_degrees = Vector3(-90, 0, 0)
+	if inside:
+		var rv := Node3D.new()
+		rv.position = c
+		rv.rotation_degrees = Vector3(0, 90, 0)
+		n.add_child(rv)
+		Ch3Props.rover_shell(rv)
+		Build.static_box(n, Vector3(2.2, 1.2, 1.6), c + Vector3(0, 0.6, 0))
+		Build.label3d(n, "SHELTERING", c + Vector3(0, 2.0, 0), 20, Color(0.6, 0.9, 1.0), 0.006, true)
 
 
 # ------------------------------------------------------------------ MX-3

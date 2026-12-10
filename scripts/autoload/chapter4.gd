@@ -863,7 +863,7 @@ func step(minutes: float) -> void:
 func _drive_mx(to: Vector2, dt: float) -> bool:
 	var t := mx()
 	var p := mx_pos()
-	var via := Works.next_waypoint(p, to)
+	var via := Works.next_waypoint(p, to, "mx")
 	var d := via - p
 	var step_len := MX_SPEED * dt
 	if d.length() <= step_len:
@@ -1425,6 +1425,17 @@ func scan_env() -> String:
 
 
 # -------------------------------------------------------------------- map
+
+## Circles {pos, r} the heavy unit and the MX-3 drive round (Works.path_blockers).
+func path_blockers() -> Array:
+	var out := []
+	if not GameState.has_flag(Chapter3.CH3):
+		return out
+	out.append({"pos": OUTCROP, "r": 3.4, "name": "the rust outcrop"})
+	if GameState.has_flag(HEADFRAME):
+		out.append({"pos": CHUTE, "r": 1.8, "name": "the head-frame"})
+	return out
+
 
 func map_markers() -> Array:
 	var out := []

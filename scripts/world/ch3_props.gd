@@ -20,6 +20,12 @@ var _rover_parts_n := -1
 var _rover_wheels: Array[Node3D] = []
 var _rover_it: Interactable
 var _rover_light: StandardMaterial3D
+## R-2's storm drill as last seen, and its drive through the garage door (0..1).
+var _rv_storm_was := "?"
+## Storm covers as last built, to animate the throw (on) and the fold (off).
+var _cover_seen: Dictionary = {}
+var _rv_gar_t := 1.0
+var _rv_gar_dir := 0
 var _unfold: Dictionary = {}  # patch -> real time of the last watering
 var _t := 0.0
 var _steel: StandardMaterial3D
@@ -137,7 +143,7 @@ func _sync(force: bool) -> void:
 	if n != null:
 		_build_loader(n)
 	var rs := str(Habitat.rover()["state"])
-	n = _group("pod", rs, force)
+	n = _group("pod", rs + Chapter3.pod_state(), force)
 	if n != null:
 		_build_pod(n, rs)
 	n = _group("park", rs, force)
@@ -151,10 +157,15 @@ func _sync(force: bool) -> void:
 	if n != null and GameState.has_flag(Chapter3.PARTS_TALK):
 		_build_ship_parts(n)
 	var ore := Chapter4.rover_ore() if GameState.has_flag(Chapter4.BRIEF) else 0
-	if _rover_parts != null and _job.is_empty() and Chapter3.parts_in("rover") + ore * 100 != _rover_parts_n:
-		_rover_parts_n = Chapter3.parts_in("rover") + ore * 100
+	var crates := 1000 if Chapter3.pod_state() == "loaded" else 0
+	if _rover_parts != null and _job.is_empty() and Chapter3.parts_in("rover") + ore * 100 + crates != _rover_parts_n:
+		_rover_parts_n = Chapter3.parts_in("rover") + ore * 100 + crates
 		for c in _rover_parts.get_children():
 			c.queue_free()
+		if crates > 0:
+			var stack := Node3D.new()
+			_rover_parts.add_child(stack)
+			_crates(stack)
 		if ore > 0:
 			var pile := Node3D.new()
 			_rover_parts.add_child(pile)
@@ -199,6 +210,81 @@ func _rng_for(p: String, k: String) -> RandomNumberGenerator:
 	return r
 
 
+## Storm cover: a pale tarp tent pegged over the bed. Thrown on, it flies from E-1 as a
+## white bundle, lands in the middle of the bed and pops open into the tent, pegs last.
+func _build_cover(n: Node3D, p: String, animate: bool) -> void:
+	var c := Habitat.patch_pos(p)
+	var pr := float(Habitat.PATCHES[p]["r"])
+	var tarp := Mats.solid(Color(0.92, 0.91, 0.86), 0.9)
+	var tr := pr * 0.75
+	var centre := Chapter3.ground(c, -0.05)
+	var dome := Build.sphere(n, 1.0, tarp, centre, Vector3(tr, 0.75, tr), 16)
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Seams across the tent.
+	var seam := Mats.solid(Color(0.75, 0.73, 0.66), 0.9)
+	for k in 3:
+		var ring := Build.torus(n, 0.98, 1.0, seam, centre, Vector3(90, 60.0 * k, 0), Vector3(tr, 0.75, tr))
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if animate:
+			ring.visible = false
+			get_tree().create_timer(1.6).timeout.connect(func() -> void:
+				if is_instance_valid(ring):
+					ring.visible = true)
+	var pegs: Array[Node3D] = []
+	for k in 6:
+		var a := TAU * k / 6.0
+		var pg := Chapter3.ground(c + Vector2(cos(a), sin(a)) * tr, 0.05)
+		pegs.append(Build.cyl(n, 0.03, 0.03, 0.3, _orange, pg, Vector3.ZERO, 5))
+	if not animate:
+		return
+	# The throw: a bundle arcs from E-1 to the bed, then the tent springs open.
+	var from := player.global_position + Vector3(0, 0.9, 0)
+	var bundle := Build.sphere(n, 0.28, tarp, from, Vector3(1.0, 0.8, 1.0), 10)
+	var land := centre + Vector3(0, 0.3, 0)
+	dome.scale = Vector3(0.05, 0.05, 0.05)
+	dome.visible = false
+	for pg in pegs:
+		pg.visible = false
+	var tw := bundle.create_tween()
+	tw.tween_method(func(u: float) -> void:
+		var q := from.lerp(land, u)
+		q.y += sin(u * PI) * (2.0 + from.distance_to(land) * 0.15)
+		bundle.position = q
+		bundle.rotation = Vector3(u * 9.0, u * 5.0, 0), 0.0, 1.0, 0.7)
+	tw.tween_callback(func() -> void:
+		bundle.queue_free()
+		dome.visible = true
+		_burst(land, Color(0.95, 0.94, 0.9, 0.8), 22, 1.6, 0.08)
+		Audio.play("clunk", -10.0, 1.6))
+	var tw2 := dome.create_tween()
+	tw2.tween_interval(0.7)
+	tw2.tween_property(dome, "scale", Vector3(tr, 0.75, tr), 0.75).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	for i in pegs.size():
+		var pg := pegs[i]
+		var tw3 := pg.create_tween()
+		tw3.tween_interval(1.45 + 0.08 * i)
+		tw3.tween_callback(func() -> void: pg.visible = true)
+
+
+## Taking the cover off: the tent folds down into a bundle that hops back to E-1.
+func _fold_cover(n: Node3D, p: String) -> void:
+	var c := Habitat.patch_pos(p)
+	var tr := float(Habitat.PATCHES[p]["r"]) * 0.75
+	var tarp := Mats.solid(Color(0.92, 0.91, 0.86), 0.9)
+	var centre := Chapter3.ground(c, -0.05)
+	var dome := Build.sphere(n, 1.0, tarp, centre, Vector3(tr, 0.75, tr), 16)
+	var tw := dome.create_tween()
+	tw.tween_property(dome, "scale", Vector3(0.28, 0.24, 0.28), 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(dome, "position", centre + Vector3(0, 0.3, 0), 0.1)
+	var to := player.global_position + Vector3(0, 0.9, 0)
+	var start := centre + Vector3(0, 0.3, 0)
+	tw.tween_method(func(u: float) -> void:
+		var q := start.lerp(to, u)
+		q.y += sin(u * PI) * 1.6
+		dome.position = q, 0.0, 1.0, 0.55)
+	tw.tween_callback(dome.queue_free)
+
+
 func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 	var plants := Habitat.plants_in(p)
 	if plants.is_empty():
@@ -208,17 +294,16 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 	var tot := Habitat.total_cov(p)
 	if tot > 0.02:
 		n.add_child(_ground_patch(c, pr * (0.55 + 0.7 * sqrt(tot)), clampf(0.35 + tot * 1.4, 0.0, 1.0)))
-	if Weather.is_covered(p):
-		# Storm cover: a pale tarp tent pegged over the bed.
-		var tarp := Mats.solid(Color(0.82, 0.8, 0.72), 0.9)
-		var tr := pr * 0.75
-		var dome := Build.sphere(n, 1.0, tarp, Chapter3.ground(c, -0.05), Vector3(tr, 0.75, tr), 16)
-		dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		for k in 6:
-			var a := TAU * k / 6.0
-			var pg := Chapter3.ground(c + Vector2(cos(a), sin(a)) * tr, 0.05)
-			Build.cyl(n, 0.03, 0.03, 0.3, _orange, pg, Vector3.ZERO, 5)
+	var covered := Weather.is_covered(p)
+	var was: bool = _cover_seen.get(p, covered)
+	_cover_seen[p] = covered
+	var animate := was != covered and player != null and not Settings.reduced_motion \
+		and player.global_position.distance_to(Chapter3.ground(c)) < 30.0
+	if covered:
+		_build_cover(n, p, animate)
 		return
+	if animate:
+		_fold_cover(n, p)
 	var grow := Time.get_ticks_msec() / 1000.0 - float(_unfold.get(p, -100.0)) < 3.0
 	for k in plants:
 		var pl: Dictionary = plants[k]
@@ -688,6 +773,8 @@ func _part_model(n: Node3D, k: String, scorched: bool) -> void:
 			Build.cyl(n, 0.015, 0.015, 0.6, metal, Vector3(-0.25, 0.65, 0.2), Vector3(0, 0, -25), 5)
 		"ore":
 			_ore_pile(n, 3)
+		"crates":
+			_crates(n)
 		"core":
 			Build.box(n, Vector3(0.8, 0.55, 0.55), Mats.solid(Color(0.3, 0.32, 0.35), 0.6, 0.4), Vector3(0, 0.28, 0))
 			for z2 in [-0.2, 0.2]:
@@ -698,6 +785,24 @@ func _part_model(n: Node3D, k: String, scorched: bool) -> void:
 
 
 ## A heap of ferrolite chunks, `count` of them (capped), on its own origin.
+## Three strapped supply crates from Earth (on the pod floor, on R-2's bed, on the pad).
+func _crates(n: Node3D) -> void:
+	var wood := Mats.solid(Color(0.78, 0.74, 0.62), 0.8)
+	var strap := Mats.solid(Color(0.15, 0.35, 0.75), 0.6)
+	var spots := [[Vector3(-0.2, 0.15, -0.15), Vector3(0.42, 0.3, 0.42), 10.0],
+		[Vector3(0.22, 0.15, 0.1), Vector3(0.4, 0.3, 0.38), -12.0], [Vector3(0.0, 0.43, 0.0), Vector3(0.34, 0.26, 0.34), 30.0]]
+	for sp: Array in spots:
+		var c := Node3D.new()
+		c.position = sp[0]
+		c.rotation_degrees.y = float(sp[2])
+		n.add_child(c)
+		var sz: Vector3 = sp[1]
+		Build.box(c, sz, wood, Vector3.ZERO)
+		Build.box(c, Vector3(sz.x + 0.01, sz.y + 0.01, 0.05), strap, Vector3.ZERO)
+		Build.box(c, Vector3(0.05, sz.y + 0.01, sz.z + 0.01), strap, Vector3.ZERO)
+		Build.box(c, Vector3(sz.x * 0.5, 0.005, sz.z * 0.4), _orange, Vector3(0, sz.y * 0.5 + 0.003, 0))
+
+
 func _ore_pile(n: Node3D, count: int) -> void:
 	var rock := Mats.solid(Color(0.16, 0.19, 0.17), 0.35, 0.8)
 	var sheen := Mats.solid(Color(0.3, 0.55, 0.42), 0.25, 0.8)
@@ -725,6 +830,11 @@ func _build_pod(n: Node3D, rs: String) -> void:
 	if not rs in ["landed", "active"]:
 		return
 	var lp := Chapter3.ground(Habitat.LANDING)
+	var ps := Chapter3.pod_state()
+	if rs == "active" and ps == "gone":
+		# Cut up and carted off: a scorched ring and a stack of panels is all that is left.
+		Build.cyl(n, 1.55, 1.55, 0.02, Mats.solid(Color(0.22, 0.18, 0.16), 0.9), lp + Vector3(0, 0.01, 0), Vector3.ZERO, 16)
+		return
 	var pod := Node3D.new()
 	pod.position = lp
 	n.add_child(pod)
@@ -750,6 +860,19 @@ func _build_pod(n: Node3D, rs: String) -> void:
 			Chapter3.ground(q, 0.05), Vector3(0, -rad_to_deg(a) + 90.0, 0))
 	for i in 3:
 		Build.segment(n, lp + Vector3(0, 1.9, 0), Chapter3.ground(Habitat.LANDING + Vector2(-1.5 + i * 1.5, -3.0), 0.05), 0.01, _dark)
+	if rs == "active" and ps == "full":
+		var inside := Node3D.new()
+		inside.position = Vector3(0, 0.15, 0.55)
+		pod.add_child(inside)
+		_crates(inside)
+	if rs == "active":
+		var it := Interactable.make(n, "pod", "Landing pod", lp + Vector3(0, 0, 1.9), 2.4,
+			"Earth landing pod: %s" % ("three supply crates still strapped down inside." if ps == "full" else "empty now."))
+		it.focus_bias = -0.3
+		if Works.has_open("salvage_pod"):
+			# Cut lines sprayed on the shell, ready for the heavy unit.
+			for k in 3:
+				Build.box(pod, Vector3(0.03, 1.4, 0.03), Mats.emissive(Color(1.0, 0.5, 0.1), 0.6), Vector3(cos(k * 2.1) * 1.32, 0.8, sin(k * 2.1) * 1.32))
 	if rs == "landed":
 		Interactable.make(n, "rover", "Landing pod R-2", lp + Vector3(0, 0, 1.6), 2.6, "Earth landing pod: one rover inside, intact.")
 		if _pod_anim and not Settings.reduced_motion:
@@ -820,6 +943,34 @@ func _build_rover() -> void:
 	var rp := Habitat.rover_pos()
 	_rover.position = Chapter3.ground(rp)
 	_rover.rotation.y = float(Habitat.rover().get("yaw", 0.0))
+
+
+## A static R-2 (no arm, no interaction) for the garage, where it waits out storms.
+static func rover_shell(parent: Node3D) -> void:
+	var body := Mats.solid(Color(0.9, 0.9, 0.87), 0.4, 0.2)
+	var dark := Mats.solid(Color(0.15, 0.15, 0.16), 0.8)
+	var steel := Mats.solid(Color(0.58, 0.58, 0.6), 0.4, 0.6)
+	var orange := Mats.solid(Color(1.0, 0.5, 0.12), 0.6)
+	var glass := Mats.solid(Color(0.08, 0.12, 0.16), 0.1, 0.7)
+	Build.box(parent, Vector3(1.2, 0.34, 1.9), body, Vector3(0, 0.66, 0.05))
+	Build.box(parent, Vector3(1.1, 0.22, 0.5), body, Vector3(0, 0.62, -0.98), Vector3(-28, 0, 0))
+	Build.box(parent, Vector3(1.24, 0.07, 1.94), orange, Vector3(0, 0.5, 0.05))
+	Build.box(parent, Vector3(1.05, 0.05, 1.15), dark, Vector3(0, 0.85, 0.38))
+	for x: float in [-0.55, 0.55]:
+		Build.box(parent, Vector3(0.06, 0.16, 1.15), steel, Vector3(x, 0.92, 0.38))
+	Build.box(parent, Vector3(0.5, 0.1, 0.05), glass, Vector3(0, 0.78, -1.08), Vector3(-28, 0, 0))
+	for x: float in [-0.72, 0.72]:
+		Build.box(parent, Vector3(0.08, 0.1, 1.7), steel, Vector3(x, 0.45, 0.0))
+	for z: float in [-0.72, 0.0, 0.72]:
+		for x: float in [-0.78, 0.78]:
+			Build.cyl(parent, 0.28, 0.28, 0.24, dark, Vector3(x, 0.28, z), Vector3(0, 0, 90), 14)
+			Build.cyl(parent, 0.13, 0.13, 0.26, steel, Vector3(x, 0.28, z), Vector3(0, 0, 90), 8)
+			Build.box(parent, Vector3(0.28, 0.05, 0.46), orange, Vector3(x, 0.6, z))
+	Build.cyl(parent, 0.035, 0.045, 0.75, steel, Vector3(0.38, 1.2, -0.7), Vector3.ZERO, 6)
+	Build.box(parent, Vector3(0.34, 0.18, 0.2), body, Vector3(0.38, 1.64, -0.72))
+	Build.box(parent, Vector3(0.3, 0.1, 0.03), glass, Vector3(0.38, 1.64, -0.83))
+	Build.sphere(parent, 0.045, Mats.emissive(Color(0.4, 0.95, 1.0), 0.8), Vector3(0.3, 1.65, -0.85), Vector3.ONE, 6)
+	Build.label3d(parent, "R-2", Vector3(0.61, 0.66, 0.1), 40, Color(0.15, 0.15, 0.15), 0.007).rotation_degrees = Vector3(0, 90, 0)
 
 
 ## Painted bay beside the ramp where the rover waits while E-1 is inside.
@@ -1002,6 +1153,87 @@ func _arm_event(e: String) -> void:
 			_set_fingers(false)
 
 
+var _pipes: Array = []
+var _pipes_at := -100.0
+
+
+## How far R-2 is lifted by the main pipe under it (x), from its distance to the nearest
+## laid segment: full height over the pipe, none a wheel's width away.
+func _pipe_bump(q: Vector2) -> Vector2:
+	if _t - _pipes_at > 2.0:
+		_pipes = Works.pipe_segments()
+		_pipes_at = _t
+	var best := 99.0
+	for sg: Array in _pipes:
+		var a: Vector2 = sg[0]
+		var b: Vector2 = sg[1]
+		var ab := b - a
+		var u := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		best = minf(best, q.distance_to(a + ab * u))
+	if best >= 1.0:
+		return Vector2.ZERO
+	return Vector2(0.34 * cos(best / 1.0 * PI * 0.5), best)
+
+
+## R-2 driving itself to the garage before a storm and back to its bay after it.
+## The model follows the logic position; through the door it plays a short drive.
+func _storm_drill(delta: float) -> bool:
+	var st := Weather.rover_storm()
+	if st != _rv_storm_was:
+		if _rv_storm_was != "?" and not Settings.reduced_motion:
+			if st == "in":
+				_rv_gar_t = 0.0
+				_rv_gar_dir = 1
+			elif st == "out" and _rv_storm_was == "in":
+				_rv_gar_t = 0.0
+				_rv_gar_dir = -1
+		_rv_storm_was = st
+	if _rv_gar_t < 1.0:
+		_rv_gar_t = minf(_rv_gar_t + delta / 4.0, 1.0)
+		var u := _rv_gar_t if _rv_gar_dir > 0 else 1.0 - _rv_gar_t
+		u = u * u * (3.0 - 2.0 * u)
+		var at: Array = Ch2Props.along([WorldLayout.GARAGE_FRONT, WorldLayout.GARAGE_IN], u)
+		var q: Vector2 = at[0]
+		var dir: Vector2 = at[1] * float(_rv_gar_dir)
+		_rover.visible = true
+		_rover_it.visible = false
+		var yv := Chapter3.ground(q).y if q.y > WorldLayout.GARAGE_SILL else 0.12
+		_rover.position = Vector3(q.x, yv, q.y)
+		_rover.rotation.y = lerp_angle(_rover.rotation.y, atan2(-dir.x, -dir.y), 1.0 - exp(-delta * 6.0))
+		_rover.rotation.x = 0.0
+		for w in _rover_wheels:
+			w.rotation.x -= 2.0 * delta / 0.3
+		return true
+	if st == "in":
+		_rover.visible = false
+		_rover_it.visible = false
+		return true
+	_rover.visible = true
+	_rover_it.visible = true
+	if st == "":
+		return false
+	# Driving itself: follow the logic position.
+	var want := Habitat.rover_pos()
+	var cur := Vector2(_rover.position.x, _rover.position.z)
+	var d := want - cur
+	if d.length() > 10.0:
+		cur = want
+	else:
+		cur += d * clampf(delta * 3.0, 0.0, 1.0)
+	_rover.position = Chapter3.ground(cur)
+	if d.length() > 0.2:
+		_rover.rotation.y = lerp_angle(_rover.rotation.y, atan2(-d.x, -d.y), clampf(delta * 5.0, 0.0, 1.0))
+	for w in _rover_wheels:
+		w.rotation.x -= d.length() * 3.0 * delta / 0.3
+	_rover_light.emission_energy_multiplier = 0.6 + 0.6 * sin(_t * 6.0)
+	return true
+
+
+## R-2 is on its way through the garage door (the exterior opens the shutter).
+func garage_busy() -> bool:
+	return _rv_gar_t < 1.0 or (Weather.rover_storm() == "going" and Habitat.rover_pos().distance_to(WorldLayout.GARAGE_FRONT) < 6.0)
+
+
 func _update_rover(delta: float) -> void:
 	if _rover == null:
 		return
@@ -1009,6 +1241,8 @@ func _update_rover(delta: float) -> void:
 		_carry.global_position = _arm_grip.global_position - Vector3(0, 0.5, 0)
 		_carry.rotation.y = _rover.rotation.y
 	if _run_job(delta):
+		return
+	if _storm_drill(delta):
 		return
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
@@ -1046,11 +1280,17 @@ func _update_rover(delta: float) -> void:
 	if absf(cur.x) > Terrain.BOUND - 2.0 or absf(cur.y) > Terrain.BOUND - 2.0:
 		cur = cur.clamp(Vector2.ONE * -(Terrain.BOUND - 2.0), Vector2.ONE * (Terrain.BOUND - 2.0))
 	var g := Terrain.height(cur.x, cur.y)
-	_rover.position = Vector3(cur.x, g, cur.y)
+	# Climbing over the pipe: the front wheels ride up, the body pitches, then it drops down.
+	var bump := _pipe_bump(cur)
+	_rover.position = Vector3(cur.x, g + bump.x, cur.y)
 	# Pitch with the ground along the heading.
 	var fwd := Vector2(-sin(_rover.rotation.y), -cos(_rover.rotation.y))
 	var pitch := atan2(Terrain.height(cur.x + fwd.x, cur.y + fwd.y) - Terrain.height(cur.x - fwd.x, cur.y - fwd.y), 2.0)
-	_rover.rotation.x = lerpf(_rover.rotation.x, pitch, clampf(delta * 4.0, 0.0, 1.0))
+	if bump.x > 0.01:
+		# Nose up while the front is over the pipe, nose down as it comes off it.
+		var ahead := _pipe_bump(cur + fwd * 0.7).x - _pipe_bump(cur - fwd * 0.7).x
+		pitch += atan2(ahead, 1.4)
+	_rover.rotation.x = lerpf(_rover.rotation.x, pitch, clampf(delta * 8.0, 0.0, 1.0))
 	for w in _rover_wheels:
 		w.rotation.x -= speed * delta / 0.3
 	if _rover_light != null:
@@ -1088,6 +1328,25 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				_unfold[str(near2[0])] = Time.get_ticks_msec() / 1000.0
 		"bleed":
 			_burst(pos + Vector3(0, 0.9, 0), Color(0.95, 0.95, 0.95, 0.7), 50, 3.0, 0.14)
+		"crate_load":
+			_burst(pos + Vector3(0, 0.5, 0), Color(0.85, 0.8, 0.7, 0.8), 18, 1.3, 0.1)
+			if _rover != null and not Settings.reduced_motion:
+				var inside := pos + Vector3(0, 0.6, 0.6)
+				var stand := func() -> Vector3: return _world_to_rover(inside + Vector3(0, 0.7, 0.6))
+				var grab := func() -> Vector3: return _world_to_rover(inside)
+				_carry_kind = "crates"
+				_start_job(pos, [
+					[ARM_STOW + Vector3(0, 0.5, -0.3), 0.6, "open"],
+					[stand, 0.9, ""],
+					[grab, 0.6, "grip_part"],
+					[stand, 0.6, ""],
+					[BED + Vector3(0, 1.0, 0), 1.0, ""],
+					[BED + Vector3(0, 0.5, 0), 0.5, "drop_part"],
+					[ARM_STOW, 0.8, "stow"],
+				])
+		"crate_unload":
+			_burst(pos + Vector3(0, 0.4, 0), Color(0.85, 0.8, 0.7, 0.8), 22, 1.5, 0.1)
+			Audio.play("clunk", -8.0, 0.9)
 		"load":
 			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 16, 1.2, 0.1)
 			if _rover != null and not Settings.reduced_motion:

@@ -25,6 +25,10 @@ var _carry: Node3D
 var _t := 0.0
 var _robot_pos := Vector3.ZERO
 var _robot_init := false
+## Driving through the garage door (storm shelter, MX-3 lift): 0..1 along pad → door → bay.
+var _gar_was := -1
+var _gar_t := 1.0
+var _gar_dir := 0
 var _spot_it: Interactable
 var _lay: Node3D
 var _lay_key := ""
@@ -198,12 +202,60 @@ func _activity() -> String:
 			return "drill" if ph.begins_with("Breaking") else "haul"
 		"install_pipe":
 			return "lay" if ph.begins_with("Laying") else "haul"
+		"salvage_pod":
+			return "drill" if ph.begins_with("Cutting") else "haul"
 	return "idle"
+
+
+## The heavy unit is on its way through the garage door (the exterior opens the shutter).
+func garage_busy() -> bool:
+	return _gar_t < 1.0
+
+
+## A point and heading along a polyline at fraction u (0..1 of its length).
+static func along(pts: Array, u: float) -> Array:
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += (pts[i - 1] as Vector2).distance_to(pts[i])
+	var d := clampf(u, 0.0, 1.0) * total
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
+		var l := a.distance_to(b)
+		if d <= l or i == pts.size() - 1:
+			return [a.lerp(b, clampf(d / maxf(l, 0.001), 0.0, 1.0)), (b - a).normalized()]
+		d -= l
+	return [pts[0], Vector2.UP]
 
 
 func _update_robot(delta: float) -> void:
 	var r := Works.robot()
-	var awake := bool(r["awake"]) and not Works.in_garage()
+	var inside := 1 if Works.in_garage() else 0
+	if bool(r["awake"]) and _gar_was != -1 and inside != _gar_was and not Settings.reduced_motion:
+		_gar_t = 0.0
+		_gar_dir = 1 if inside == 1 else -1
+	_gar_was = inside
+	if _gar_t < 1.0:
+		_gar_t = minf(_gar_t + delta / 7.0, 1.0)
+		var pts := [WorldLayout.HEAVY_HOME, WorldLayout.GARAGE_FRONT, WorldLayout.GARAGE_IN]
+		var u := _gar_t if _gar_dir > 0 else 1.0 - _gar_t
+		# Ease at both ends so it pulls away and rolls to a stop.
+		u = u * u * (3.0 - 2.0 * u)
+		var at: Array = along(pts, u)
+		var q: Vector2 = at[0]
+		var dir: Vector2 = at[1] * float(_gar_dir)
+		robot.visible = true
+		_robot_it.visible = false
+		var yv := Chapter2.ground(q).y if q.y > WorldLayout.GARAGE_SILL else 0.12
+		robot.position = Vector3(q.x, yv, q.y)
+		robot.rotation.y = lerp_angle(robot.rotation.y, atan2(-dir.x, -dir.y), 1.0 - exp(-delta * 5.0))
+		robot.set_activity("travel")
+		robot.set_awake(true)
+		_robot_pos = robot.position
+		if _gar_t >= 1.0 and _gar_dir < 0:
+			_robot_init = true
+		return
+	var awake := bool(r["awake"]) and inside == 0
 	robot.visible = awake
 	_robot_it.visible = awake
 	if not awake:

@@ -670,7 +670,7 @@ func set_rover_pos(q: Vector2, yaw := 0.0) -> void:
 
 
 func rover_near(q: Vector2, dist: float) -> bool:
-	return str(rover()["state"]) == "active" and rover_pos().distance_to(q) <= dist
+	return str(rover()["state"]) == "active" and str(rover().get("storm", "")) == "" and rover_pos().distance_to(q) <= dist
 
 
 func check_rover_landing() -> bool:

@@ -492,3 +492,24 @@
 - **Fallback**: a cargo rack can be stripped at the work area (3 times) when stock is short.
 - New save slot `checkpoint_ch4`.
 - Tests: `test_runner` covers the whole chapter; new `playthrough_ch4`.
+
+## Feedback round — paths, garage, covers, pod
+
+- **Path finding** (`Pathfinder`, grid A* with 1.2 m clearance): the heavy unit, R-2 on orders and
+  the MX-3 route round plants (planted beds), the lake, rocks, the ship, the outcrop and the
+  head-frame; if the straight line is blocked they take the shortest free path, and replan when the
+  goal moves. `Works.path_blockers()` / `Works.next_waypoint()`.
+- **Garage door**: a roller shutter with amber lamps on the ship's flank (`ShipModel._garage`).
+  It rolls up while the heavy unit drives in for a storm (7 s eased drive pad → door → bay), and
+  while R-2 goes in or out.
+- **Bed covers**: E-1 throws a white bundle that lands, springs open into the dome and pegs down;
+  after the storm it folds up and hops back.
+- **MX-3 model** rebuilt: crawler tracks, armoured body, chain conveyor, gathering apron, boom with
+  rams, spiral-pick cutter drum, scrubber, cable reel, beacon; every repair stage still shown.
+- **Landing pod**: three supply crates inside (alloy ×2, polymer ×2, boards ×1). R-2 lifts them out
+  with its arm, the loader unloads them to stock; then the empty pod is cut up by the heavy unit
+  (`salvage_pod`: alloy ×2, polymer ×1) and leaves a scorch ring.
+- **R-2 storm drill** (`Weather`): on the forecast R-2 drives home by itself and parks in its own
+  painted spot in the garage; after the storm it drives back out to its bay.
+- **Pipe crossing**: R-2 lifts and pitches over a laid pipe instead of passing through it.
+- Tests: `test_runner` `_drills()` section; visual preview `tests/preview_drills.tscn`.

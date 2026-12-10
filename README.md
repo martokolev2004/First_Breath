@@ -347,6 +347,13 @@ xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch4.tsc
 lifting it, the survey stakes, head-frame and drift, R-2 hauling ore, furnace and casting,
 windbreaks, map, chapter card).
 
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/preview_drills.tscn -- --shots=/tmp/shots
+```
+
+`preview_drills` shows the new MX-3, the landing pod crates and its salvage, the bed covers being
+thrown, R-2 and the heavy unit going into the garage for a storm, and R-2 over the pipe.
+
 ## Project layout
 
 ```

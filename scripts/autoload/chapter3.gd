@@ -522,6 +522,11 @@ func _species_at(p: String) -> String:
 
 # ------------------------------------------------------------------ prompts
 
+## What Earth packed in the rover's landing pod, and what the empty pod is worth cut up.
+const POD_SUPPLIES := {"alloy": 2, "polymer": 2, "circuit": 1}
+const POD_SALVAGE := {"alloy": 2, "polymer": 1}
+
+
 func handles(id: String) -> bool:
 	if not f(BRIEF) and id != "terminal":
 		return false
@@ -541,6 +546,8 @@ func handles(id: String) -> bool:
 		return parts_in("delivered") > 0
 	if id == "loader" and parts_in("rover") > 0:
 		return true
+	if id == "pod":
+		return rover_state() == "active" and pod_state() != "gone"
 	return id in ["terminal", "lab", "grow_room", "seed_bank", "grow_tray", "lake_shore", "manifold", "rover", "loader", "rover_bay"]
 
 
@@ -640,6 +647,15 @@ func prompt(id: String) -> String:
 			if fault() == "airlock":
 				return "Bleed the air and restart the manifold"
 			return "Drip manifold"
+		"pod":
+			match pod_state():
+				"full":
+					return "Lift the supply crates onto R-2"
+				"loaded":
+					return "Landing pod (crates on R-2)"
+				"empty":
+					return "Order the empty pod cut up for metal" if not Works.has_open("salvage_pod") else "Landing pod: %s" % Works.job_status(Works.find_job("salvage_pod"))
+			return "Landing pod"
 		"rover":
 			if rover_state() == "landed":
 				return "Unpack the rover"
@@ -649,6 +665,8 @@ func prompt(id: String) -> String:
 				return "Load the Veilbloom onto the rover"
 			if parts_in("rover") > 0:
 				return "Unload %d ship part%s for the workshop" % [parts_in("rover"), "" if parts_in("rover") == 1 else "s"]
+			if pod_state() == "loaded":
+				return "Unload the supply crates"
 			return "Cargo pad"
 		"workbench":
 			return "Salvage the %s (%d waiting)" % [str(PARTS[_next_delivered()]["name"]).to_lower(), parts_in("delivered")]
@@ -696,6 +714,11 @@ func availability(id: String) -> String:
 				return "Bring the rover to the cargo pad first. It follows you; call it with [E] if it is waiting."
 			if parts_in("rover") > 0 and not Habitat.rover_near(Habitat.LOADER, 7.0):
 				return "Bring R-2 to the cargo pad first: the parts are on its bed."
+			if pod_state() == "loaded" and not Habitat.rover_near(Habitat.LOADER, 7.0):
+				return "Bring R-2 to the cargo pad first: the crates are on its bed."
+		"pod":
+			if pod_state() == "full" and not Habitat.rover_near(Habitat.LANDING, 7.0):
+				return "Bring R-2 beside the pod: its arm lifts the crates out."
 	if id.begins_with("part_"):
 		var k := id.substr(5)
 		if part_state(k) != "field":
@@ -768,14 +791,20 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 		"manifold":
 			return _manifold()
 		"rover":
+			if Weather.rover_sheltering():
+				return {"ok": false, "reason": "R-2 is busy with its storm drill: into the garage, or back to its bay."}
 			return _rover()
 		"loader":
 			return _loader()
+		"pod":
+			return _pod()
 		"workbench":
 			return _salvage_part()
 		"relay":
 			return _relay()
 		"rover_bay":
+			if Weather.rover_sheltering():
+				return {"ok": false, "reason": "R-2 is sheltering for the storm. It comes back to this bay by itself."}
 			var r := Habitat.rover()
 			if rover_parked():
 				r["follow"] = true
@@ -1039,6 +1068,7 @@ func _rover() -> Dictionary:
 		fx.emit("unpack", ground(Habitat.LANDING))
 		say("VESTA", "Rover R-2 unpacked. Follow mode on: it keeps a few metres behind you. Its arm loads cargo at the pad by the ramp and sets it down where you plant.")
 		say("E-1", "Hello, rover. You are smaller than the big one and bigger than me. You can be the middle one.", "explorer")
+		say("VESTA", "The pod still holds supply crates. R-2's arm can lift them out ([E] at the pod) when you have a moment.")
 		GameState.add_journal("note_rover", "note", "Special delivery",
 			"A pod fell out of the morning sky on a big striped parachute and landed beside the ship. Inside: a rover with six fat wheels and a flat back for carrying things. It follows me. I keep turning round to check. It is still there.")
 		Mission.autosave_requested.emit("rover")
@@ -1048,6 +1078,39 @@ func _rover() -> Dictionary:
 	Habitat.changed.emit()
 	var cargo := " Carrying: Veilbloom pot." if str(r["cargo"]) == "veil" else " Cargo bed empty."
 	return {"ok": true, "info": ("Rover following." if bool(r["follow"]) else "Rover waiting here.") + cargo}
+
+
+## The landing pod after R-2 is out: "full" (three supply crates inside), "loaded" (on R-2),
+## "empty", "gone" (cut up by the heavy unit for metal).
+func pod_state() -> String:
+	return str(Habitat.rover().get("pod", "full"))
+
+
+func _pod() -> Dictionary:
+	var r := Habitat.rover()
+	match pod_state():
+		"full":
+			if not Habitat.rover_near(Habitat.LANDING, 7.0):
+				return {"ok": false, "reason": "Bring R-2 beside the pod: its arm lifts the crates out."}
+			if str(r["cargo"]) != "" or parts_in("rover") > 0 or Chapter4.rover_ore() > 0:
+				return {"ok": false, "reason": "R-2's bed is full. Unload it at the cargo pad first."}
+			r["pod"] = "loaded"
+			fx.emit("crate_load", ground(Habitat.LANDING))
+			Habitat.changed.emit()
+			say("VESTA", "Three supply crates were packed under the rover. R-2 has them on its bed: take them to the cargo pad.")
+			Mission.autosave_requested.emit("pod_load")
+			return {"ok": true, "anim": "tool", "info": "R-2's arm reaches into the pod and lifts out three supply crates."}
+		"loaded":
+			return {"ok": true, "info": "The crates are on R-2. Lead it to the cargo pad by the ramp and unload there."}
+		"empty":
+			if Works.has_open("salvage_pod"):
+				return {"ok": true, "info": "Landing pod: %s." % Works.job_status(Works.find_job("salvage_pod"))}
+			if not bool(Works.robot()["awake"]):
+				return {"ok": false, "reason": "The heavy unit is needed to cut the pod up."}
+			Works.queue("salvage_pod", Habitat.LANDING + Vector2(-3.4, 0.0), {})
+			say("VESTA", "Work order queued: %s cuts up the empty pod and stacks the panels for the workshop." % Mission.HEAVY_SERIAL)
+			return {"ok": true, "anim": "tool", "info": "Pod marked for salvage."}
+	return {"ok": false, "reason": "Nothing to do here."}
 
 
 func _relay() -> Dictionary:
@@ -1078,6 +1141,16 @@ func _loader() -> Dictionary:
 		say("VESTA", "Parts on the conveyor to the workshop. Salvage them at the work area.")
 		Mission.autosave_requested.emit("parts_unload")
 		return {"ok": true, "anim": "tool", "info": "R-2 unloads %d ship part%s; the conveyor takes them up to the workshop." % [n, "" if n == 1 else "s"]}
+	if pod_state() == "loaded" and not (f(POTTED) and not f(LOADED)):
+		Habitat.rover()["pod"] = "empty"
+		Works.add_items(POD_SUPPLIES)
+		fx.emit("crate_unload", ground(Habitat.LOADER))
+		Habitat.changed.emit()
+		say("VESTA", "Supply crates in the hold: structural alloy ×2, pipe polymer ×2, control boards ×1. The empty pod can be cut up for metal.")
+		GameState.add_journal("note_pod", "note", "Crates from Earth",
+			"The pod was not empty after all. Three crates under the rover, strapped down: metal, plastic, boards. R-2 lifted them out one at a time and did not drop any. I clapped. It cannot hear clapping.")
+		Mission.autosave_requested.emit("pod_unload")
+		return {"ok": true, "anim": "tool", "info": "R-2's arm sets the crates on the conveyor; the stock goes to the hold."}
 	if f(POTTED) and not f(LOADED):
 		Habitat.rover()["cargo"] = "veil"
 		veil()["stage"] = "loaded"
@@ -1177,6 +1250,12 @@ func on_job_started(j: Dictionary) -> void:
 
 
 func on_job_done(j: Dictionary) -> void:
+	if str(j["kind"]) == "salvage_pod":
+		Habitat.rover()["pod"] = "gone"
+		Works.add_items(POD_SALVAGE)
+		say("VESTA", "Pod cut up: structural alloy ×2 and pipe polymer ×1 into stock. The parachute is folded away.")
+		Habitat.changed.emit()
+		return
 	if str(j["kind"]) == "install_relay":
 		hb()["relay"] = true
 		if _raise(RELAY):

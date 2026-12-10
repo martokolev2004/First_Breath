@@ -32,6 +32,11 @@ static func saddle_boulders() -> Array:
 
 # Where the heavy unit parks when it has nothing to do (and recharges).
 const HEAVY_HOME := Vector2(-18.0, 8.0)
+## Garage door on the ship's south flank (ShipModel.GARAGE_X): the spot in front of it, the
+## door sill and a point inside the bay. The heavy unit and R-2 drive in here before storms.
+const GARAGE_FRONT := Vector2(-3.6, 8.2)
+const GARAGE_SILL := 4.5
+const GARAGE_IN := Vector2(-3.6, 2.2)
 
 # Ravine mouth: the rockfall, the narrow gap the explorer can squeeze through,
 # and the intake/pump site once the rockfall is cleared.
