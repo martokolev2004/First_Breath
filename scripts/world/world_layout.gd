@@ -89,6 +89,13 @@ const ITEM_NAMES := {
 	"pump_impeller": "Pump impeller (essential)",
 	"pipe_segment": "Pipe segments",
 	"pump_unit": "Pump unit",
+	"mx_core": "MX-3 control core",
+	"temp_drum": "Temporary cutter drum",
+	"ore": "Ferrolite ore",
+	"ferrolite": "Ferrolite ingots",
+	"beam": "Ferrolite support beams",
+	"plate": "Ferrolite plates",
+	"cutter_drum": "Ferrolite cutter drum",
 }
 
 static var _rocks: Array = []

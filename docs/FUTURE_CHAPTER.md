@@ -1,4 +1,8 @@
-# Future chapter: the mine (design notes, not implemented)
+# Chapter 4 "Deep Iron": the mine (implemented)
+
+This was the design note for Chapter 4; it is now built in `scripts/autoload/chapter4.gd`,
+`scripts/world/ch4_interior.gd` and `scripts/world/ch4_props.gd`. The notes below are kept as
+the original design.
 
 This chapter comes after the garden around the lake is established. It turns the
 broken MX-3 mining unit in the garage into a working machine, opens a mine for a new

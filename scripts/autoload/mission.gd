@@ -123,6 +123,8 @@ func objective() -> Dictionary:
 # ------------------------------------------------------------------ prompts
 
 func prompt(id: String) -> String:
+	if Chapter4.handles(id):
+		return Chapter4.prompt(id)
 	if f(Chapter2.CH2) and Chapter3.handles(id):
 		return Chapter3.prompt(id)
 	if f(CH1) and Chapter2.handles(id):
@@ -175,6 +177,8 @@ func prompt(id: String) -> String:
 
 ## "" when the action can be attempted; otherwise the reason it cannot.
 func availability(id: String) -> String:
+	if Chapter4.handles(id):
+		return Chapter4.availability(id)
 	if f(Chapter2.CH2) and Chapter3.handles(id):
 		return Chapter3.availability(id)
 	if f(CH1) and Chapter2.handles(id):
@@ -198,6 +202,8 @@ func availability(id: String) -> String:
 
 
 func act(id: String, args: Dictionary = {}) -> Dictionary:
+	if Chapter4.handles(id):
+		return Chapter4.act(id, args)
 	if f(Chapter2.CH2) and Chapter3.handles(id):
 		return Chapter3.act(id, args)
 	if f(CH1) and Chapter2.handles(id):
@@ -353,6 +359,9 @@ func save_dish(az: float, el: float) -> void:
 ## Called when a dialogue finishes, whether it was played through or skipped.
 ## Both paths arrive at the same state.
 func complete_dialogue(id: String) -> void:
+	if Chapter4.handles_dialogue(id):
+		Chapter4.complete_dialogue(id)
+		return
 	if Chapter3.handles_dialogue(id):
 		Chapter3.complete_dialogue(id)
 		return
@@ -472,6 +481,9 @@ func scan(origin: Vector3, scene: String, scannables: Array) -> Dictionary:
 	var found := Chapter2.on_scan(origin, scene) if f(CH1) else ""
 	if found != "":
 		readings.push_front({"name": "Ground echo", "text": found, "dist": 0.0})
+	var mine := Chapter4.on_scan(origin, scene)
+	if mine != "":
+		readings.push_front({"name": "Ground survey", "text": mine, "dist": 0.0})
 	var green := Chapter3.on_scan(origin, scene) if f(Chapter2.CH2) else ""
 	if green != "":
 		readings.push_front({"name": "Shore survey", "text": green, "dist": 0.0})
@@ -483,6 +495,8 @@ func scan(origin: Vector3, scene: String, scannables: Array) -> Dictionary:
 		env = "Air: thin, dry, CO2-heavy. -9 °C. Dust settling after the storm. " + ("Surface water: the basin lake, %d m³." % int(Works.lake()) if Works.lake() > 1.0 else "Surface water: none detected.")
 		if f(Chapter2.CH2):
 			env += " " + Chapter3.scan_env()
+			if Chapter4.scan_env() != "":
+				env += " " + Chapter4.scan_env()
 	var longrange := []
 	if scene == "exterior":
 		longrange.append("Wind Plateau — exposed ridge, approx. %s, %d m. Clear view of the sky." % [
@@ -519,6 +533,7 @@ func map_markers() -> Array:
 		m.append_array(Chapter2.map_markers())
 	if f(Chapter2.CH2):
 		m.append_array(Chapter3.map_markers())
+		m.append_array(Chapter4.map_markers())
 	return m
 
 
@@ -538,3 +553,5 @@ func dev_jump(stage: int) -> void:
 		GameState.set_flag(CH1)
 	if stage >= 20:
 		Chapter2.dev_complete()
+	if stage >= 30:
+		Chapter3.dev_complete()

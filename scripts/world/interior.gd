@@ -502,33 +502,12 @@ func _build_bay() -> void:
 	Build.segment(self, post + Vector3(0, 1.0, 0.2), hp + Vector3(2.2, 0.9, -1.4), 0.04, dark)
 	Build.static_box(self, Vector3(0.5, 1.6, 0.4), post + Vector3(0, 0.8, 0))
 	# Tool wall and tyre rack on the north wall.
-	Build.box(self, Vector3(3.0, 1.4, 0.06), Mats.solid(Color(0.35, 0.37, 0.38), 0.7), Vector3(-10.6, 1.8, gz + 0.15))
+	Build.box(self, Vector3(3.0, 1.4, 0.06), Mats.solid(Color(0.35, 0.37, 0.38), 0.7), Vector3(-17.6, 2.4, gz + 0.15))
 	for k in 7:
-		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-11.8 + k * 0.4, 1.8 + (0.15 if k % 2 == 0 else -0.1), gz + 0.2), Vector3(0, 0, 12.0 * (k - 3)))
+		Build.box(self, Vector3(0.06, 0.45, 0.05), steel, Vector3(-18.8 + k * 0.4, 2.4 + (0.15 if k % 2 == 0 else -0.1), gz + 0.2), Vector3(0, 0, 12.0 * (k - 3)))
 	Build.label3d(self, "GARAGE", Vector3(-17.0, 3.4, gz + 0.12), 44, Color(1.0, 0.85, 0.5))
-	# Second stall: MX-3, the mining unit, knocked off its mounts at landing. Hazard tape
-	# on stands round it; a repair tag on a post.
-	var mp := ShipLayout.MINER
-	for s2 in [-1.0, 1.0]:
-		Build.box(self, Vector3(6.4, 0.012, 0.12), hazard, mp + Vector3(0, 0.006, 1.7 * s2))
-		Build.box(self, Vector3(0.12, 0.012, 3.4), hazard, mp + Vector3(3.2 * s2, 0.006, 0))
-	var mtag := Build.label3d(self, "MX-3", mp + Vector3(2.4, 0.02, 1.2), 64, Color(0.9, 0.7, 0.15, 0.85), 0.01)
-	mtag.rotation_degrees = Vector3(-90, 0, 0)
-	var miner := MiningUnit.new(true)
-	miner.position = mp
-	miner.rotation_degrees = Vector3(0, 90, 0)
-	add_child(miner)
-	Build.static_box(self, Vector3(5.4, 2.6, 3.0), mp + Vector3(0, 1.3, 0))
-	var tape := Mats.solid(Color(0.95, 0.75, 0.1), 0.7)
-	var stands := [mp + Vector3(-3.0, 0, 1.5), mp + Vector3(3.0, 0, 1.5), mp + Vector3(3.0, 0, -1.5)]
-	for st: Vector3 in stands:
-		Build.cyl(self, 0.04, 0.05, 0.9, dark, st + Vector3(0, 0.45, 0), Vector3.ZERO, 6)
-		Build.cyl(self, 0.15, 0.15, 0.04, dark, st + Vector3(0, 0.02, 0), Vector3.ZERO, 8)
-	for i in range(1, stands.size()):
-		Build.segment(self, stands[i - 1] + Vector3(0, 0.85, 0), stands[i] + Vector3(0, 0.85, 0), 0.015, tape)
-	Build.label3d(self, "OUT OF SERVICE", mp + Vector3(3.0, 1.25, 1.5), 22, Color(1.0, 0.55, 0.3), 0.006, true)
-	Interactable.make(self, "miner", "MX-3 mining unit", mp + Vector3(3.6, 0, 0), 2.0,
-		"MX-3 \"Burrow\", Earth's mining unit. Thrown off its mounts at landing: drive motor burnt out, left track off, cutter drum cracked, control core missing. It cuts rock and carries ore up a conveyor to its hopper. Not repairable with what is aboard yet.")
+	# Second stall: MX-3, the mining unit, and the sealed furnace room beside it (chapter 4).
+	add_child(Ch4Interior.new())
 	# Cargo hold: numbered floor slots for the crates, shelves along the north side of
 	# the partition is the garage; here a parts rack on the west wall.
 	for k in 4:
@@ -731,7 +710,7 @@ func _apply_bay(animate: bool) -> void:
 	var open := GameState.has_flag(Mission.BAY)
 	_shutter_body.collision_layer = 0 if open else 1
 	_heavy.set_awake(open)
-	var gone: bool = GameState.active and bool(Works.robot()["awake"]) and not Weather.sheltered()
+	var gone: bool = GameState.active and bool(Works.robot()["awake"]) and not Works.in_garage()
 	_heavy.visible = not gone
 	_heavy_body.collision_layer = 0 if gone else 1
 	if animate and open:
@@ -775,7 +754,7 @@ func _on_flag(flag: String) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if _heavy != null and GameState.active:
-		var gone_now: bool = bool(Works.robot()["awake"]) and not Weather.sheltered()
+		var gone_now: bool = bool(Works.robot()["awake"]) and not Works.in_garage()
 		if _heavy.visible == gone_now:
 			_heavy.visible = not gone_now
 			_heavy_body.collision_layer = 0 if gone_now else 1

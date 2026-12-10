@@ -203,7 +203,7 @@ func _activity() -> String:
 
 func _update_robot(delta: float) -> void:
 	var r := Works.robot()
-	var awake := bool(r["awake"]) and not Weather.sheltered()
+	var awake := bool(r["awake"]) and not Works.in_garage()
 	robot.visible = awake
 	_robot_it.visible = awake
 	if not awake:

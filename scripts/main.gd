@@ -471,9 +471,13 @@ func _on_chapter_completed(chapter: int) -> void:
 		ui.message("CHAPTER 2 COMPLETE — THE DRY BORE",
 			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. Earth verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: Earth has a botanist on the line. Answer at the main terminal." % note,
 			"Continue", func() -> void: close_pause())
-	else:
+	elif chapter == 3:
 		ui.message("CHAPTER 3 COMPLETE — SOMETHING GREEN",
-			"Two starter plants, a drip network, a rare Veilbloom raised in the grow room and planted for good, and a rover from Earth. The shore spread green on its own where the ground allowed it.\n\n%s\n\nChapter 4 is not built yet. You can keep tending the shore and exploring Ship Valley." % note,
+			"Two starter plants, a drip network, a rare Veilbloom raised in the grow room and planted for good, and a rover from Earth. The valley is green past Earth's target.\n\n%s\n\nChapter 4, \"Deep Iron\", begins now: Earth's engineers want the broken MX-3 running. Answer at the main terminal." % note,
+			"Continue", func() -> void: close_pause())
+	elif chapter == 4:
+		ui.message("CHAPTER 4 COMPLETE — DEEP IRON",
+			"The MX-3 repaired, a seismic survey, a drift cut into the rust outcrop, ore hauled home by R-2, a furnace lit, and the first things ever made here from here: support beams, a cutter drum and windbreaks for the far beds.\n\n%s\n\nChapter 5 is not built yet. The mine keeps running; explore Ship Valley freely." % note,
 			"Keep exploring", func() -> void: close_pause())
 
 

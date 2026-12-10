@@ -58,6 +58,12 @@ const KINDS := {
 		"phases": [["Trenching at the shore", 4.0], ["Fitting the manifold", 5.0], ["Laying the feed line to the ship", 4.0]]},
 	"install_relay": {"label": "Lay the relay line to the far beds", "unit": "robot", "drain": 1.2,
 		"phases": [["Trenching east from the manifold", 6.0], ["Fitting the relay pump", 4.0]]},
+	"fab_mx_core": {"label": "Fabricate the MX-3 control core", "unit": "fab", "phases": [["Printing the core", 10.0]]},
+	"fab_temp_drum": {"label": "Fabricate a temporary cutter drum", "unit": "fab", "phases": [["Printing the drum", 12.0]]},
+	"mx_track": {"label": "Lift the MX-3 for the track refit", "unit": "robot", "drain": 0.8,
+		"phases": [["Driving into the garage", 2.0], ["Lifting the MX-3", 3.0], ["Holding it for the track refit", 8.0], ["Setting it down", 2.0]]},
+	"build_headframe": {"label": "Build the head-frame and ore chute", "unit": "robot", "drain": 1.2,
+		"phases": [["Setting the footings", 5.0], ["Raising the frame", 6.0], ["Fitting the chute", 4.0]]},
 }
 
 const MANIFOLD_COST := {"polymer": 2, "circuit": 1}
@@ -424,6 +430,9 @@ func step(minutes: float) -> void:
 	var wx := get_node_or_null("/root/Weather")
 	if wx != null:
 		wx.step(minutes)
+	var ch4 := get_node_or_null("/root/Chapter4")
+	if ch4 != null:
+		ch4.step(minutes)
 
 
 ## While laying pipe the heavy unit drives along the segment it is laying.
@@ -696,6 +705,9 @@ func _on_job_started(j: Dictionary) -> void:
 	var ch3 := get_node_or_null("/root/Chapter3")
 	if ch3 != null:
 		ch3.on_job_started(j)
+	var ch4 := get_node_or_null("/root/Chapter4")
+	if ch4 != null:
+		ch4.on_job_started(j)
 
 
 func _on_job_tick(j: Dictionary) -> void:
@@ -724,6 +736,10 @@ func _complete(j: Dictionary) -> void:
 			add_items({"pipe_segment": int(j.get("segments", 1))})
 		"fab_pump":
 			add_items({"pump_unit": 1})
+		"fab_mx_core":
+			add_items({"mx_core": 1})
+		"fab_temp_drum":
+			add_items({"temp_drum": 1})
 		"install_pipe":
 			w()["route"]["laid"] = int(j.get("segments", 1))
 			w()["water"]["pump"] = true
@@ -742,6 +758,9 @@ func _complete(j: Dictionary) -> void:
 	var ch3 := get_node_or_null("/root/Chapter3")
 	if ch3 != null:
 		ch3.on_job_done(j)
+	var ch4 := get_node_or_null("/root/Chapter4")
+	if ch4 != null:
+		ch4.on_job_done(j)
 	changed.emit()
 
 
@@ -755,7 +774,17 @@ func busy() -> bool:
 		return true
 	if Weather.pending() or Weather.in_storm():
 		return true
+	if Chapter4.busy():
+		return true
 	return Chapter3.germinating()
+
+
+## The heavy unit is standing in its garage stall: sheltering from a storm, or lifting the MX-3.
+func in_garage() -> bool:
+	if Weather.sheltered():
+		return true
+	var j := robot_job()
+	return not j.is_empty() and str(j["kind"]) == "mx_track" and str(j["state"]) in ["working", "cooling"]
 
 
 # ------------------------------------------------------------------ power

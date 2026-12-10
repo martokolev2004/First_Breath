@@ -63,6 +63,7 @@ func _ready() -> void:
 	_moss.roughness = 1.0
 	_moss.render_priority = -1
 	Chapter3.fx.connect(_on_fx)
+	Chapter4.fx.connect(_on_fx4)
 	Mission.effect.connect(_on_effect)
 	_sync(true)
 
@@ -149,10 +150,15 @@ func _sync(force: bool) -> void:
 	n = _group("ship_parts", _fl(Chapter3.PARTS_TALK) + str(Chapter3.parts()), force)
 	if n != null and GameState.has_flag(Chapter3.PARTS_TALK):
 		_build_ship_parts(n)
-	if _rover_parts != null and _job.is_empty() and Chapter3.parts_in("rover") != _rover_parts_n:
-		_rover_parts_n = Chapter3.parts_in("rover")
+	var ore := Chapter4.rover_ore() if GameState.has_flag(Chapter4.BRIEF) else 0
+	if _rover_parts != null and _job.is_empty() and Chapter3.parts_in("rover") + ore * 100 != _rover_parts_n:
+		_rover_parts_n = Chapter3.parts_in("rover") + ore * 100
 		for c in _rover_parts.get_children():
 			c.queue_free()
+		if ore > 0:
+			var pile := Node3D.new()
+			_rover_parts.add_child(pile)
+			_ore_pile(pile, ore)
 		var i := 0
 		for k in Chapter3.PART_ORDER:
 			if Chapter3.part_state(k) == "rover":
@@ -680,6 +686,8 @@ func _part_model(n: Node3D, k: String, scorched: bool) -> void:
 			Build.box(n, Vector3(0.7, 0.4, 0.6), hull, Vector3(0, 0.22, 0), Vector3(0, 0, 10))
 			Build.sphere(n, 0.26, Mats.solid(Color(0.15, 0.2, 0.26), 0.15, 0.6), Vector3(0.1, 0.48, 0), Vector3(1, 0.7, 1), 12)
 			Build.cyl(n, 0.015, 0.015, 0.6, metal, Vector3(-0.25, 0.65, 0.2), Vector3(0, 0, -25), 5)
+		"ore":
+			_ore_pile(n, 3)
 		"core":
 			Build.box(n, Vector3(0.8, 0.55, 0.55), Mats.solid(Color(0.3, 0.32, 0.35), 0.6, 0.4), Vector3(0, 0.28, 0))
 			for z2 in [-0.2, 0.2]:
@@ -687,6 +695,17 @@ func _part_model(n: Node3D, k: String, scorched: bool) -> void:
 			Build.box(n, Vector3(0.2, 0.2, 0.02), Mats.emissive(Color(0.3, 0.9, 1.0), 0.6), Vector3(0.2, 0.32, 0.28))
 	if scorched:
 		Build.sphere(n, 0.5, soot, Vector3(0.1, -0.35, 0.1), Vector3(1.4, 0.5, 1.2), 8)
+
+
+## A heap of ferrolite chunks, `count` of them (capped), on its own origin.
+func _ore_pile(n: Node3D, count: int) -> void:
+	var rock := Mats.solid(Color(0.16, 0.19, 0.17), 0.35, 0.8)
+	var sheen := Mats.solid(Color(0.3, 0.55, 0.42), 0.25, 0.8)
+	for i in mini(count, 8):
+		var a := i * 2.4
+		var rr := 0.12 + 0.12 * float(i % 3)
+		Build.sphere(n, 0.13 + 0.03 * float(i % 2), rock if i % 3 != 0 else sheen,
+			Vector3(cos(a) * rr, 0.1 + 0.07 * int(i / 4.0), sin(a) * rr * 0.8), Vector3(1.2, 0.8, 1.0), 6)
 
 
 func _pot(n: Node3D) -> void:
@@ -1117,6 +1136,30 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 			_burst(pos + Vector3(0, 0.4, 0), Color(0.8, 0.7, 0.55, 0.8), 24, 1.6, 0.1)
 		"unpack", "branch":
 			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 30, 2.0, 0.12)
+
+
+## Chapter 4 effects that involve the rover: ore from the chute onto its bed, and off it.
+func _on_fx4(kind: String, pos: Vector3) -> void:
+	match kind:
+		"ore_load":
+			_burst(pos + Vector3(0, 0.6, 0), Color(0.3, 0.35, 0.3, 0.8), 24, 1.6, 0.1)
+			Audio.play("clunk", -8.0, 0.7)
+			if _rover != null and not Settings.reduced_motion:
+				var stand := func() -> Vector3: return _world_to_rover(pos + Vector3(0, 1.2, 0))
+				var grab := func() -> Vector3: return _world_to_rover(pos + Vector3(0, 0.6, 0))
+				_carry_kind = "ore"
+				_start_job(pos, [
+					[ARM_STOW + Vector3(0, 0.5, -0.3), 0.6, "open"],
+					[stand, 0.8, ""],
+					[grab, 0.5, "grip_part"],
+					[stand, 0.5, ""],
+					[BED + Vector3(0, 1.0, 0), 0.9, ""],
+					[BED + Vector3(0, 0.55, 0), 0.4, "drop_part"],
+					[ARM_STOW, 0.7, "stow"],
+				])
+		"ore_unload":
+			_burst(pos + Vector3(0, 0.4, 0), Color(0.3, 0.35, 0.3, 0.8), 24, 1.6, 0.1)
+			Audio.play("clunk", -8.0, 0.8)
 
 
 func _burst(pos: Vector3, c: Color, amount: int, speed: float, size: float) -> void:

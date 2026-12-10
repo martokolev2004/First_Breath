@@ -12,6 +12,7 @@ var camera: IsoCamera
 var player: Explorer
 var props: Ch2Props
 var props3: Ch3Props
+var props4: Ch4Props
 var _dust: CPUParticles3D
 var _ravine: Node3D
 var _grace := 1.0
@@ -43,6 +44,9 @@ func _ready() -> void:
 	if GameState.has_flag(Chapter2.CH2):
 		props3 = Ch3Props.new()
 		add_child(props3)
+	if GameState.has_flag(Chapter3.CH3):
+		props4 = Ch4Props.new()
+		add_child(props4)
 	_dust = Build.dust_particles(70 if Settings.reduced_motion else 170, Vector3(32, 6, 32),
 		Color(0.85, 0.7, 0.55, 0.35), 0.8 if Settings.reduced_motion else 2.6, 0.18)
 	add_child(_dust)
@@ -62,6 +66,8 @@ func setup(p: Explorer, cam: IsoCamera) -> void:
 		props.setup(p)
 	if props3 != null:
 		props3.setup(p, cam)
+	if props4 != null:
+		props4.setup(p)
 
 
 # ------------------------------------------------------------------ spawning

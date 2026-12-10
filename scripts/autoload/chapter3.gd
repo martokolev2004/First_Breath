@@ -237,6 +237,8 @@ func objective() -> Dictionary:
 		return {"title": "Irrigation stopped: restore the manifold", "scene": "exterior", "target": ground(Habitat.MANIFOLD), "marker": true,
 			"hint": "Air in the drip manifold: no branch gets water. Bleed and restart it at the lake with [E]. Dry plants hold for about %d min (%s difficulty), then start losing cover." % [
 				int(Habitat.window()), str(GameState.data.get("difficulty", "standard"))]}
+	if f(CH3):
+		return Chapter4.objective()
 	if not f(BRIEF):
 		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Earth has a botanist on the line. Use the main terminal."}
@@ -1347,3 +1349,41 @@ func _salvage_part() -> Dictionary:
 	Habitat.changed.emit()
 	Mission.autosave_requested.emit("salvage_part")
 	return {"ok": true, "anim": "tool", "info": "Salvaged the %s: %s into ship storage." % [str(PARTS[k]["name"]).to_lower(), ", ".join(names)]}
+
+
+# -------------------------------------------------------------------- dev
+
+## Development shortcut: Chapter 3 done, with a green shore, far beds on the relay, an
+## active rover in its bay and every ship part salvaged. Only reachable with --dev and tests.
+func dev_complete() -> void:
+	for fl in [BRIEF, SAMPLES, COMPARED, STARTER_SOWN, STARTERS_TAKEN, PLANTED, WATERED, IRR_TALK, MANIFOLD_MARK, MANIFOLD,
+			BRANCHES, GREENHOUSE, SOWN, ROVER_LANDED, ROVER_ACTIVE, VEIL_READY, POTTED, LOADED, RARE, FAILED, RESTORED, SPREAD,
+			SURVEYED, VERIFIED, FAR_TALK, RELAY_MARK, RELAY, FAR_BRANCHES, GOAL_MET, FINAL, PARTS_TALK, PARTS_DONE, CH3]:
+		GameState.set_flag(fl)
+	GameState.data["chapter"] = 3
+	var d := hb()
+	d["manifold"] = true
+	d["relay"] = true
+	d["fault"] = ""
+	var r: Dictionary = d["rover"]
+	r["state"] = "active"
+	r["follow"] = false
+	r["cargo"] = ""
+	r["x"] = Habitat.ROVER_PARK.x
+	r["z"] = Habitat.ROVER_PARK.y
+	r["yaw"] = PI
+	d["veil"] = {"stage": "planted", "grow": 1.0, "patch": "lee"}
+	d["unlocked"] = ["saltcress", "glowmoss"]
+	d["planted_out"] = ["saltcress", "glowmoss"]
+	var beds := {"inlet": ["dewfan", 0.5], "north": ["dewfan", 0.4], "west": ["brush", 0.4], "south": ["dewfan", 0.45],
+		"lee": ["veil", 0.15], "east": ["saltcress", 0.4], "fan": ["saltcress", 0.35], "rim": ["glowmoss", 0.4], "dunes": ["saltcress", 0.3]}
+	for p in beds:
+		Habitat.add_plant(p, str(beds[p][0]), "nursery", float(beds[p][1]))
+		Habitat.connect_branch(p)
+	for k in PART_ORDER:
+		parts()[k] = "salvaged"
+	for k in PART_ORDER:
+		Works.add_items(PARTS[k]["yield"])
+	Habitat.changed.emit()
+	Works.changed.emit()
+

@@ -473,3 +473,22 @@
 - **Ship parts side task**: five parts (`Chapter3.PARTS`) with beacons; R-2 lifts them (arm
   animation), unloads at the cargo pad, the work area salvages each (alloy, polymer, boards) with a
   journal note. All five: flag `ch3_parts_salvaged`, the core frame is kept for the MX-3.
+
+## Chapter 4 — Deep Iron
+
+- **`Chapter4` autoload** (state in `GameState.data["mine"]`): routing before Chapter 3/2 in
+  `Mission`; objective chain, scan readings, map markers, storm hooks, job hooks.
+- **MX-3 repair** (`repair_steps()`): core (fab `fab_mx_core`), motor (crate C-7), track (robot job
+  `mx_track`: the heavy unit lifts the machine with strops), temporary drum (`fab_temp_drum`), ram,
+  test. `MiningUnit` shows every stage (lamps, tarp, motor housing, boom, drum).
+- **Survey**: three stakes, echo from the distance to the vein, quality from their spread; Earth
+  approves the rust outcrop; the journal gets a cross-section.
+- **Mine**: head-frame (robot job `build_headframe`, staged model), drift in stages (supports
+  needed for stage 2, sand after storms), chute → R-2 (6 ore) → loader → hold.
+- **Furnace room** (`Ch4Interior`) in aux engineering: sealed door until Earth's talk, induction
+  furnace (40 min per ingot, ×1.6 at night, paused in storms), casting table with moulds (beams,
+  cutter drum, plates), stock racks.
+- **Windbreaks** at the far beds halve storm exposure and replace the covers there.
+- **Fallback**: a cargo rack can be stripped at the work area (3 times) when stock is short.
+- New save slot `checkpoint_ch4`.
+- Tests: `test_runner` covers the whole chapter; new `playthrough_ch4`.

@@ -246,6 +246,8 @@ func exposure(p: String) -> float:
 	for q in neighbors(p):
 		nb = maxf(nb, cov(q, "brush"))
 	e -= 0.12 * nb
+	if Chapter4.has_windbreak(p):
+		e *= 0.5
 	return clampf(e, 0.0, 1.0)
 
 

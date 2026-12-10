@@ -3,8 +3,8 @@
 A small, cozy terraforming game made in Godot 4. A little explorer robot wakes up inside a crashed
 settlement lander and has to restore contact with Earth.
 
-**Current state: Chapters 1–3 ("The Last Signal", "The Dry Bore", "Something Green") are playable.**
-Chapter 3 is ready for playtesting. Chapter 4 has not been built yet.
+**Current state: Chapters 1–4 ("The Last Signal", "The Dry Bore", "Something Green", "Deep Iron") are playable.**
+Chapter 4 is ready for playtesting. Chapter 5 has not been built yet.
 
 All art and audio are generated in code from primitives and synthesised waveforms. There are no
 imported asset files.
@@ -81,9 +81,15 @@ exploring. Earth schedules a rover delivery.
 
 ## Chapter 3 endpoint
 
-Chapter 3 ends when Earth **verifies the shore survey** over the main terminal, after you scan the
-first patch that the plants reached on their own. The game shows a "Chapter 3 complete" card,
-writes `checkpoint_ch3`, and lets you keep tending the shore.
+Chapter 3 ends when the **final survey** (every green bed read by daylight, 40 % of the survey
+ground green) is sent from the main terminal. The game shows a "Chapter 3 complete" card, writes
+`checkpoint_ch3`, and Chapter 4 begins.
+
+## Chapter 4 endpoint
+
+Chapter 4 ends when the windbreaks stand at both far beds and you **report to Earth** from the main
+terminal. The game shows a "Chapter 4 complete — Deep Iron" card, writes `checkpoint_ch4`, and the
+mine keeps running.
 
 ## Expected playtest route — Chapter 1 (about 10–15 minutes)
 
@@ -241,6 +247,30 @@ alloy, polymer and control boards. The avionics core frame is set aside for the 
 **Day and night** (all chapters): nights are colder (charge drains faster outside), plants close
 and do not grow at night but dry out more slowly, and planting is only possible by daylight.
 
+## Expected playtest route — Chapter 4 "Deep Iron" (about 30–45 minutes)
+
+1. **Report to Earth** at the main terminal: the engineers want the broken **MX-3** running.
+2. **Repair the MX-3** in the garage, six steps, [E] at the machine shows the next one:
+   control core (printed: 2 control boards, 1 alloy; needs the core frame from the ship parts),
+   drive motor (carry it from crate **C-7** in the cargo hold), track (the heavy unit lifts the
+   machine while the track goes back on), temporary cutter drum (printed, 2 alloy), boom ram
+   (1 polymer), test run. Short of stock? The work area can strip a cargo rack (up to 3 times).
+3. **Seismic survey**: three stakes around the survey ring east of the lake. Each echo is louder
+   near the ore; the spread of the stakes decides the survey quality. Earth approves the site:
+   the **rust outcrop**. Scan the **green-sheened pebbles** below it.
+4. **The mine**: send the MX-3 out ([E] at it), build the **head-frame** with its ore chute
+   (heavy unit, 1 alloy), then order the **drift** cut stage by stage. The second stage needs
+   **support beams**. After a storm the drift mouth is sanded and must be cleared.
+5. **Haul the ore**: call R-2 from its bay, lead it to the chute (6 ore a trip), back to the
+   **cargo pad**, unload into the hold.
+6. **Furnace room** (aux engineering, unsealed by Earth): smelt ore into **ferrolite ingots**
+   (2 ore per ingot, faster at night on the cheap power tariff, paused during storms). Pick a mould
+   on the rack and cast: **support beams**, the **cutter drum** (3 ingots; the MX-3 then cuts much
+   faster) and **plates**.
+7. **Windbreaks**: plates on posts on the windward side of Gravel Fan and Crater Rim (2 plates
+   each, by daylight). Sheltered beds need no storm covers.
+8. Report to Earth. **Chapter 4 complete.**
+
 If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
 ramp foot (or the cave entry / the start spot aboard). Nothing else changes.
 
@@ -308,6 +338,14 @@ xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch3.tsc
 in the lab, planting, watering, drip branches, grow room, rest until morning, rover follow and the
 arm loading the pot, the irrigation failure, spread,
 map layers, chapter card).
+
+```bash
+xvfb-run -a godot --path . --resolution 1280x720 res://tests/playthrough_ch4.tscn -- --shots=/tmp/shots
+```
+
+`playthrough_ch4` plays Chapter 4 from the end of Chapter 3 (MX-3 repair stages, the heavy unit
+lifting it, the survey stakes, head-frame and drift, R-2 hauling ore, furnace and casting,
+windbreaks, map, chapter card).
 
 ## Project layout
 

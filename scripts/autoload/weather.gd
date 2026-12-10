@@ -184,6 +184,7 @@ func _aftermath() -> void:
 		if not p in broken:
 			broken.append(p)
 	lines.append("Survey flags down: %s. They read nothing until they are set up again." % ", ".join(broken.map(func(p: Variant) -> String: return Habitat.patch_name(str(p)))))
+	Chapter4.on_storm_over(lines)
 	d["report"] = "\n".join(lines)
 	GameState.add_journal("storm_%d" % int(d["count"]), "reading", "Storm report %d" % int(d["count"]), str(d["report"]))
 	Mission.say("VESTA", "The storm has passed. Damage report in the journal.")
@@ -202,7 +203,7 @@ func _aftermath() -> void:
 func beds() -> Array:
 	var out := []
 	for p in Habitat.PATCH_ORDER:
-		if not Habitat.plants_in(p).is_empty():
+		if not Habitat.plants_in(p).is_empty() and not Chapter4.has_windbreak(p):
 			out.append(p)
 	return out
 
@@ -357,6 +358,7 @@ func repairs() -> Array:
 		out.append("reopen the lake pump")
 	if Works.pump_fault() == "clog" and storms_seen() > 0:
 		out.append("clear the intake strainer")
+	out.append_array(Chapter4.storm_repairs())
 	return out
 
 
@@ -377,6 +379,8 @@ func repair_target(from: Vector2) -> Vector2:
 			cands.append(Habitat.patch_pos(str(p)))
 	if (phase() == "clear" and pump_held()) or Works.pump_fault() == "clog":
 		cands.append(WorldLayout.intake())
+	if Chapter4.drift_sanded():
+		cands.append(Chapter4.MOUTH)
 	var best := Vector2.INF
 	for q in cands:
 		if best == Vector2.INF or from.distance_to(q) < from.distance_to(best):
