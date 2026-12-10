@@ -1,16 +1,16 @@
 class_name Portrait
 extends Control
 ## A drawn "video feed" of one person on the comms channel: VESTA's core, E-1's head,
-## or one of the Earth team. The mouth (or core) moves while `speaking` is on.
+## or one of the Meridian crew. The mouth (or core) moves while `speaking` is on.
 ## Each person has a different face, colour and shape, so who is talking is clear
 ## even with colour vision differences.
 
 const PEOPLE := {
 	"VESTA": {"name": "VESTA", "role": "Ship computer", "where": "HALCYON-3", "color": Color(0.55, 0.92, 1.0)},
 	"E-1": {"name": "E-1", "role": "Explorer unit (you)", "where": "ON SITE", "color": Color(1.0, 0.76, 0.35)},
-	"VOSS": {"name": "Dr. Amara Voss", "role": "Systems engineer", "where": "EARTH · DESK 3", "color": Color(0.96, 0.6, 0.86)},
-	"ODUYA": {"name": "Dr. Tomas Oduya", "role": "Hydrologist", "where": "EARTH · DESK 3", "color": Color(0.55, 1.0, 0.65)},
-	"SATO": {"name": "Dr. Mei Sato", "role": "Botanist", "where": "EARTH · BOTANY LAB", "color": Color(0.75, 0.95, 0.35)},
+	"VOSS": {"name": "Dr. Amara Voss", "role": "Systems engineer", "where": "MERIDIAN · MISSION DECK", "color": Color(0.96, 0.6, 0.86)},
+	"ODUYA": {"name": "Dr. Tomas Oduya", "role": "Hydrologist", "where": "MERIDIAN · MISSION DECK", "color": Color(0.55, 1.0, 0.65)},
+	"SATO": {"name": "Dr. Mei Sato", "role": "Botanist", "where": "MERIDIAN · BOTANY LAB", "color": Color(0.75, 0.95, 0.35)},
 }
 
 var who := "VESTA"

@@ -3,7 +3,7 @@ extends RefCounted
 ## Fixed places added in Chapter 2 and deterministic world dressing shared by the
 ## visuals and the gameplay rules (so route validation sees the same rocks you see).
 
-## Earth's prospect zone for the test bores: the player picks three sites inside it.
+## The Meridian's prospect zone for the test bores: the player picks three sites inside it.
 const PROSPECT_CENTER := Vector2(-37.0, 37.0)
 const PROSPECT_RADIUS := 10.0
 const BORE_SPACING := 6.0

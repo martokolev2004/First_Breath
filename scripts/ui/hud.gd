@@ -557,7 +557,7 @@ func _draw_meridian() -> void:
 		return
 	if not GameState.has_flag("meridian_seen") and u > 0.1:
 		GameState.set_flag("meridian_seen")
-		Mission.say("VESTA", "That bright point crossing the sky is the Meridian, still in orbit. Everything Earth sends comes down from her.")
+		Mission.say("VESTA", "That bright point crossing the sky is the Meridian. Everyone we talk to is up there, and everything they send comes down from her.")
 	var fade := clampf(minf(u, 1.0 - u) * 8.0, 0.0, 1.0)
 	var x0 := size.x * 0.37
 	var x1 := size.x * 0.76

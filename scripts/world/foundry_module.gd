@@ -1,7 +1,7 @@
 class_name FoundryModule
 extends Node3D
 ## Chapter 4's foundry, outside on the plain north-east of the ship: the staked site, the
-## pad the heavy unit levels, Earth's module coming down under a parachute, the bolting and
+## pad the heavy unit levels, the Meridian's module coming down under a parachute, the bolting and
 ## the power cable laid to the ship, and then the working foundry: an induction furnace
 ## with a stack, a gantry crane over the casting table, moulds, a quench tank, racks that
 ## show what has been made, and a hopper on the east wall that R-2 tips ore into.
@@ -189,7 +189,7 @@ func _build_site(n: Node3D, stage: int) -> void:
 			if prog > 0.62:
 				_anchor_plates(n, clampf((prog - 0.62) / 0.38, 0.0, 1.0))
 		Interactable.make(n, "foundry_site", "Foundry site", lp(Vector2(0, h.y + 0.6)), 2.6,
-			"Flat, firm ground on the way to the mine: where Earth's foundry module is to land.")
+			"Flat, firm ground on the way to the mine: where the Meridian's foundry module is to land.")
 		return
 	# The pad: concrete-grey slab, anchor plates, painted edge and a landing cross.
 	Build.box(n, Vector3(h.x * 2.0, 0.5, h.y * 2.0), pad_mat, Vector3(0, -0.24, 0))
@@ -227,7 +227,7 @@ func _anchor_plates(n: Node3D, frac: float) -> void:
 
 # ------------------------------------------------------------------- shell
 
-## The module as it comes from Earth: a closed, ribbed box with the shipping markings.
+## The module as it comes from the Meridian: a closed, ribbed box with the shipping markings.
 func _build_shell(n: Node3D, interact: bool) -> void:
 	var h := Chapter4.FOUNDRY_HALF
 	Build.box(n, Vector3(h.x * 2.0, 4.0, h.y * 2.0), _panel, Vector3(0, 2.0, 0))
@@ -243,7 +243,7 @@ func _build_shell(n: Node3D, interact: bool) -> void:
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			Build.torus(n, 0.12, 0.2, _dark, Vector3(sx * (h.x - 0.6), 4.35, sz * (h.y - 0.6)))
-	var lab := Build.label3d(n, "FOUNDRY  ·  EARTH SUPPLY  F-1", Vector3(0, 2.6, h.y + 0.1), 64, Color(0.15, 0.15, 0.16), 0.012)
+	var lab := Build.label3d(n, "FOUNDRY  ·  MERIDIAN SUPPLY  F-1", Vector3(0, 2.6, h.y + 0.1), 64, Color(0.15, 0.15, 0.16), 0.012)
 	lab.no_depth_test = false
 	var lab2 := Build.label3d(n, "F-1", Vector3(h.x + 0.1, 2.6, 0), 96, Color(0.15, 0.15, 0.16), 0.014)
 	lab2.rotation_degrees = Vector3(0, 90, 0)
@@ -260,7 +260,7 @@ func _build_shell(n: Node3D, interact: bool) -> void:
 		for k in 4:
 			Build.segment(chute, Vector3(2.4, 0.15, -1.2 + k * 0.8), Vector3(h.x * 0.0 + 4.0 - h.x * 0.2, 0.3, -0.6 + k * 0.4), 0.01, _white)
 		Interactable.make(n, "foundry_module", "Foundry module", lp(Chapter4.FOUNDRY_DOOR + Vector2(0, 1.0)), 2.6,
-			"Earth's foundry module, down in one piece. It needs bolting to the pad and power from the ship.")
+			"The Meridian's foundry module, down in one piece. It needs bolting to the pad and power from the ship.")
 
 
 # ------------------------------------------------------------------ drop

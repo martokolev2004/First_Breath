@@ -65,9 +65,9 @@ const STARTERS_TAKEN := "ch3_starters_taken"
 const GERM_MINUTES := 45.0
 
 var BRIEF_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. A new participant on the line: botany desk."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. A new participant on the line: botany desk."},
 	{"speaker": "SATO", "kind": "earth", "text": "E-1, Mei Sato, botany. Tomas says you made a lake. My turn now: we want something growing on its shore."},
-	{"speaker": "SATO", "kind": "earth", "text": "Your seed bank holds thirty Earth foundation lines: tough, slow plants, bred for places like yours. I don't know which of them your ground will accept. Nobody does yet."},
+	{"speaker": "SATO", "kind": "earth", "text": "Your seed bank holds thirty foundation lines: tough, slow plants, bred for places like yours. I don't know which of them your ground will accept. Nobody does yet."},
 	{"speaker": "SATO", "kind": "earth", "text": "So first, the ground. I've had VESTA stake seven survey flags around the lake. Take ground samples at two of them, different ones, and run them against the foundation profiles in the lab."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Each flag reads its own moisture, wind and glare. They are not the same. The shore that looks best is not always the shore that is best."},
 	{"speaker": "VOSS", "kind": "earth", "text": "And the grow room stays sealed until there's water piped to the ship. That comes later, with irrigation."},
@@ -75,7 +75,7 @@ var BRIEF_LINES := [
 ]
 
 var IRRIGATION_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Transmitting shore telemetry: two seedlings, both watered."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Transmitting shore telemetry: two seedlings, both watered."},
 	{"speaker": "SATO", "kind": "earth", "text": "They're up! Now the hard part. They can't depend on you and a canister forever. Let's leave it running."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Mark a site at the lake shore for a drip manifold; your heavy unit fits it. It needs two pipe polymer and a control board. Then connect a drip branch at each patch you want watered."},
 	{"speaker": "VOSS", "kind": "earth", "text": "The manifold also runs a feed line to the ship's tank. Water in the tank means the grow room opens."},
@@ -85,7 +85,7 @@ var IRRIGATION_LINES := [
 ]
 
 var VERIFY_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the shore survey and the first-survey comparison."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the shore survey and the first-survey comparison."},
 	{"speaker": "SATO", "kind": "earth", "text": "...it spread. You planted two, and the shore did the rest, where the ground allowed it. That is exactly what we hoped for and never quite expect."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Moisture holds better under the Dewfan. The Shelterbrush takes the edge off the wind. The lake has a margin now."},
 	{"speaker": "VOSS", "kind": "earth", "text": "And the rover works. Good. You'll want it, because the next part of the plan goes further out."},
@@ -96,7 +96,7 @@ var VERIFY_LINES := [
 ]
 
 var FAR_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Saltcress planted; readings uploaded."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Saltcress planted; readings uploaded."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Good. Now look east. Past East Flat the ground is gravel and dune, too dry for anything without help. We've staked two more beds out there: the Gravel Fan and the Crater Rim."},
 	{"speaker": "VOSS", "kind": "earth", "text": "The manifold's reel won't reach. Mark a relay site east of the lake; the heavy unit lays a line and fits a small relay pump. It carries one and a half litres a minute, no more. You'll have to share it between the far beds."},
 	{"speaker": "SATO", "kind": "earth", "text": "And for the damp corners: Glowmoss. A ground cover, it drinks more than the others, and it glows a little at dusk. You'll like it."},
@@ -105,7 +105,7 @@ var FAR_LINES := [
 ]
 
 var FINAL_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the full survey: every bed, by daylight."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the full survey: every bed, by daylight."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "...we checked it three times. The valley floor around the lake is green past the target. Near beds and far beds both."},
 	{"speaker": "SATO", "kind": "earth", "text": "Five species living on a planet that had none. Some planted, most not. I'm printing the map and putting it on the wall."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Next phase is in planning. That broken mining unit in your garage: we have the manuals out. Rest up."},
@@ -241,8 +241,8 @@ func objective() -> Dictionary:
 	if f(CH3):
 		return Chapter4.objective()
 	if not f(BRIEF):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Earth has a botanist on the line. Use the main terminal."}
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The Meridian has a botanist on the line. Use the main terminal."}
 	if samples_taken() < SAMPLES_NEEDED:
 		var best := ""
 		var bd := INF
@@ -255,7 +255,7 @@ func objective() -> Dictionary:
 			"hint": "Seven green survey flags stand around the lake. Each reads moisture, wind and glare. Sample two different ones with [E]."}
 	if not f(COMPARED):
 		return {"title": "Compare the samples in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
-			"hint": "The laboratory runs the ground samples against Earth's foundation profiles."}
+			"hint": "The laboratory runs the ground samples against the Meridian's foundation profiles."}
 	if not f(STARTER_SOWN):
 		return {"title": "Sow the starter seeds in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
 			"hint": "Dewfan and Shelterbrush start in the lab's germination trays, under the lamp, before they face the shore."}
@@ -279,8 +279,8 @@ func objective() -> Dictionary:
 		return {"title": "Water the seedlings (%d of 2)" % (2 - dry.size()), "scene": "exterior", "target": ground(Habitat.patch_pos(str(dry[0]))), "marker": true,
 			"hint": "Water the %s at %s with [E]." % [Habitat.species_name(_species_at(str(dry[0]))), Habitat.patch_name(str(dry[0]))]}
 	if not f(IRR_TALK):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Both seedlings are in the ground and watered. Tell Earth from the main terminal."}
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "Both seedlings are in the ground and watered. Tell the Meridian from the main terminal."}
 	if not f(MANIFOLD_MARK):
 		return {"title": "Mark the drip manifold site", "scene": "exterior", "target": ground(Habitat.MANIFOLD), "marker": true,
 			"hint": "Plant a marker at the lake shore with [E]. The heavy unit fits the manifold (2 pipe polymer, 1 control board)."}
@@ -306,7 +306,7 @@ func objective() -> Dictionary:
 	if rover_state() == "scheduled":
 		return {"title": "Wait for the rover (lands %s)" % GameState.clock_text(float(Habitat.rover()["eta"])), "scene": "interior",
 			"target": ShipLayout.TERMINAL, "marker": false,
-			"hint": "Earth's rover lands beside the ship in the next window. The main terminal can rest you until morning; the plants and the Veilbloom keep growing."}
+			"hint": "The Meridian's rover lands beside the ship in the next window. The main terminal can rest you until morning; the plants and the Veilbloom keep growing."}
 	if rover_state() == "landed":
 		return {"title": "Unpack the rover", "scene": "exterior", "target": ground(Habitat.LANDING), "marker": true,
 			"hint": "The landing pod came down north-east of the ramp. Open it with [E]."}
@@ -332,13 +332,13 @@ func objective() -> Dictionary:
 		return {"title": "Survey the new growth at %s" % Habitat.patch_name(sp), "scene": "exterior", "target": ground(Habitat.patch_pos(sp)), "marker": true,
 			"hint": "Nobody planted this one. Scan it with [Q] or read its survey flag with [E]."}
 	if not f(VERIFIED):
-		return {"title": "Report the survey to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+		return {"title": "Report the survey to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Send the first-survey comparison from the main terminal."}
 	if not "saltcress" in planted_out():
 		return _tray_objective("saltcress")
 	if not f(FAR_TALK):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "The Saltcress is in the ground. Earth wants to talk about the far beds."}
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The Saltcress is in the ground. The Meridian wants to talk about the far beds."}
 	if not f(RELAY_MARK):
 		return {"title": "Mark the relay site east of the lake", "scene": "exterior", "target": ground(Habitat.RELAY), "marker": true,
 			"hint": "The far beds are beyond the manifold's reel. Plant the relay marker with [E]; the heavy unit lays the line (2 pipe polymer, 1 alloy)."}
@@ -378,9 +378,9 @@ func objective() -> Dictionary:
 				best = str(p)
 		return {"title": "Final survey: scan every green bed (%d of %d)" % [final_done().size(), final_done().size() + left.size()], "scene": "exterior",
 			"target": ground(Habitat.patch_pos(best)), "marker": true,
-			"hint": "Earth wants readings from every bed with plants, by daylight. Scan with [Q] near a survey flag, or read it with [E]." + (" It is dark now; sunrise in %d min." % int(ceil(Habitat.until_sunrise())) if Habitat.is_night() else "")}
+			"hint": "The Meridian wants readings from every bed with plants, by daylight. Scan with [Q] near a survey flag, or read it with [E]." + (" It is dark now; sunrise in %d min." % int(ceil(Habitat.until_sunrise())) if Habitat.is_night() else "")}
 	if not f(CH3):
-		return {"title": "Send the final survey to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+		return {"title": "Send the final survey to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Every green bed is logged. Send the survey from the main terminal."}
 	var out_parts := PART_ORDER.size() - parts_in("salvaged")
 	return {"title": "Chapter 3 complete", "scene": "", "hint": "The valley is green. Chapter 4 is not built yet; tend the beds and explore Ship Valley freely." +
@@ -485,7 +485,7 @@ func _tray_objective(k: String) -> Dictionary:
 	var nm := Habitat.species_name(k)
 	if str(t["k"]) == "" or (str(t["k"]) != k and not bool(t["taken"])):
 		return {"title": "Sow the %s in the lab" % nm, "scene": "interior", "target": ShipLayout.LAB, "marker": true,
-			"hint": "Earth's new seed is in the bank. It starts in a nursery tray under the lab lamp. %s" % _species_note(k)}
+			"hint": "The Meridian's new seed is in the bank. It starts in a nursery tray under the lab lamp. %s" % _species_note(k)}
 	if tray_growing():
 		return {"title": "Raise the %s seedlings (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)], "scene": "interior",
 			"target": ShipLayout.LAB, "marker": false,
@@ -548,7 +548,7 @@ func _species_at(p: String) -> String:
 
 # ------------------------------------------------------------------ prompts
 
-## What Earth packed in the rover's landing pod, and what the empty pod is worth cut up.
+## What the Meridian packed in the rover's landing pod, and what the empty pod is worth cut up.
 const POD_SUPPLIES := {"alloy": 2, "polymer": 2, "circuit": 1}
 const POD_SALVAGE := {"alloy": 2, "polymer": 1}
 
@@ -636,7 +636,7 @@ func prompt(id: String) -> String:
 		"pump_switch":
 			return "Reopen the pump after the storm" if Weather.pump_held() else "Close the pump for the storm"
 		"terminal":
-			return "Open the Earth channel" if _pending_dialogue() != "" else "Use the main terminal"
+			return "Open the Meridian channel" if _pending_dialogue() != "" else "Use the main terminal"
 		"lab":
 			if samples_taken() >= SAMPLES_NEEDED and not f(COMPARED):
 				return "Compare the ground samples"
@@ -806,7 +806,7 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 				return {"ok": true, "info": "Grow room: water tank feeding the racks, grow lamps on. %s" % _veil_text()}
 			return {"ok": true, "info": "Grow room: sealed until water reaches the ship tank. The drip manifold at the lake will run a feed line here.", "anim": "curious"}
 		"seed_bank":
-			return {"ok": true, "info": "Seed bank: thirty Earth foundation lines in cold storage. Viable here so far: Dewfan, Shelterbrush. One rare line, Veilbloom: six seeds. The others wait for better ground."}
+			return {"ok": true, "info": "Seed bank: thirty foundation lines in cold storage. Viable here so far: Dewfan, Shelterbrush. One rare line, Veilbloom: six seeds. The others wait for better ground."}
 		"grow_tray":
 			return _grow_tray()
 		"lake_shore":
@@ -980,7 +980,7 @@ func _lab() -> Dictionary:
 		var lines := []
 		for p in hb()["samples"]:
 			lines.append("• " + ground_profile(str(p)))
-		var body := "LOCAL GROUND\n%s\n\nEARTH FOUNDATION LINES (30 profiles)\n• Dewfan (Cerafolia roris) — tolerates salts to 3.4%%, drinks dew, folds against glare. VIABLE.\n• Shelterbrush (Stratofrutex lenis) — salts to 2.8%%, needs damp ground, grows in wind-breaking layers. VIABLE where moist.\n• Veilbloom (Campanula velata) — rare. Needs shelter and steady water. VIABLE only with care.\n• Glass reed, ochre moss, cold clover and 24 more — NOT VIABLE (salts, cold or dry).\n\nSeed for both starters is in the bank. Germinate them here in the lab before they go outside." % "\n".join(lines)
+		var body := "LOCAL GROUND\n%s\n\nFOUNDATION LINES (30 profiles)\n• Dewfan (Cerafolia roris) — tolerates salts to 3.4%%, drinks dew, folds against glare. VIABLE.\n• Shelterbrush (Stratofrutex lenis) — salts to 2.8%%, needs damp ground, grows in wind-breaking layers. VIABLE where moist.\n• Veilbloom (Campanula velata) — rare. Needs shelter and steady water. VIABLE only with care.\n• Glass reed, ochre moss, cold clover and 24 more — NOT VIABLE (salts, cold or dry).\n\nSeed for both starters is in the bank. Germinate them here in the lab before they go outside." % "\n".join(lines)
 		GameState.add_journal("reading_foundation", "reading", "Foundation comparison", body)
 		say("SATO", "Two candidates. Dewfan first, it's the tough one. Then Shelterbrush. Pick their patches with care.", "earth")
 		Mission.autosave_requested.emit("compare")
@@ -1174,7 +1174,7 @@ func _loader() -> Dictionary:
 		fx.emit("crate_unload", ground(Habitat.LOADER))
 		Habitat.changed.emit()
 		say("VESTA", "Supply crates in the hold: structural alloy ×2, pipe polymer ×2, control boards ×1. The empty pod can be cut up for metal.")
-		GameState.add_journal("note_pod", "note", "Crates from Earth",
+		GameState.add_journal("note_pod", "note", "Crates from the Meridian",
 			"The pod was not empty after all. Three crates under the rover, strapped down: metal, plastic, boards. R-2 lifted them out one at a time and did not drop any. I clapped. It cannot hear clapping.")
 		Mission.autosave_requested.emit("pod_unload")
 		return {"ok": true, "anim": "tool", "info": "R-2's arm sets the crates on the conveyor; the stock goes to the hold."}
@@ -1236,31 +1236,31 @@ func complete_dialogue(id: String) -> void:
 			Habitat.take_survey()
 			Works.w()["water"]["auto"] = true
 			say("VESTA", "Lake pump set to automatic top-up: it restarts itself when the lake runs low.")
-			GameState.add_journal("radio_ch3_brief", "radio", "Earth: something green", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_brief", "radio", "Meridian: something green", transcript.strip_edges())
 			Mission.toast.emit("Survey flags staked around the lake. Take two ground samples.", "info")
 		"ch3_irrigation":
 			if not _raise(IRR_TALK):
 				return
-			GameState.add_journal("radio_ch3_irrigation", "radio", "Earth: leave it running", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_irrigation", "radio", "Meridian: leave it running", transcript.strip_edges())
 			Mission.toast.emit("Mark the drip manifold site at the lake shore.", "info")
 		"ch3_verify":
 			if not _raise(VERIFIED):
 				return
 			unlocked().append("saltcress")
-			GameState.add_journal("radio_ch3_verify", "radio", "Earth: shore habitat verified", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_verify", "radio", "Meridian: shore habitat verified", transcript.strip_edges())
 			Weather.schedule(90.0)
 			Mission.toast.emit("New seed line: Saltcress. Sow it in a nursery tray in the lab.", "info")
 		"ch3_far":
 			if not _raise(FAR_TALK):
 				return
 			unlocked().append("glowmoss")
-			GameState.add_journal("radio_ch3_far", "radio", "Earth: further out", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_far", "radio", "Meridian: further out", transcript.strip_edges())
 			Habitat.changed.emit()
 			Mission.toast.emit("Two new survey flags out east. Mark the relay site; new seed line: Glowmoss.", "info")
 		"ch3_final":
 			if not _raise(CH3):
 				return
-			GameState.add_journal("radio_ch3_final", "radio", "Earth: the valley is green", transcript.strip_edges())
+			GameState.add_journal("radio_ch3_final", "radio", "Meridian: the valley is green", transcript.strip_edges())
 			GameState.add_journal("expedition_note_3", "note", "Expedition note 3 — Something green",
 				"Water: the lake, drip lines along its shore and a relay line out to the far beds.\nGround: salty, but it holds water where the plants shade it.\nLife: Dewfan, Shelterbrush, Saltcress and Glowmoss, planted by me, and plenty that nobody planted. One Veilbloom, which stays where it is.\nCompanions: the big one, and now a rover. Still no names. I am working on it.\nNext: under the ground. The big broken machine in the garage keeps looking at me.")
 			Mission.chapter_completed.emit(3)
@@ -1320,7 +1320,7 @@ func _check() -> void:
 		say("VESTA", "Drip branches on %d far beds. The relay shares its water between them by priority." % far_branches().size())
 	if f(FAR_BRANCHES) and "glowmoss" in planted_out() and not f(GOAL_MET) and Habitat.greenery_percent() >= Habitat.GOAL:
 		if _raise(GOAL_MET):
-			say("VESTA", "Greenery at %.0f%% of the survey ground. Earth's target is met. They want a final survey: every green bed, by daylight." % Habitat.greenery_percent())
+			say("VESTA", "Greenery at %.0f%% of the survey ground. The Meridian's target is met. They want a final survey: every green bed, by daylight." % Habitat.greenery_percent())
 			say("E-1", "Forty percent. That sounds small. It does not look small.", "explorer")
 			Mission.autosave_requested.emit("goal")
 	if not f(SPREAD) and not (hb()["spread"] as Array).is_empty():
@@ -1363,7 +1363,7 @@ func _survey(p: String) -> void:
 		return
 	GameState.add_journal("reading_spread", "reading", "First spread: %s" % Habitat.patch_name(p),
 		Habitat.reading(p) + "\n\nFirst survey comparison:\n" + "\n".join(Habitat.compare_lines(hb()["survey"])))
-	say("E-1", "Logged. The terminal can send it to Earth.", "explorer")
+	say("E-1", "Logged. The terminal can send it to the Meridian.", "explorer")
 	Mission.autosave_requested.emit("surveyed")
 
 

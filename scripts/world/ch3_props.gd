@@ -689,7 +689,7 @@ func _part_model(n: Node3D, k: String, scorched: bool) -> void:
 
 
 ## A heap of ferrolite chunks, `count` of them (capped), on its own origin.
-## Three strapped supply crates from Earth (on the pod floor, on R-2's bed, on the pad).
+## Three strapped supply crates from the Meridian (on the pod floor, on R-2's bed, on the pad).
 func _crates(n: Node3D) -> void:
 	var wood := Mats.solid(Color(0.78, 0.74, 0.62), 0.8)
 	var strap := Mats.solid(Color(0.15, 0.35, 0.75), 0.6)
@@ -771,14 +771,14 @@ func _build_pod(n: Node3D, rs: String) -> void:
 		_crates(inside)
 	if rs == "active":
 		var it := Interactable.make(n, "pod", "Landing pod", lp + Vector3(0, 0, 1.9), 2.4,
-			"Earth landing pod: %s" % ("three supply crates still strapped down inside." if ps == "full" else "empty now."))
+			"Meridian landing pod: %s" % ("three supply crates still strapped down inside." if ps == "full" else "empty now."))
 		it.focus_bias = -0.3
 		if Works.has_open("salvage_pod"):
 			# Cut lines sprayed on the shell, ready for the heavy unit.
 			for k in 3:
 				Build.box(pod, Vector3(0.03, 1.4, 0.03), Mats.emissive(Color(1.0, 0.5, 0.1), 0.6), Vector3(cos(k * 2.1) * 1.32, 0.8, sin(k * 2.1) * 1.32))
 	if rs == "landed":
-		Interactable.make(n, "rover", "Landing pod R-2", lp + Vector3(0, 0, 1.6), 2.6, "Earth landing pod: one rover inside, intact.")
+		Interactable.make(n, "rover", "Landing pod R-2", lp + Vector3(0, 0, 1.6), 2.6, "Meridian landing pod: one rover inside, intact.")
 		if _pod_anim and not Settings.reduced_motion:
 			_pod_anim = false
 			pod.position.y += 60.0

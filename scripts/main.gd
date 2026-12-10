@@ -472,15 +472,15 @@ func _on_chapter_completed(chapter: int) -> void:
 	get_tree().paused = true
 	if chapter == 1:
 		ui.message("CHAPTER 1 COMPLETE — THE LAST SIGNAL",
-			"Power restored. Antenna recovered and aligned. Earth is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", begins now: Earth has news. Answer at the main terminal." % [Mission.HEAVY_SERIAL, note],
+			"Power restored. Antenna recovered and aligned. The Meridian is listening, and the heavy unit %s is waiting for its first work orders.\n\n%s\n\nChapter 2, \"The Dry Bore\", begins now: The Meridian has news. Answer at the main terminal." % [Mission.HEAVY_SERIAL, note],
 			"Continue", func() -> void: close_pause())
 	elif chapter == 2:
 		ui.message("CHAPTER 2 COMPLETE — THE DRY BORE",
-			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. Earth verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: Earth has a botanist on the line. Answer at the main terminal." % note,
+			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. The Meridian verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: The Meridian has a botanist on the line. Answer at the main terminal." % note,
 			"Continue", func() -> void: close_pause())
 	elif chapter == 3:
 		ui.message("CHAPTER 3 COMPLETE — SOMETHING GREEN",
-			"Two starter plants, a drip network, a rare Veilbloom raised in the grow room and planted for good, and a rover from Earth. The valley is green past Earth's target.\n\n%s\n\nChapter 4, \"Deep Iron\", begins now: Earth's engineers want the broken MX-3 running. Answer at the main terminal." % note,
+			"Two starter plants, a drip network, a rare Veilbloom raised in the grow room and planted for good, and a rover from the Meridian. The valley is green past the Meridian's target.\n\n%s\n\nChapter 4, \"Deep Iron\", begins now: The Meridian's engineers want the broken MX-3 running. Answer at the main terminal." % note,
 			"Continue", func() -> void: close_pause())
 	elif chapter == 4:
 		ui.message("CHAPTER 4 COMPLETE — DEEP IRON",
@@ -703,7 +703,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if GameState.has_flag(Chapter2.WATER_TALK):
 					open_overlay("build")
 				else:
-					ui.hud.toast("Construction view is locked. Earth opens it once there is water to bring home.", "info")
+					ui.hud.toast("Construction view is locked. The Meridian opens it once there is water to bring home.", "info")
 			elif event.is_action_pressed("dev_menu") and dev_mode:
 				mode = Mode.MENU
 				get_tree().paused = true

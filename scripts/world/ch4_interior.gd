@@ -105,7 +105,7 @@ func _build_stall() -> void:
 	var mtag := Build.label3d(self, "MX-3", mp + Vector3(2.4, 0.02, 1.2), 64, Color(0.9, 0.7, 0.15, 0.85), 0.01)
 	mtag.rotation_degrees = Vector3(-90, 0, 0)
 	Interactable.make(self, "miner", "MX-3 mining unit", mp + Vector3(0.5, 0, 2.2), 2.0,
-		"MX-3 \"Burrow\", Earth's mining unit. It cuts rock with a drum on its boom and carries ore up a conveyor to its hopper.")
+		"MX-3 \"Burrow\", the Meridian's mining unit. It cuts rock with a drum on its boom and carries ore up a conveyor to its hopper.")
 
 
 func _build_miner(n: Node3D, loc: String) -> void:
@@ -149,7 +149,7 @@ func _build_miner(n: Node3D, loc: String) -> void:
 
 func _build_crate_area() -> void:
 	Interactable.make(self, "motor_crate", "Crate C-7", Chapter4.MOTOR_CRATE + Vector3(1.0, 0, 0), 1.4,
-		"Crate C-7 from Earth's manifest: MX-3 spares, drive motor.")
+		"Crate C-7 from the Meridian's manifest: MX-3 spares, drive motor.")
 
 
 func _build_crate(n: Node3D, empty: bool) -> void:

@@ -329,7 +329,7 @@ func _build_drift(n: Node3D) -> void:
 		"The drift into the rust outcrop. The MX-3 cuts it stage by stage.")
 	var st := Chapter4.stage()
 	if st == 0 and Chapter4.mx_task() != "cut":
-		# Earth's mark: a painted outline on the rock face.
+		# The Meridian's mark: a painted outline on the rock face.
 		for k in 4:
 			Build.box(n, Vector3(0.1, 2.4, 0.1), _orange, g + Vector3(0.6, 1.2, -1.5 + k * 1.0))
 		Build.box(n, Vector3(0.1, 0.1, 3.0), _orange, g + Vector3(0.6, 2.4, 0))

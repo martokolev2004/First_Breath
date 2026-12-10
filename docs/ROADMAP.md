@@ -34,5 +34,10 @@
 ## Chapter 7: a building for the people
 - Build a structure for the colonists outside the ship and use its inside for something.
 
+## Voices
+- Everyone E-1 talks to (Voss, Oduya, Sato and later others) is crew aboard the colony ship
+  Meridian in orbit, not on Earth. Earth is only the far-away home world.
+
 ## Ending "First Breath"
+- The colonists come down from the Meridian to the green valley.
 - A large oasis, a forest around the two lakes.

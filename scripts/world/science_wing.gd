@@ -275,7 +275,7 @@ func _build_holo() -> void:
 	for mi in _holo.get_children():
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	Interactable.make(self, "catalogue", "Plant catalogue", p + Vector3(0, 0, 0.9), 1.3,
-		"The holo projector: every plant line Earth has sent, as a turning model.")
+		"The holo projector: every plant line the Meridian has sent, as a turning model.")
 
 
 func _build_tanks() -> void:
@@ -428,7 +428,7 @@ func _build_grow_room() -> void:
 	_mist.mesh = qm
 	add_child(_mist)
 	Interactable.make(self, "grow_tray", "Nursery tray", tp, 1.3, "Nursery tray on the first rack: heated soil, a lamp of its own.")
-	Interactable.make(self, "seed_bank", "Seed bank", ShipLayout.SEED_BANK, 1.3, "Seed bank: Earth's foundation lines in cold storage.")
+	Interactable.make(self, "seed_bank", "Seed bank", ShipLayout.SEED_BANK, 1.3, "Seed bank: the Meridian's foundation lines in cold storage.")
 
 
 ## Garden beds fill in once the grow room has water.

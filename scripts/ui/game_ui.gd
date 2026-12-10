@@ -390,7 +390,7 @@ func open_terminal(page := "") -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	head.add_child(UITheme.label("● ONLINE", 15, UITheme.GOOD))
-	head.add_child(UITheme.label("EARTH LINK: " + ("OPEN" if GameState.has_flag(Mission.CONTACT) else "—"), 15, UITheme.CYAN))
+	head.add_child(UITheme.label("MERIDIAN LINK: " + ("OPEN" if GameState.has_flag(Mission.CONTACT) else "—"), 15, UITheme.CYAN))
 	v.add_child(head)
 	var rule := ColorRect.new()
 	rule.color = Color(0.3, 0.6, 0.7, 0.5)
@@ -476,7 +476,7 @@ func _terminal_status(v: VBoxContainer) -> void:
 		["Ship power", "Auxiliary, %.0f of %.0f kW in use" % [float(Works.power_load()["total"]), Works.POWER_CAP] if f.call(Mission.AUX) else "None"],
 		["Explorer E-1 charge", "%d%%%s" % [int(GameState.battery()), " — reserve mode" if GameState.in_reserve() else ""]],
 		["External antenna", "Aligned, beacon on" if f.call(Mission.ALIGNED) else ("Braced, not aligned" if f.call(Mission.STABILIZED) else "Missing — last telemetry north-east")],
-		["Earth link", "Established" if f.call(Mission.CONTACT) else ("Carrier waiting" if f.call(Mission.ALIGNED) else "No signal")],
+		["Meridian link", "Established" if f.call(Mission.CONTACT) else ("Carrier waiting" if f.call(Mission.ALIGNED) else "No signal")],
 		["Cargo bay", "Unlocked · crates home: %d of 6" % Works.crates_home() if f.call(Mission.BAY) else "Sealed by mission control"],
 		["Heavy unit", heavy],
 		["Work queue", ("%d open job%s — see Work queue" % [jobs.size(), "" if jobs.size() == 1 else "s"]) if not jobs.is_empty() else ("Empty." if f.call(Mission.CH1) else "Empty. Work orders come online with the heavy unit.")],

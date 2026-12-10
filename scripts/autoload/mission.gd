@@ -36,17 +36,17 @@ const HEAVY_SERIAL := "KT-0417-B"
 const NAMES := {
 	"VESTA": "VESTA (ship computer)",
 	"E-1": "E-1 (explorer)",
-	"VOSS": "Dr. Amara Voss, systems, Earth",
-	"ODUYA": "Dr. Tomas Oduya, hydrology, Earth",
-	"SATO": "Dr. Mei Sato, botany, Earth",
+	"VOSS": "Dr. Amara Voss, systems, Meridian",
+	"ODUYA": "Dr. Tomas Oduya, hydrology, Meridian",
+	"SATO": "Dr. Mei Sato, botany, Meridian",
 }
 
 var CONTACT_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Carrier locked. Opening the channel. Earth Settlement Directorate, mission desk three."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Carrier locked. Opening the channel. Colony ship Meridian, mission deck, high orbit."},
 	{"speaker": "VOSS", "kind": "earth", "text": "...can you hear— there you are. Explorer unit E-1, this is Amara Voss, systems. Your telemetry went silent nine days ago. Run me a self-check?"},
 	{"speaker": "E-1", "kind": "explorer", "text": "[two short chirps] Treads: both. Lenses: the left one focuses, the right one is curious. Arms: folding, unfolding, folding. Charge: enough to be talking to you."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Ha. Most cheerful diagnostic I've had all week. Chassis looks good. The ship came down hard, but the core survived. That's the part I was worried about."},
-	{"speaker": "ODUYA", "kind": "earth", "text": "Tomas here, hydrology. Some context, since you woke up mid-mission. Earth is fine — still green, still crowded. The settlement program isn't an escape. It's about making new places where people can live."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "Tomas here, hydrology. Some context, since you woke up mid-mission. We are all up here on the Meridian, right over your head. Two thousand colonists still asleep, and a few of us awake to get the ground ready for them. Earth is fine, still green, still crowded. This isn't an escape. It's about making new places where people can live."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Your valley is candidate site one. Our last orbital pass saw something under the valley floor. Could be water. Could be a very convincing rock. The readings are promising but I wouldn't bet lunch on them yet."},
 	{"speaker": "E-1", "kind": "explorer", "text": "[curious whirr] I would like it to be water. I will look very carefully."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Careful looking is your job. Digging isn't. Check the cargo bay — I've released the shutter lock. You have company down there."},
@@ -204,12 +204,12 @@ func availability(id: String) -> String:
 				return "Charge too low to climb safely. Recharge at the ship's cradle first."
 		"cargo_bay":
 			if not f(BAY):
-				return "Shutter locked by mission control. It needs an open link to Earth."
+				return "Shutter locked by mission control. It needs an open link to the Meridian."
 		"catalogue":
 			if not f(AUX):
 				return "No power to the projector."
 			if PlantCatalog.known().is_empty():
-				return "No plant profiles yet. Earth sends them once there is water to grow with."
+				return "No plant profiles yet. The Meridian sends them once there is water to grow with."
 	return ""
 
 
@@ -256,7 +256,7 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 		"catalogue":
 			return {"ok": true, "ui": "catalogue"}
 		"miner":
-			return {"ok": true, "info": "MX-3 \"Burrow\", the mining unit Earth packed for later. It tore loose at landing: one track thrown, the boom ram snapped, the cutter drum cracked on the deck and the drive bay burnt under the tarp. Not something I can fix with what we have. Yet.", "anim": "curious"}
+			return {"ok": true, "info": "MX-3 \"Burrow\", the mining unit the Meridian packed for later. It tore loose at landing: one track thrown, the boom ram snapped, the cutter drum cracked on the deck and the drive bay burnt under the tarp. Not something I can fix with what we have. Yet.", "anim": "curious"}
 	return {"ok": false, "reason": "Nothing to do here."}
 
 
@@ -358,7 +358,7 @@ func _antenna_lock(az: float, el: float) -> Dictionary:
 	_raise(ALIGNED)
 	GameState.drain(0.5)
 	effect.emit("radio_burst")
-	say("VESTA", "Carrier acquired. Earth relay handshake in progress. Routing the incoming transmission to the main terminal.")
+	say("VESTA", "Carrier acquired. Meridian handshake in progress. Routing the incoming transmission to the main terminal.")
 	GameState.add_journal("note_aligned", "note", "Hello, sky",
 		"I put the dish back where it can see the sky. It hummed, then it clicked, then it made a noise like a very small storm. I think that was a hello.")
 	autosave_requested.emit("aligned")
@@ -389,9 +389,9 @@ func complete_dialogue(id: String) -> void:
 	var transcript := ""
 	for l in CONTACT_LINES:
 		transcript += "%s: %s\n" % [NAMES.get(l["speaker"], l["speaker"]), l["text"]]
-	GameState.add_journal("radio_first_contact", "radio", "First contact with Earth", transcript.strip_edges())
+	GameState.add_journal("radio_first_contact", "radio", "First contact with the Meridian", transcript.strip_edges())
 	GameState.add_journal("expedition_note_1", "note", "Expedition note 1 — Ship Valley",
-		"Ground: fine dust over fractured rock.\nAir: thin, dry, no good for breathing.\nWater: none visible. Earth thinks there might be some underneath. I would like that to be true.\nLife: none observed.\nCompanions: one, very large, very asleep, in the cargo bay. I have not met it yet.")
+		"Ground: fine dust over fractured rock.\nAir: thin, dry, no good for breathing.\nWater: none visible. The Meridian thinks there might be some underneath. I would like that to be true.\nLife: none observed.\nCompanions: one, very large, very asleep, in the cargo bay. I have not met it yet.")
 	_raise(BAY)
 	toast.emit("Contact established. Cargo bay shutter unlocked.", "info")
 	autosave_requested.emit("contact")
@@ -402,7 +402,7 @@ func _heavy_robot() -> Dictionary:
 		return {"ok": true, "info": "Heavy industrial unit, serial %s. Dormant. It will wake when it has work orders." % HEAVY_SERIAL}
 	_raise(HEAVY)
 	GameState.add_journal("note_heavy", "note", "The big one",
-		"Heavy industrial unit, serial %s. Wide treads, a drill arm folded like a sleeping bird, and a cab with no one in it. It is very large and very asleep. Earth says it digs. I will think of a proper name for it later." % HEAVY_SERIAL)
+		"Heavy industrial unit, serial %s. Wide treads, a drill arm folded like a sleeping bird, and a cab with no one in it. It is very large and very asleep. The Meridian says it digs. I will think of a proper name for it later." % HEAVY_SERIAL)
 	say("VESTA", "Heavy unit %s: dormant, fuel cells sealed. Awaiting work orders." % HEAVY_SERIAL)
 	_raise(CH1)
 	chapter_completed.emit(1)

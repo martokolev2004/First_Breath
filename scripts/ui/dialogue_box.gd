@@ -148,7 +148,7 @@ func start(id: String, lines: Array) -> void:
 	for l in lines:
 		if str(l.get("kind", "")) == "earth":
 			earth = true
-	_link.text = "DEEP-SPACE LINK · EARTH SETTLEMENT DIRECTORATE, DESK 3" if earth else "SHIP CHANNEL"
+	_link.text = "ORBIT LINK · COLONY SHIP MERIDIAN, MISSION DECK" if earth else "SHIP CHANNEL"
 	_live.visible = true
 	_build_cards()
 	visible = true

@@ -31,7 +31,7 @@ const SPECIES := {
 	"dewfan": {"name": "Dewfan", "need": 0.33, "wind": 0.85, "rate": 0.0026, "cap": 0.9, "demand": 1.0, "spreads": true},
 	"brush": {"name": "Shelterbrush", "need": 0.45, "wind": 0.6, "rate": 0.0019, "cap": 0.85, "demand": 1.3, "spreads": true},
 	"veil": {"name": "Veilbloom", "need": 0.5, "wind": 0.4, "rate": 0.0012, "cap": 0.18, "demand": 0.8, "spreads": false},
-	# Sent by Earth later: one for dry, salty, open ground, one ground cover for damp ground.
+	# Sent by the Meridian later: one for dry, salty, open ground, one ground cover for damp ground.
 	"saltcress": {"name": "Saltcress", "need": 0.22, "wind": 0.9, "rate": 0.0022, "cap": 0.7, "demand": 0.7, "spreads": true},
 	"glowmoss": {"name": "Glowmoss", "need": 0.38, "wind": 0.55, "rate": 0.003, "cap": 0.95, "demand": 1.1, "spreads": true},
 }
@@ -164,7 +164,7 @@ static func is_far(p: String) -> bool:
 	return bool(PATCHES[p].get("far", false))
 
 
-## Patches with a survey flag in the field: the far beds appear once Earth plans the relay.
+## Patches with a survey flag in the field: the far beds appear once the Meridian plans the relay.
 func visible_patches() -> Array:
 	var out := []
 	for p in PATCH_ORDER:

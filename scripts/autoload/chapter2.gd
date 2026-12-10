@@ -30,7 +30,7 @@ const INSPECTED := "ch2_lake_inspected"
 const CH2 := "chapter2_complete"
 
 var SITE_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Mission desk three."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Mission desk three."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "E-1, Tomas. We re-ran the orbital pass. The strongest return under your valley sits west of the ship, south of the ravine mouth. I'm marking a prospect zone around it."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Inside that zone, you pick three bore sites. Your sensor reads the surface moisture as you drive: use it. Keep the sites at least six metres apart, so the three cores tell us something."},
 	{"speaker": "VOSS", "kind": "earth", "text": "And your colleague in the bay finally gets to work. Wake codes for KT-0417-B are on their way. Wake it at the bay; it drives itself out."},
@@ -39,7 +39,7 @@ var SITE_LINES := [
 ]
 
 var WATER_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the ice and core analyses."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the ice and core analyses."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "That ice sample is the best thing I've seen all month. Sheltered sub-surface ice, and a lot of it, if the cavity runs where I think. Organics... inconclusive. I'll want a proper look later."},
 	{"speaker": "VOSS", "kind": "earth", "text": "So we bring the water to the basin. Mark the basin for excavation, and the rockfall at the ravine mouth for clearing. The intake goes where that rockfall is now."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Then plan the pipe in the construction view, [B]. The ship fabricator prints the pipe and the pump. The pump needs its impeller — that was packed in crate C-4."},
@@ -48,7 +48,7 @@ var WATER_LINES := [
 ]
 
 var VERIFY_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Transmitting lake telemetry: volume, source level, losses."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Transmitting lake telemetry: volume, source level, losses."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "...I am looking at four hundred cubic metres of standing water on another world. Source steady. Losses small. Verified."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Rover delivery is booked on the next launch window. It lands at the ship. You two did that."},
 	{"speaker": "E-1", "kind": "explorer", "text": "[very happy chirps] We did that. The big one did most of the digging. I did the pointing."},
@@ -125,7 +125,7 @@ func strongest_bore() -> int:
 ## Why a bore site cannot go at p ("" when it can).
 func site_problem(p: Vector2) -> String:
 	if p == Vector2.INF or not WorldLayout.in_prospect(p):
-		return "Outside Earth's prospect zone. Drive into the staked ring."
+		return "Outside the Meridian's prospect zone. Drive into the staked ring."
 	for i in bores_planted():
 		var d := p.distance_to(bore_xy(i))
 		if d < WorldLayout.BORE_SPACING:
@@ -166,15 +166,15 @@ func objective() -> Dictionary:
 	if f(CH2):
 		return Chapter3.objective()
 	if not f(SITE_TALK):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Earth has the results of a new orbital pass. Use the main terminal."}
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The Meridian has the results of a new orbital pass. Use the main terminal."}
 	if not f(AWAKE):
 		return {"title": "Wake the heavy unit", "scene": "interior", "target": ShipLayout.BAY_DOOR, "marker": true,
 			"hint": "The wake codes arrived. The heavy unit waits in the cargo bay."}
 	if bores_planted() < BORES:
 		return {"title": "Choose bore sites (%d of %d)" % [bores_planted(), BORES], "scene": "exterior",
 			"target": ground(WorldLayout.PROSPECT_CENTER), "marker": not WorldLayout.in_prospect(spot),
-			"hint": "Earth's prospect zone is the staked ring west of the ship. Inside it, drive around watching the moisture index and press [E] where you want a bore. Keep sites %d m apart. Crates can be towed home at any time." % int(WorldLayout.BORE_SPACING)}
+			"hint": "The Meridian's prospect zone is the staked ring west of the ship. Inside it, drive around watching the moisture index and press [E] where you want a bore. Keep sites %d m apart. Crates can be towed home at any time." % int(WorldLayout.BORE_SPACING)}
 	if not f(BORE_DONE):
 		var j := Works.robot_job()
 		var st := Works.job_status(j) if not j.is_empty() and str(j["kind"]) == "drill_test" else "on the way"
@@ -188,7 +188,7 @@ func objective() -> Dictionary:
 				nxt = i
 				break
 		return {"title": "Collect the cores (%d of %d)" % [cores_taken(), BORES], "scene": "exterior", "target": ground(bore_xy(nxt)), "marker": true,
-			"hint": "All three bores came up dry. Earth wants the cores anyway: each is in the tray beside its hole."}
+			"hint": "All three bores came up dry. The Meridian wants the cores anyway: each is in the tray beside its hole."}
 	if not f(HOLLOW):
 		var sb := strongest_bore()
 		return {"title": "Scan at bore %d" % (sb + 1), "scene": "exterior", "target": ground(bore_xy(sb)), "marker": true,
@@ -220,8 +220,8 @@ func objective() -> Dictionary:
 		return {"title": "Store the samples in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
 			"hint": "The core and the ice sample go into the lab bench analysers."}
 	if not f(WATER_TALK):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Send the ice analysis to Earth from the main terminal."}
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "Send the ice analysis to the Meridian from the main terminal."}
 	return _water_objective()
 
 
@@ -264,8 +264,8 @@ func _water_objective() -> Dictionary:
 		return {"title": "Inspect the lake readings", "scene": "exterior", "target": ground(_gauge_pos()), "marker": true,
 			"hint": "Read source, stored water and demand at the gauge on the basin edge."}
 	if not f(CH2):
-		return {"title": "Report the lake to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Earth verifies the lake from the main terminal."}
+		return {"title": "Report the lake to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The Meridian verifies the lake from the main terminal."}
 	return Chapter3.objective()
 
 
@@ -333,7 +333,7 @@ func prompt(id: String) -> String:
 	match id:
 		"terminal":
 			if _pending_dialogue() != "":
-				return "Open the Earth channel"
+				return "Open the Meridian channel"
 			return "Use the main terminal"
 		"cargo_bay":
 			return "Wake the heavy unit" if f(SITE_TALK) and not f(AWAKE) else "Cargo bay"
@@ -544,17 +544,17 @@ func complete_dialogue(id: String) -> void:
 			if not _raise(SITE_TALK):
 				return
 			GameState.data["chapter"] = 2
-			GameState.add_journal("radio_ch2_site", "radio", "Earth: the test site", transcript.strip_edges())
+			GameState.add_journal("radio_ch2_site", "radio", "Meridian: the test site", transcript.strip_edges())
 			Mission.toast.emit("Wake codes received. Wake the heavy unit in the cargo bay.", "info")
 		"ch2_water":
 			if not _raise(WATER_TALK):
 				return
-			GameState.add_journal("radio_ch2_water", "radio", "Earth: bring water home", transcript.strip_edges())
+			GameState.add_journal("radio_ch2_water", "radio", "Meridian: bring water home", transcript.strip_edges())
 			Mission.toast.emit("Construction view unlocked: press [B]. Mark the basin and the rockfall in the field.", "info")
 		"ch2_verify":
 			if not _raise(CH2):
 				return
-			GameState.add_journal("radio_ch2_verify", "radio", "Earth: lake verified", transcript.strip_edges())
+			GameState.add_journal("radio_ch2_verify", "radio", "Meridian: lake verified", transcript.strip_edges())
 			GameState.add_journal("expedition_note_2", "note", "Expedition note 2 — The first lake",
 				"Water: yes. Four hundred cubic metres in the basin, from ice under the ravine.\nGround: the basin holds it.\nLife: none observed. The ice said 'inconclusive'. I keep thinking about that word.\nCompanions: one heavy unit, awake, very good at digging. I still have not named it.\nNext: a rover is coming.")
 			Mission.chapter_completed.emit(2)
@@ -565,7 +565,7 @@ func complete_dialogue(id: String) -> void:
 
 func _wake() -> Dictionary:
 	if not f(SITE_TALK):
-		return {"ok": true, "info": "Heavy industrial unit, serial %s. Dormant. It needs Earth's wake codes." % Mission.HEAVY_SERIAL}
+		return {"ok": true, "info": "Heavy industrial unit, serial %s. Dormant. It needs the Meridian's wake codes." % Mission.HEAVY_SERIAL}
 	if not _raise(AWAKE):
 		return {"ok": true, "info": "The bay is empty. %s parks outside, west of the ship." % Mission.HEAVY_SERIAL}
 	Works.wake_robot()
@@ -648,7 +648,7 @@ func _lab() -> Dictionary:
 	if f(ICE) and _raise(ICE_STORED):
 		got.append("ice sample")
 	if f(CORE_STORED) and f(ICE_STORED):
-		say("VESTA", "Samples stored and analysed. The Earth channel is ready when you are.")
+		say("VESTA", "Samples stored and analysed. The Meridian channel is ready when you are.")
 	Mission.autosave_requested.emit("samples")
 	return {"ok": true, "anim": "tool", "info": "Stored: %s. Analysers running." % ", ".join(got)}
 
@@ -740,7 +740,7 @@ func _gauge() -> Dictionary:
 	var text := "\n".join(ws["lines"])
 	if f(LAKE_FULL) and _raise(INSPECTED):
 		GameState.add_journal("reading_lake", "reading", "Lake readings", text)
-		say("E-1", "Source steady, lake holding, a little loss to the sky. Earth will want to see this.", "explorer")
+		say("E-1", "Source steady, lake holding, a little loss to the sky. The Meridian will want to see this.", "explorer")
 		Mission.autosave_requested.emit("inspected")
 	return {"ok": true, "info": text}
 
@@ -871,7 +871,7 @@ func scan_env(scene: String) -> String:
 	return ""
 
 
-## Development shortcut: the end state of Chapter 2 (lake full, Earth verified).
+## Development shortcut: the end state of Chapter 2 (lake full, the Meridian verified).
 func dev_complete() -> void:
 	for fl in [SITE_TALK, AWAKE, BORE_DONE, CORE, HOLLOW, DRILL_LOST, CAVE_IN, HEAD, ICE, REFIT, CORE_STORED, ICE_STORED,
 			WATER_TALK, BASIN_MARK, ROCK_MARK, BASIN_DUG, ROCK_CLEAR, INSTALLED, PUMP_STARTED, LAKE_FULL, INSPECTED, CH2]:

@@ -1,7 +1,7 @@
 class_name PlantCatalog
 extends Control
 ## The lab's plant catalogue (holo projector in the science hall): one page per species
-## Earth has sent so far, with a turning 3D model that can be shown by day or by night,
+## The Meridian has sent so far, with a turning 3D model that can be shown by day or by night,
 ## a short description and its traits. Runs while the game is paused.
 
 signal closed
@@ -24,7 +24,7 @@ var _night := false
 
 
 ## Species with a profile: the three foundation lines once the ground is compared, and the
-## later ones as Earth unlocks them.
+## later ones as the Meridian unlocks them.
 static func known() -> Array:
 	var out := []
 	if not GameState.active or not GameState.data.has("habitat"):

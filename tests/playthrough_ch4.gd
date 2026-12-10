@@ -6,7 +6,7 @@ extends "res://tests/playthrough_ch3.gd"
 
 func dialogue(id_flag: String, name_text: String) -> void:
 	await use("terminal", Vector3(2.0, 0.05, -3.9), Vector3(0, 0, 1), 1.0)
-	check(main.mode == main.Mode.DIALOGUE, "Earth channel opens (%s)" % name_text)
+	check(main.mode == main.Mode.DIALOGUE, "Meridian channel opens (%s)" % name_text)
 	await secs(1.0)
 	await tap("interact")
 	await secs(0.8)
@@ -69,7 +69,7 @@ func _route() -> void:
 	main.ui.clear_menus()
 	await main.enter_world("interior", "start", null, 0.0, true)
 	await secs(0.6)
-	check(Mission.objective()["title"] == "Report to Earth", "objective: report to Earth (%s)" % Mission.objective()["title"])
+	check(Mission.objective()["title"] == "Report to the Meridian", "objective: report to the Meridian (%s)" % Mission.objective()["title"])
 	await dialogue(Chapter4.BRIEF, "c4_01_brief")
 
 	print("-- the MX-3 in the garage")
@@ -159,7 +159,7 @@ func _route() -> void:
 	await shot("c4_12_drift_and_headframe")
 	check(Chapter4.chute() >= 6, "ore in the chute (%d)" % Chapter4.chute())
 
-	check(Chapter4.objective()["title"] == "Report the first ore to Earth", "no haul to the ship: report the first cut")
+	check(Chapter4.objective()["title"] == "Report the first ore to the Meridian", "no haul to the ship: report the first cut")
 	await enter_ship()
 	await dialogue(Chapter4.FURNACE_TALK, "c4_15_ferrolite")
 

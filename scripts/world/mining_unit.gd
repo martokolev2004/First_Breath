@@ -1,6 +1,6 @@
 class_name MiningUnit
 extends Node3D
-## MX-3 "Burrow", the mining unit Earth sent with the Halcyon-3. Faces -Z.
+## MX-3 "Burrow", the mining unit the Meridian sent with the Halcyon-3. Faces -Z.
 ## A low continuous miner: two crawler tracks with real shoes, sprockets and rollers; a wide
 ## gathering apron at the front with two spinning gathering stars; a cutter boom on twin
 ## hydraulic rams carrying a broad transverse cutter drum with spiral picks; a chain conveyor

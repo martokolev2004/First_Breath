@@ -1,7 +1,7 @@
 extends Node
 ## Chapter 4 "Deep Iron": repair the MX-3 mining unit in the garage, find the ferrolite vein
 ## with a seismic survey, open a drift at the rust outcrop, haul the ore home with R-2,
-## smelt and cast it in the foundry module Earth drops beside the ship, and raise ferrolite windbreaks at the far beds.
+## smelt and cast it in the foundry module the Meridian drops beside the ship, and raise ferrolite windbreaks at the far beds.
 ## Everything lives in GameState.data["mine"], so a reload restores it mid-way.
 
 signal fx(kind: String, pos: Vector3)
@@ -52,7 +52,7 @@ const PLATES_PER_BREAK := 2
 ## Ship interior positions.
 const MOTOR_CRATE := Vector3(-13.3, 0.0, 4.15)  # last free slot in the hold, beside the lane to the door
 ## The foundry, south of the cargo hold (see ShipLayout.FOUNDRY_*).
-## The foundry module Earth drops by parachute: a flat spot north-east of the ship, on the
+## The foundry module the Meridian drops by parachute: a flat spot north-east of the ship, on the
 ## way to the mine. Local offsets (x, z) from its centre; the module is 10 m by 7 m.
 const FOUNDRY_SITE := Vector2(57.0, 9.0)
 const FOUNDRY_HALF := Vector2(5.0, 3.5)
@@ -82,7 +82,7 @@ const NIGHT_RATE := 1.6
 var spot := Vector2.INF  # where a seismic stake would go (set by the exterior props)
 
 var BRIEF_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Engineering desk on the line."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Engineering desk on the line."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "E-1. Tomas. Your cave scans had a note in them we couldn't let go of: a dense magnetic return under the lower chamber. Heavy, metallic, too deep for anything you have."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Except the MX-3 in your garage. It was packed for exactly this. It also landed on its side. So: repairs first."},
 	{"speaker": "VOSS", "kind": "earth", "text": "It needs a new control core, a drive motor, its left track back on, a cutter drum and a boom ram. We're sending the steps. The core prints at your fabricator, on a frame from the avionics casing that fell off the ship."},
@@ -91,7 +91,7 @@ var BRIEF_LINES := [
 ]
 
 var SURVEY_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. MX-3 test cycle logged: drive, track, boom, drum. All green."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. MX-3 test cycle logged: drive, track, boom, drum. All green."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "It moves! Now let's find out where to point it. The orbital gravity map shows a tongue of dense rock running east of the lake, toward the ridge."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "I'm marking a survey ring. Drive three seismic stakes into it, at least seven metres apart, wherever you like. Each one listens to the ground. Stakes that sit over the dense rock hear a strong echo."},
 	{"speaker": "VOSS", "kind": "earth", "text": "We'll read the echoes here and decide where the drift goes. Choose well: a good survey puts the cut on the thick part of the vein."},
@@ -99,7 +99,7 @@ var SURVEY_LINES := [
 ]
 
 var FURNACE_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the MX-3's sensor log and drum camera: first ore from the drift."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the MX-3's sensor log and drum camera: first ore from the drift."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Dark, heavy, green sheen, glassy veins. It's iron-bearing, but not like ours. We're calling it ferrolite. On your planet this is what you build with."},
 	{"speaker": "VOSS", "kind": "earth", "text": "You can't run a furnace inside a ship. So we built you a foundry: a sealed module with an induction furnace, a casting table and moulds. It's riding the next supply drop down."},
 	{"speaker": "VOSS", "kind": "earth", "text": "It needs flat, firm ground. Have the heavy unit level a pad on the plain north-east of the ship, on the way to the mine. Once the pad is down, we drop the module onto it."},
@@ -110,7 +110,7 @@ var FURNACE_LINES := [
 ]
 
 var FINAL_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the mine log, furnace log and windbreak survey."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the mine log, furnace log and windbreak survey."},
 	{"speaker": "VOSS", "kind": "earth", "text": "A working mine, a furnace, a cutter drum made of the planet itself. And the far beds sheltered by walls you cast. That's not a camp any more. That's a settlement."},
 	{"speaker": "SATO", "kind": "earth", "text": "The Gravel Fan and the Crater Rim stop flinching every time the wind gets up. I can see the difference from here."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Ferrolite holds well. Next we want beams and plates for real buildings outside the ship. Plans are in the works."},
@@ -384,9 +384,9 @@ func _miner() -> Dictionary:
 		return {"ok": true, "info": "The MX-3's stall is empty: it is out at the mine."}
 	if f(MX_READY):
 		if not f(APPROVED):
-			return {"ok": true, "info": "MX-3 repaired and tested. It waits for Earth to approve a mine site."}
+			return {"ok": true, "info": "MX-3 repaired and tested. It waits for the Meridian to approve a mine site."}
 		if not f(ORE_FOUND):
-			return {"ok": true, "info": "MX-3 ready. First check the rust outcrop Earth found: confirm the ore at the pebbles below it."}
+			return {"ok": true, "info": "MX-3 ready. First check the rust outcrop the Meridian found: confirm the ore at the pebbles below it."}
 		mx()["loc"] = "driving"
 		mx()["task"] = "drive"
 		mx()["x"] = MX_DOOR.x
@@ -457,9 +457,9 @@ func _miner() -> Dictionary:
 			say("VESTA", "Test cycle: drive forward, reverse, boom up, drum spin. MX-3 operational.")
 			say("E-1", "It rumbles! In a good way. I think.", "explorer")
 			GameState.add_journal("note_mx3", "note", "The MX-3 lives",
-				"New core, spare motor, track back on, a printed drum and a new line on the boom. It drove one metre forward and one metre back, and lifted its arm like it was waving. Earth wants to know where to point it next.")
+				"New core, spare motor, track back on, a printed drum and a new line on the boom. It drove one metre forward and one metre back, and lifted its arm like it was waving. The Meridian wants to know where to point it next.")
 			Mission.autosave_requested.emit("mx_ready")
-			return {"ok": true, "anim": "happy", "info": "Test cycle complete: the MX-3 drives, lifts its boom and spins its drum. Report to Earth."}
+			return {"ok": true, "anim": "happy", "info": "Test cycle complete: the MX-3 drives, lifts its boom and spins its drum. Report to the Meridian."}
 	return {"ok": false, "reason": "Nothing to do on the MX-3 right now."}
 
 
@@ -518,12 +518,12 @@ func _place_stake() -> Dictionary:
 		Mission.autosave_requested.emit("stake")
 	Works.changed.emit()
 	return {"ok": true, "anim": "tool", "info": "Stake %d driven. Thump test: %s echo (%d). %s" % [n, word, e,
-		"%d more to place." % (STAKES - n) if n < STAKES else "Survey complete: the echoes go to Earth from the terminal."]}
+		"%d more to place." % (STAKES - n) if n < STAKES else "Survey complete: the echoes go to the Meridian from the terminal."]}
 
 
 func _pull_stake(i: int) -> Dictionary:
 	if f(STAKED):
-		return {"ok": true, "info": "Seismic stake %d: echo %d. The survey is with Earth." % [i + 1, int((stakes()[i] as Array)[2])]}
+		return {"ok": true, "info": "Seismic stake %d: echo %d. The survey is with the Meridian." % [i + 1, int((stakes()[i] as Array)[2])]}
 	stakes().remove_at(i)
 	Works.changed.emit()
 	return {"ok": true, "anim": "tool", "info": "Stake pulled up. Place it again somewhere else in the ring."}
@@ -538,7 +538,7 @@ func _finish_survey() -> void:
 	m()["quality"] = clampf((sum / stakes().size() * 0.5 + best * 0.5) / 100.0, 0.2, 1.0)
 	_raise(STAKED)
 	GameState.add_journal("reading_seismic", "reading", "Seismic survey", cross_section())
-	say("VESTA", "Three stakes in. Echo data compiled into a cross-section. Send it to Earth from the terminal.")
+	say("VESTA", "Three stakes in. Echo data compiled into a cross-section. Send it to the Meridian from the terminal.")
 	Mission.autosave_requested.emit("staked")
 
 
@@ -568,7 +568,7 @@ func _approve_lines() -> Array:
 		else ("Fair echoes. You caught the edge of it; the thick part sits further under the ridge. The outcrop is still our best way in." if q >= 0.45
 		else "Weak echoes, I won't pretend otherwise. But the vein is there, and it surfaces at that rust outcrop. Runs will be leaner.")
 	return [
-		{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading the seismic cross-section."},
+		{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the seismic cross-section."},
 		{"speaker": "ODUYA", "kind": "earth", "text": verdict},
 		{"speaker": "VOSS", "kind": "earth", "text": "Approved. Mine site: the rust outcrop on the ridge north-east of the lake. There are green-sheened pebbles at its foot. Scan them first, so we know it's ore and not just rust."},
 		{"speaker": "VOSS", "kind": "earth", "text": "Then send the MX-3 out. Your heavy unit can put up a small head-frame with an ore chute; R-2 hauls the ore from there."},
@@ -584,7 +584,7 @@ func _pebbles() -> Dictionary:
 	if _raise(ORE_FOUND):
 		fx.emit("sample", ground(PEBBLES))
 		GameState.add_journal("reading_ferrolite", "reading", "Ore at the outcrop",
-			"Green-sheened pebbles below the rust outcrop. Density 5.6. Strongly magnetic. Glassy veins of something like olivine. VESTA's assay agrees with Earth's: iron-bearing ore, rich. Working name: ferrolite.")
+			"Green-sheened pebbles below the rust outcrop. Density 5.6. Strongly magnetic. Glassy veins of something like olivine. VESTA's assay agrees with the Meridian's: iron-bearing ore, rich. Working name: ferrolite.")
 		say("VESTA", "Assay: iron-bearing ore, dense and rich. It matches the deep magnetic return. The MX-3 can go.")
 		Mission.autosave_requested.emit("ore_found")
 		Works.changed.emit()
@@ -676,7 +676,7 @@ func _chute() -> Dictionary:
 		return {"ok": true, "info": "Ore chute: empty. The MX-3 tips its hopper here after each cut."}
 	if not f(FOUNDRY):
 		return {"ok": true, "info": "Ore chute: %d ore. Nowhere to take it yet: it waits here until the foundry is set up. %s" % [chute(),
-			"Report the first cut to Earth at the terminal." if not f(FURNACE_TALK) else ""]}
+			"Report the first cut to the Meridian at the terminal." if not f(FURNACE_TALK) else ""]}
 	if rover_ore() >= ROVER_LOAD:
 		return {"ok": false, "reason": "R-2's bed is full. Unload it first."}
 	if not Habitat.rover_near(CHUTE, 7.0):
@@ -752,7 +752,7 @@ func _foundry_site() -> Dictionary:
 	if Works.has_open("foundry_pad"):
 		return {"ok": true, "info": "Foundry pad: %s." % Works.job_status(Works.find_job("foundry_pad"))}
 	Works.queue("foundry_pad", FOUNDRY_SITE + Vector2(0.0, 1.5), {})
-	say("VESTA", "%s will level the foundry pad here. Earth launches the module once it is anchored." % Mission.HEAVY_SERIAL)
+	say("VESTA", "%s will level the foundry pad here. The Meridian launches the module once it is anchored." % Mission.HEAVY_SERIAL)
 	return {"ok": true, "info": "Pad ordered: the heavy unit drives out and levels the ground."}
 
 
@@ -871,7 +871,7 @@ func _moulds() -> Dictionary:
 	for it in md["out"]:
 		outs.append("%s ×%d" % [Works.item_name(it).to_lower(), int(md["out"][it])])
 	return {"ok": true, "info": "Mould set: %s. Takes ferrolite ingot ×%d, makes %s.%s" % [str(md["name"]).to_lower(), int(md["in"]), ", ".join(outs),
-		"" if av.size() == MOULD_ORDER.size() else " More moulds unlock as Earth sends their drawings."]}
+		"" if av.size() == MOULD_ORDER.size() else " More moulds unlock as the Meridian sends their drawings."]}
 
 
 # --------------------------------------------------------------- windbreaks
@@ -933,7 +933,7 @@ func step(minutes: float) -> void:
 		if GameState.clock() >= float(m().get("drop_at", 0.0)) and _raise(FOUNDRY_DROP):
 			fx.emit("foundry_drop", foundry_g(Vector2.ZERO))
 			say("VESTA", "Supply drop: the foundry module is down on its pad. Parachute away, shell intact.")
-			say("E-1", "It landed! Straight on the pad. Earth aims very well.", "explorer")
+			say("E-1", "It landed! Straight on the pad. The Meridian aims very well.", "explorer")
 			Mission.autosave_requested.emit("foundry_drop")
 	var fz := furnace()
 	if str(fz["mode"]) != "idle":
@@ -974,7 +974,7 @@ func _finish_cut() -> void:
 	m()["mined"] = int(m()["mined"]) + n
 	fx.emit("cut_done", ground(CHUTE))
 	if _raise(FIRST_CUT):
-		say("VESTA", "First stage of the drift cut: %d ore in the chute. The MX-3's sensor log is on its way to Earth: report at the terminal." % n)
+		say("VESTA", "First stage of the drift cut: %d ore in the chute. The MX-3's sensor log is on its way to the Meridian: report at the terminal." % n)
 		say("E-1", "Rocks! Heavy green rocks. Lots of them.", "explorer")
 	else:
 		say("VESTA", "Drift stage %d cut: %d ore in the chute." % [stage(), n])
@@ -1052,7 +1052,7 @@ func on_job_done(j: Dictionary) -> void:
 		"foundry_pad":
 			if _raise(FOUNDRY_PAD):
 				m()["drop_at"] = GameState.clock() + DROP_DELAY
-				say("VESTA", "Pad levelled and anchored. Earth confirms: the foundry module is on its way down. About %d minutes." % int(DROP_DELAY))
+				say("VESTA", "Pad levelled and anchored. The Meridian confirms: the foundry module is on its way down. About %d minutes." % int(DROP_DELAY))
 			Mission.autosave_requested.emit("foundry_pad")
 		"foundry_hookup":
 			if _raise(FOUNDRY):
@@ -1116,7 +1116,7 @@ func prompt(id: String) -> String:
 		return "Seismic stake %s" % id.substr(6) if f(STAKED) else "Pull up seismic stake %s" % id.substr(6)
 	match id:
 		"terminal":
-			return "Open the Earth channel"
+			return "Open the Meridian channel"
 		"miner":
 			if mx_loc() != "garage":
 				return "MX-3 stall (empty)"
@@ -1216,7 +1216,7 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 			return _miner()
 		"motor_crate":
 			if not f(BRIEF):
-				return {"ok": true, "info": "Crate C-7: MX-3 spares, sealed for transport. Earth's manifest says to leave it closed until the MX-3 is being repaired."}
+				return {"ok": true, "info": "Crate C-7: MX-3 spares, sealed for transport. The Meridian's manifest says to leave it closed until the MX-3 is being repaired."}
 			if f(MOTOR) or bool(m()["motor_carry"]):
 				return {"ok": true, "info": "Crate C-7: packing foam in the shape of a motor."}
 			m()["motor_carry"] = true
@@ -1302,29 +1302,29 @@ func complete_dialogue(id: String) -> void:
 				return
 			GameState.data["chapter"] = 4
 			m()
-			GameState.add_journal("radio_ch4_brief", "radio", "Earth: the MX-3", transcript.strip_edges())
+			GameState.add_journal("radio_ch4_brief", "radio", "Meridian: the MX-3", transcript.strip_edges())
 			Mission.toast.emit("Repair the MX-3 in the garage. [E] at it shows the next step.", "info")
 		"ch4_survey":
 			if not _raise(SURVEY_TALK):
 				return
-			GameState.add_journal("radio_ch4_survey", "radio", "Earth: listen to the ground", transcript.strip_edges())
+			GameState.add_journal("radio_ch4_survey", "radio", "Meridian: listen to the ground", transcript.strip_edges())
 			Mission.toast.emit("Survey ring east of the lake. Drive three seismic stakes into it.", "info")
 		"ch4_approve":
 			if not _raise(APPROVED):
 				return
-			GameState.add_journal("radio_ch4_approve", "radio", "Earth: mine site approved", transcript.strip_edges())
+			GameState.add_journal("radio_ch4_approve", "radio", "Meridian: mine site approved", transcript.strip_edges())
 			Mission.toast.emit("Mine site: the rust outcrop on the ridge. Assay the pebbles at its foot.", "info")
 		"ch4_furnace":
 			if not _raise(FURNACE_TALK):
 				return
-			GameState.add_journal("radio_ch4_furnace", "radio", "Earth: ferrolite", transcript.strip_edges())
-			Mission.toast.emit("Earth is sending a foundry module. Have the heavy unit level a pad for it, north-east of the ship.", "info")
+			GameState.add_journal("radio_ch4_furnace", "radio", "Meridian: ferrolite", transcript.strip_edges())
+			Mission.toast.emit("The Meridian is sending a foundry module. Have the heavy unit level a pad for it, north-east of the ship.", "info")
 		"ch4_final":
 			if not _raise(CH4):
 				return
-			GameState.add_journal("radio_ch4_final", "radio", "Earth: a settlement", transcript.strip_edges())
+			GameState.add_journal("radio_ch4_final", "radio", "Meridian: a settlement", transcript.strip_edges())
 			GameState.add_journal("expedition_note_4", "note", "Expedition note 4 — Deep iron",
-				"Under the ground: ferrolite, a heavy green-black ore. The MX-3 cuts it, R-2 carries it, the furnace turns it into beams, plates and a drum.\nWhat we built with it: supports for the drift, a cutter drum for the MX-3, windbreaks for the far beds.\nCompanions: the big one, the rover, and now the orange one. Three helpers. I still have not named any of them. They have not complained.\nNext: Earth talks about buildings. Outside the ship. Ours.")
+				"Under the ground: ferrolite, a heavy green-black ore. The MX-3 cuts it, R-2 carries it, the furnace turns it into beams, plates and a drum.\nWhat we built with it: supports for the drift, a cutter drum for the MX-3, windbreaks for the far beds.\nCompanions: the big one, the rover, and now the orange one. Three helpers. I still have not named any of them. They have not complained.\nNext: The Meridian talks about buildings. Outside the ship. Ours.")
 			Mission.chapter_completed.emit(4)
 	Works.changed.emit()
 	Mission.autosave_requested.emit(id)
@@ -1334,12 +1334,12 @@ func complete_dialogue(id: String) -> void:
 
 func objective() -> Dictionary:
 	if not f(BRIEF):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Engineering has news about the cave scans. Use the main terminal."}
 	if not f(MX_READY):
 		return _repair_objective()
 	if not f(SURVEY_TALK):
-		return {"title": "Report the MX-3 to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+		return {"title": "Report the MX-3 to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "The test cycle passed. Use the main terminal."}
 	if not f(STAKED):
 		var inside := in_survey(player_xz())
@@ -1347,8 +1347,8 @@ func objective() -> Dictionary:
 			"target": ground(SURVEY_CENTER), "marker": not inside,
 			"hint": "The survey ring is east of the lake, at the foot of the ridge. Inside it, press [E] where you want a stake. Keep them %d m apart; stakes over dense rock echo stronger. [E] on a stake pulls it up again." % int(STAKE_SPACING)}
 	if not f(APPROVED):
-		return {"title": "Send the survey to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "The cross-section is in the journal [J]. Earth decides where the drift goes."}
+		return {"title": "Send the survey to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The cross-section is in the journal [J]. The Meridian decides where the drift goes."}
 	if not f(ORE_FOUND):
 		return {"title": "Assay the pebbles below the rust outcrop", "scene": "exterior", "target": ground(PEBBLES), "marker": true,
 			"hint": "Green-sheened pebbles at the foot of the ridge. [E] or scan [Q] near them."}
@@ -1370,8 +1370,8 @@ func objective() -> Dictionary:
 	if stage() == 0:
 		return _cut_objective("Cut the first stage of the drift")
 	if not f(FURNACE_TALK):
-		return {"title": "Report the first ore to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "The first ore is in the chute. Earth has the MX-3's sensor log; use the main terminal."}
+		return {"title": "Report the first ore to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+			"hint": "The first ore is in the chute. The Meridian has the MX-3's sensor log; use the main terminal."}
 	if not f(FOUNDRY):
 		return _foundry_objective()
 	if not f(FIRST_INGOT):
@@ -1405,7 +1405,7 @@ func objective() -> Dictionary:
 			"scene": "exterior", "target": ground(Habitat.patch_pos(bed)), "marker": true,
 			"hint": "[E] at the survey flags of the Gravel Fan and the Crater Rim, by daylight. Plate ×%d each. Sheltered beds need no storm covers." % PLATES_PER_BREAK}
 	if not f(CH4):
-		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
+		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Mine, foundry and windbreaks are done. Use the main terminal."}
 	return {"title": "Chapter 4 complete", "scene": "", "hint": "The mine keeps running: cut more stages, smelt, cast. Chapter 5 is not built yet; explore Ship Valley freely."}
 
@@ -1434,7 +1434,7 @@ func _repair_objective() -> Dictionary:
 				"hint": "[E] at the work area strips it; the frame goes aside for the MX-3's core."}
 		if str(s["id"]) == "motor" and st == "elsewhere":
 			return {"title": title + ": fetch the spare drive motor", "scene": "interior", "target": MOTOR_CRATE, "marker": true,
-				"hint": "Earth's manifest puts it in crate C-7, at the east end of the cargo hold."}
+				"hint": "The Meridian's manifest puts it in crate C-7, at the east end of the cargo hold."}
 		if st == "busy":
 			continue
 		var cost := {}
@@ -1482,12 +1482,12 @@ func _foundry_objective() -> Dictionary:
 	if not f(FOUNDRY_PAD):
 		if Works.has_open("foundry_pad"):
 			return {"title": "Foundry pad: %s" % Works.job_status(Works.find_job("foundry_pad")), "scene": "exterior", "target": site, "marker": false,
-				"hint": "The heavy unit is levelling the pad. Earth drops the module as soon as it is anchored."}
+				"hint": "The heavy unit is levelling the pad. The Meridian drops the module as soon as it is anchored."}
 		return {"title": "Order a pad for the foundry module", "scene": "exterior", "target": site, "marker": true,
 			"hint": "On the plain north-east of the ship, on the way to the mine: [E] at the marked site. The heavy unit levels it."}
 	if not f(FOUNDRY_DROP):
 		return {"title": "Foundry module landing in %d min" % ceili(drop_eta()), "scene": "exterior", "target": site, "marker": false,
-			"hint": "Earth's supply drop is on its way down. Watch from a safe distance, or rest at the terminal."}
+			"hint": "The Meridian's supply drop is on its way down. Watch from a safe distance, or rest at the terminal."}
 	if Works.has_open("foundry_hookup"):
 		return {"title": "Foundry module: %s" % Works.job_status(Works.find_job("foundry_hookup")), "scene": "exterior", "target": site, "marker": false,
 			"hint": "The heavy unit is bolting it down and running the power cable from the ship."}

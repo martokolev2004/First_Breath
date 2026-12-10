@@ -2,7 +2,7 @@
 
 A small, cozy terraforming game made in Godot 4. A settlement lander separates from the colony ship
 *Meridian* to prepare the ground for the sleeping colonists. A little explorer robot wakes up inside
-the crashed lander and has to restore contact with Earth. Plans for later chapters are in
+the crashed lander and has to restore contact with the colony ship in orbit. Plans for later chapters are in
 `docs/ROADMAP.md`.
 
 **Current state: Chapters 1–4 ("The Last Signal", "The Dry Bore", "Something Green", "Deep Iron") are playable.**
@@ -69,7 +69,7 @@ The **Controls** screen on the title menu and in the pause menu shows the same l
 ## Chapter 1 endpoint
 
 Chapter 1 ends when you **inspect the heavy robot (serial KT-0417-B) in the cargo bay** after the
-Earth transmission. The game then:
+Meridian transmission. The game then:
 
 - shows a "Chapter 1 complete" card;
 - writes the `checkpoint_ch1` save;
@@ -77,9 +77,9 @@ Earth transmission. The game then:
 
 ## Chapter 2 endpoint
 
-Chapter 2 ends when Earth **verifies the lake** over the main terminal (after you read the lake
+Chapter 2 ends when the Meridian **verifies the lake** over the main terminal (after you read the lake
 gauge). The game shows a "Chapter 2 complete" card, writes `checkpoint_ch2`, and lets you keep
-exploring. Earth schedules a rover delivery.
+exploring. The Meridian schedules a rover delivery.
 
 ## Chapter 3 endpoint
 
@@ -89,7 +89,7 @@ ground green) is sent from the main terminal. The game shows a "Chapter 3 comple
 
 ## Chapter 4 endpoint
 
-Chapter 4 ends when the windbreaks stand at both far beds and you **report to Earth** from the main
+Chapter 4 ends when the windbreaks stand at both far beds and you **report to the Meridian** from the main
 terminal. The game shows a "Chapter 4 complete — Deep Iron" card, writes `checkpoint_ch4`, and the
 mine keeps running.
 
@@ -113,7 +113,7 @@ mine keeps running.
    - aim north-east and high: azimuth about 50°, elevation about 35°;
    - lock when the signal reaches at least 90%. A radio burst plays.
 9. **Return** down the gentle scree slope on the east side, then drive back up the ramp into the ship.
-10. Use the **terminal**: a transmission from Earth (Dr. Amara Voss and Dr. Tomas Oduya) opens on the full-screen comms
+10. Use the **terminal**: a transmission from the Meridian (Dr. Amara Voss and Dr. Tomas Oduya, crew awake in orbit) opens on the full-screen comms
     monitor. The person speaking fills the feed with their name and role, and the transcript keeps earlier lines.
     You can play it or skip it.
     It unlocks the cargo bay.
@@ -133,7 +133,7 @@ or climbing, but it can still drive home.
 Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter 1 complete").
 
 **Part 4 — Choose the bore sites**
-1. **Main terminal**: Earth marks a prospect zone and sends the heavy unit's wake codes.
+1. **Main terminal**: The Meridian marks a prospect zone and sends the heavy unit's wake codes.
 2. **Cargo bay**: wake the heavy unit. It drives out and parks west of the ship (yellow pad).
 3. The **prospect zone** is the staked, dashed ring west of the ship, south of the ravine mouth.
    Inside it, the prompt shows the live **surface moisture index** under E-1. Press **E** where you
@@ -157,7 +157,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
    (organics: "inconclusive").
 9. The way back is the **ramp along the north wall** (chalk arrows), then a short **lip** (E), then the exit.
 10. Give the drill head to the heavy unit (E on it), store the samples in the **lab** (science hall, through the east door), and report to
-    Earth at the terminal.
+    the Meridian at the terminal.
 
 **Part 6 — Bring water home**
 11. **Cargo**: six crates lie around the valley (the map shows manifest estimates). E hitches one;
@@ -190,10 +190,10 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 1. **Main terminal**: Dr. Mei Sato (botany) joins the channel. Seven green **survey flags** now stand
    around the lake. Each one reads moisture, wind and glare.
 2. Take **ground samples** (E) at two different flags.
-3. **Laboratory** (science hall): compare the samples with Earth's foundation profiles. Dewfan and
+3. **Laboratory** (science hall): compare the samples with the foundation profiles. Dewfan and
    Shelterbrush are viable; the comparison screen explains why.
    From then on the **Plant catalogue** (holo projector in the science hall) shows every species
-   Earth has sent: name, traits, where it grows, and a 3D model by day and by night.
+   the Meridian has sent: name, traits, where it grows, and a 3D model by day and by night.
 4. **Sow the starter seeds** in the lab propagator (E at the lab again). They germinate under the
    lamp for 45 game minutes (Esc → Rest until jobs finish skips ahead). Then **collect the seedling
    trays** and take them outside.
@@ -207,7 +207,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 8. Press E at each planted flag to **connect a drip branch**. The terminal page **Irrigation &
    shore** shows demand vs the manifold's 5 L/min. When grown plants ask for more, the water is shared
    by priority (Low / Normal / High) and valves can be closed.
-9. The **grow room** opens (water in the ship tank). Sow the **Veilbloom** at the nursery tray. Earth
+9. The **grow room** opens (water in the ship tank). Sow the **Veilbloom** at the nursery tray. The Meridian
    schedules the **rover** for the next 06:30.
 10. Terminal → **Rest until morning** (shows reserves and forecast first, a summary afterwards). The
     rover pod lands beside the ship and the Veilbloom finishes growing.
@@ -223,7 +223,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 14. Rest until the plants **spread** into a neighbouring patch on their own (only where the ground
     suits them). Map [M] layers 1–4 show greenery, water, wildlife and a comparison with the first
     survey.
-15. **Scan** the new growth, then report at the terminal. Earth verifies the shore and sends a new
+15. **Scan** the new growth, then report at the terminal. The Meridian verifies the shore and sends a new
     seed line, **Saltcress** (salt- and wind-tolerant), and a weather warning.
 16. **Nursery trays** (lab): sow a tray, wait ~45 min, collect the seedlings and plant them at a bare
     flag by daylight. Nursery plugs need no first watering. The lab offers the newest seed first,
@@ -234,7 +234,7 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
     heavy unit left outside loses charge and needs its filters cleaned; an open pump sucks sand.
     Afterwards: dig **sand drifts** off the pipe (they choke its flow), set up **knocked-down survey
     flags**, take the covers off, reopen the pump.
-18. Report again: Earth stakes two **far beds** out east (Gravel Fan, Crater Rim) and sends
+18. Report again: The Meridian stakes two **far beds** out east (Gravel Fan, Crater Rim) and sends
     **Glowmoss** (ground cover for damp ground). Mark the **relay site**; the heavy unit lays the relay
     line (2 pipe polymer, 1 alloy). Far beds get drip tape from the relay, which carries only
     **1.6 L/min**, shared by priority.
@@ -253,20 +253,20 @@ and do not grow at night but dry out more slowly, and planting is only possible 
 
 ## Expected playtest route — Chapter 4 "Deep Iron" (about 30–45 minutes)
 
-1. **Report to Earth** at the main terminal: the engineers want the broken **MX-3** running.
+1. **Report to the Meridian** at the main terminal: the engineers want the broken **MX-3** running.
 2. **Repair the MX-3** in the garage, six steps, [E] at the machine shows the next one:
    control core (printed: 2 control boards, 1 alloy; needs the core frame from the ship parts),
    drive motor (carry it from crate **C-7** in the cargo hold), track (the heavy unit lifts the
    machine while the track goes back on), temporary cutter drum (printed, 2 alloy), boom ram
    (1 polymer), test run. Short of stock? The work area can strip a cargo rack (up to 3 times).
 3. **Seismic survey**: three stakes around the survey ring east of the lake. Each echo is louder
-   near the ore; the spread of the stakes decides the survey quality. Earth approves the site:
+   near the ore; the spread of the stakes decides the survey quality. The Meridian approves the site:
    the **rust outcrop**. Scan the **green-sheened pebbles** below it.
 4. **The mine**: send the MX-3 out ([E] at it), build the **head-frame** with its ore chute
    (heavy unit, 1 alloy), then order the **drift** cut stage by stage. The second stage needs
    **support beams**. After a storm the drift mouth is sanded and must be cleared.
-5. **Report the first cut** to Earth: the ore waits in the chute.
-6. **Foundry module**: Earth drops a prefabricated foundry. The heavy unit levels a **pad** on the
+5. **Report the first cut** to the Meridian: the ore waits in the chute.
+6. **Foundry module**: The Meridian drops a prefabricated foundry. The heavy unit levels a **pad** on the
    plain north-east of the ship, the module comes down under a **parachute**, then the heavy unit
    bolts it down and lays a **power cable** to the ship. **Haul the ore**: call R-2 from its bay
    (or press **[R]** outside: follow / wait), lead it to the chute (6 ore a trip) and on to the
@@ -276,7 +276,7 @@ and do not grow at night but dry out more slowly, and planting is only possible 
    faster) and **plates**.
 7. **Windbreaks**: plates on posts on the windward side of Gravel Fan and Crater Rim (2 plates
    each, by daylight). Sheltered beds need no storm covers.
-8. Report to Earth. **Chapter 4 complete.**
+8. Report to the Meridian. **Chapter 4 complete.**
 
 If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
 ramp foot (or the cave entry / the start spot aboard). Nothing else changes.

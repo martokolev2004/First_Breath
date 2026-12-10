@@ -285,7 +285,7 @@ func _chapter2() -> void:
 	GameState.new_campaign("standard")
 	Mission.dev_jump(13)
 	check(GameState.has_flag(Mission.CH1), "dev jump completes Chapter 1")
-	check(Mission.objective()["title"] == "Report to Earth", "Chapter 2 opens with a report to Earth")
+	check(Mission.objective()["title"] == "Report to the Meridian", "Chapter 2 opens with a report to the Meridian")
 	# The heavy unit goes round the ship, never through it.
 	var from := WorldLayout.HEAVY_HOME
 	var far := Vector2(14.0, -22.0)
@@ -294,7 +294,7 @@ func _chapter2() -> void:
 	check(not Works.seg_hits_keep_out(from, via), "first leg is clear of the ship")
 	check(Works.next_waypoint(from, Vector2(-37, 37)) == Vector2(-37, 37), "clear paths stay straight")
 	var term := Mission.act("terminal")
-	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Earth channel")
+	check(str(term.get("ui", "")) == "dialogue", "terminal opens the Meridian channel")
 	Mission.complete_dialogue("ch2_site")
 	check(GameState.has_flag(Chapter2.SITE_TALK) and int(GameState.data["chapter"]) == 2, "site briefing done, chapter 2 recorded")
 	Mission.act("cargo_bay")
@@ -490,7 +490,7 @@ func _chapter2() -> void:
 	check(GameState.has_flag(Chapter2.INSPECTED), "lake readings inspected")
 	var done := [false]
 	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 2, CONNECT_ONE_SHOT)
-	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth verification transmission")
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Meridian verification transmission")
 	Mission.complete_dialogue("ch2_verify")
 	check(GameState.has_flag(Chapter2.CH2) and done[0], "Chapter 2 completes")
 
@@ -518,7 +518,7 @@ func _chapter3() -> void:
 	GameState.new_campaign("standard")
 	Mission.dev_jump(20)
 	check(GameState.has_flag(Chapter2.CH2), "dev jump completes Chapter 2")
-	check(Mission.objective()["title"] == "Report to Earth", "Chapter 3 opens with a report to Earth (%s)" % Mission.objective()["title"])
+	check(Mission.objective()["title"] == "Report to the Meridian", "Chapter 3 opens with a report to the Meridian (%s)" % Mission.objective()["title"])
 	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "terminal opens the botany channel")
 	Mission.complete_dialogue("ch3_brief")
 	check(GameState.has_flag(Chapter3.BRIEF) and int(GameState.data["chapter"]) == 3, "briefing done, chapter 3 recorded")
@@ -707,7 +707,7 @@ func _chapter3() -> void:
 	check(GameState.has_flag(Chapter3.SURVEYED), "scanning the new growth surveys it")
 	var done := [false]
 	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 3, CONNECT_ONE_SHOT)
-	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth survey transmission")
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Meridian survey transmission")
 	Mission.complete_dialogue("ch3_verify")
 	check(GameState.has_flag(Chapter3.VERIFIED) and not GameState.has_flag(Chapter3.CH3), "survey verified; the chapter goes on")
 	check("saltcress" in Chapter3.unlocked() and Weather.phase() == "clear" and float(Weather.s()["next"]) > GameState.clock(), "Saltcress unlocked; a storm is on the way")
@@ -772,7 +772,7 @@ func _chapter3() -> void:
 	check(bare != "" and Mission.prompt("patch_" + bare).contains("Saltcress"), "a bare flag offers to plant Saltcress (%s)" % bare)
 	Mission.act("patch_" + bare)
 	check(Habitat.plants_in(bare).has("saltcress") and "saltcress" in Chapter3.planted_out(), "Saltcress planted at %s" % bare)
-	check(Mission.objective()["title"] == "Report to Earth", "objective: report to Earth again")
+	check(Mission.objective()["title"] == "Report to the Meridian", "objective: report to the Meridian again")
 	check(not "fan" in Habitat.visible_patches(), "far flags not staked yet")
 	Mission.complete_dialogue("ch3_far")
 	check(GameState.has_flag(Chapter3.FAR_TALK) and "fan" in Habitat.visible_patches() and "glowmoss" in Chapter3.unlocked(), "far beds staked; Glowmoss unlocked")
@@ -835,7 +835,7 @@ func _chapter3() -> void:
 	for p in Chapter3.final_left().duplicate():
 		Mission.scan(Chapter3.ground(Habitat.patch_pos(str(p))), "exterior", [])
 	check(Chapter3.final_left().is_empty() and GameState.has_flag(Chapter3.FINAL), "final survey: %d green beds logged" % Chapter3.final_done().size())
-	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth final transmission")
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Meridian final transmission")
 	Mission.complete_dialogue("ch3_final")
 	check(GameState.has_flag(Chapter3.CH3) and done[0], "Chapter 3 completes")
 
@@ -917,10 +917,10 @@ func _calm() -> void:
 
 
 func _chapter4() -> void:
-	print("-- chapter 4: Earth wants the MX-3 running")
+	print("-- chapter 4: The Meridian wants the MX-3 running")
 	_calm()
 	run_until(func() -> bool: return Weather.repairs().is_empty(), 60.0)
-	check(str(Mission.objective()["title"]) == "Report to Earth", "after Chapter 3 the objective is Earth's next call (%s)" % Mission.objective()["title"])
+	check(str(Mission.objective()["title"]) == "Report to the Meridian", "after Chapter 3 the objective is the Meridian's next call (%s)" % Mission.objective()["title"])
 	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "terminal opens the chapter 4 brief")
 	Mission.complete_dialogue("ch4_brief")
 	check(GameState.has_flag(Chapter4.BRIEF) and int(GameState.data["chapter"]) == 4, "chapter 4 begins")
@@ -968,7 +968,7 @@ func _chapter4() -> void:
 	print("-- chapter 4: seismic survey")
 	Mission.act("terminal")
 	Mission.complete_dialogue("ch4_survey")
-	check(GameState.has_flag(Chapter4.SURVEY_TALK), "Earth marks the survey ring")
+	check(GameState.has_flag(Chapter4.SURVEY_TALK), "The Meridian marks the survey ring")
 	Chapter4.spot = Vector2(0, 0)
 	check(Mission.availability("stake_spot").contains("Outside"), "stakes only inside the ring")
 	Chapter4.spot = Vector2(70, -3)
@@ -987,7 +987,7 @@ func _chapter4() -> void:
 	check("reading_seismic" in jids, "cross-section in the journal")
 	Mission.act("terminal")
 	Mission.complete_dialogue("ch4_approve")
-	check(GameState.has_flag(Chapter4.APPROVED), "Earth approves the mine site")
+	check(GameState.has_flag(Chapter4.APPROVED), "The Meridian approves the mine site")
 	Mission.scan(Chapter4.ground(Chapter4.PEBBLES), "exterior", [])
 	check(GameState.has_flag(Chapter4.ORE_FOUND), "scanning the pebbles confirms the ore")
 
@@ -1009,16 +1009,16 @@ func _chapter4() -> void:
 	run_until(func() -> bool: return Chapter4.stage() >= 1, 300.0)
 	check(Chapter4.stage() == 1 and Chapter4.chute() >= 6, "stage 1 cut: %d ore in the chute" % Chapter4.chute())
 	check(not bool(Mission.act("drift")["ok"]), "stage 2 needs supports first: %s" % Mission.availability("drift"))
-	check(Chapter4.objective()["title"] == "Report the first ore to Earth", "objective: report the first cut, no haul to the ship")
+	check(Chapter4.objective()["title"] == "Report the first ore to the Meridian", "objective: report the first cut, no haul to the ship")
 	Habitat.rover()["cargo"] = ""
 	Habitat.set_rover_pos(Chapter4.CHUTE + Vector2(2, 1))
 	check(Mission.prompt("chute").contains("waiting for the foundry") and _ok("chute") and Chapter4.rover_ore() == 0, "the ore waits in the chute until the foundry is up")
 
 	print("-- chapter 4: the foundry module")
-	check(not Chapter4.handles("furnace"), "no furnace before Earth's plan")
+	check(not Chapter4.handles("furnace"), "no furnace before the Meridian's plan")
 	Mission.act("terminal")
 	Mission.complete_dialogue("ch4_furnace")
-	check(GameState.has_flag(Chapter4.FURNACE_TALK) and not Chapter4.furnace_open() and not Chapter4.handles("furnace"), "Earth's plan: no furnace until the module is set up")
+	check(GameState.has_flag(Chapter4.FURNACE_TALK) and not Chapter4.furnace_open() and not Chapter4.handles("furnace"), "The Meridian's plan: no furnace until the module is set up")
 	check(Chapter4.handles("foundry_site") and Mission.prompt("foundry_site") == "Order the foundry pad", "the foundry site offers a pad")
 	check(Chapter4.objective()["title"] == "Order a pad for the foundry module", "objective: order the pad")
 	_calm()
@@ -1122,7 +1122,7 @@ func _chapter4() -> void:
 	check(GameState.load_from(snap) == "" and Chapter4.mx_loc() == "mine" and Chapter4.windbreaks().size() == 2, "mine state survives a save and reload")
 	var done := [false]
 	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 4, CONNECT_ONE_SHOT)
-	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "Earth's final call for chapter 4")
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "The Meridian's final call for chapter 4")
 	Mission.complete_dialogue("ch4_final")
 	check(GameState.has_flag(Chapter4.CH4) and done[0], "Chapter 4 completes")
 	check(str(Mission.objective()["title"]) == "Chapter 4 complete", "open play after chapter 4")

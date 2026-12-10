@@ -322,7 +322,7 @@ func _build_terminal() -> void:
 	Build.box(self, Vector3(3.4, 0.02, 0.08), _term_strip, Vector3(p.x, 0.01, -3.96))
 	_term_glow = Build.omni(self, Vector3(p.x, 1.6, -4.0), Color(0.45, 0.8, 1.0), 0.0, 4.5)
 	Interactable.make(self, "terminal", "Main terminal", Vector3(p.x, 0, p.z), 1.6,
-		"Main terminal: VESTA, ship status, journal access and the Earth channel.")
+		"Main terminal: VESTA, ship status, journal access and the Meridian channel.")
 
 
 func _build_lab_and_aquarium() -> void:
@@ -810,13 +810,13 @@ func _apply_computer() -> void:
 	_screen_mat.emission_energy_multiplier = 0.25 if not comp else 0.5
 	if comp:
 		(_term_side_labels[0] as Label3D).text = "SHIP SYSTEMS\nHULL  OK\nREACTOR  COLD\nAUX  ON"
-		(_term_side_labels[1] as Label3D).text = "EARTH LINK\n" + ("CARRIER  LOCKED\nDESK 3" if GameState.has_flag(Mission.ALIGNED) else "NO CARRIER\nANTENNA ?")
+		(_term_side_labels[1] as Label3D).text = "MERIDIAN LINK\n" + ("CARRIER  LOCKED\nDESK 3" if GameState.has_flag(Mission.ALIGNED) else "NO CARRIER\nANTENNA ?")
 	if not comp:
 		_screen_label.text = "VESTA\nSTANDBY\n[ wake ]"
 	elif GameState.has_flag(Mission.ALIGNED) and not GameState.has_flag(Mission.CONTACT):
-		_screen_label.text = "INCOMING\nTRANSMISSION\nEARTH · DESK 3"
+		_screen_label.text = "INCOMING\nTRANSMISSION\nMERIDIAN · MISSION DECK"
 	elif GameState.has_flag(Mission.CONTACT):
-		_screen_label.text = "VESTA ONLINE\nEARTH LINK: OK\nBAY: UNLOCKED"
+		_screen_label.text = "VESTA ONLINE\nMERIDIAN LINK: OK\nBAY: UNLOCKED"
 	else:
 		_screen_label.text = "VESTA ONLINE\nANTENNA:\nNO SIGNAL"
 	_apply_ramp_label()
