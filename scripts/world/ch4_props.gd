@@ -12,7 +12,13 @@ var _mx_sig := ""
 var _mx_it: Interactable
 var _mx_dust: CPUParticles3D
 var _spot_it: Interactable
+## Head-frame build: a beam swung up from the pile, welding sparks and their flash.
+var _hf_beam: Node3D
+var _hf_sparks: CPUParticles3D
+var _hf_flash: OmniLight3D
+var _hf_arc: MeshInstance3D
 var _t := 0.0
+const HF_PILE := Vector2(3.2, -2.6)
 var _steel: StandardMaterial3D
 var _dark: StandardMaterial3D
 var _rust: StandardMaterial3D
@@ -55,6 +61,7 @@ func _process(delta: float) -> void:
 	_sync(false)
 	_update_spot()
 	_update_mx(delta)
+	_update_headframe_work()
 
 
 func _group(gname: String, sig: String, force: bool) -> Node3D:
@@ -173,6 +180,8 @@ func _build_headframe(n: Node3D, job: Dictionary) -> void:
 	var prog := 1.0 if built else (Works.job_progress(job) if not job.is_empty() else 0.0)
 	Interactable.make(n, "chute", "Head-frame and ore chute" if built else "Head-frame site", g + Vector3(0, 0, 2.2), 2.6,
 		"Head-frame over the ore chute: the MX-3 tips its hopper here; R-2 loads from the chute." if built else "Level ground beside the outcrop, staked for a head-frame.")
+	if not built and not job.is_empty() and str(job["state"]) == "working":
+		_build_headframe_work(n)
 	if prog <= 0.0:
 		for s: Vector2 in [Vector2(-1.4, -1.4), Vector2(1.4, -1.4), Vector2(-1.4, 1.4), Vector2(1.4, 1.4)]:
 			var q := c + s
@@ -184,8 +193,8 @@ func _build_headframe(n: Node3D, job: Dictionary) -> void:
 		Build.box(n, Vector3(0.6, 0.3, 0.6), Mats.solid(Color(0.5, 0.5, 0.48), 0.9), Chapter4.ground(c + s, 0.1))
 	if prog < 0.35:
 		return
-	# A-frame legs and cross braces.
-	var h := 5.0 if prog >= 0.75 else 3.0
+	# A-frame legs and cross braces, rising as the frame goes up.
+	var h := 5.0 if prog >= 0.75 else lerpf(1.2, 4.6, clampf((prog - 0.35) / 0.4, 0.0, 1.0))
 	var top := g + Vector3(0, h, 0)
 	for s: Vector2 in [Vector2(-1.4, -1.4), Vector2(1.4, -1.4), Vector2(-1.4, 1.4), Vector2(1.4, 1.4)]:
 		Build.segment(n, Chapter4.ground(c + s, 0.25), top + Vector3(s.x * 0.25, 0, s.y * 0.25), 0.09, _hazard)
@@ -215,6 +224,77 @@ func _build_headframe(n: Node3D, job: Dictionary) -> void:
 		var a2 := i * 2.4
 		var r2 := 0.15 + 0.06 * float(i % 5)
 		Build.sphere(n, 0.16, _sheen if i % 3 == 0 else _ferro, bin + Vector3(cos(a2) * r2 * 2.0, 0.55 + 0.08 * int(i / 5.0), sin(a2) * r2 * 2.0), Vector3(1.2, 0.8, 1.0), 6)
+
+
+## While the heavy unit builds: a pile of beams, one swung up on a cable at a time, and
+## welding sparks where it is fixed.
+func _build_headframe_work(n: Node3D) -> void:
+	var c := Chapter4.CHUTE
+	var pile := Chapter4.ground(c + HF_PILE)
+	for i in 5:
+		Build.box(n, Vector3(2.6, 0.16, 0.16), _hazard, pile + Vector3(0, 0.08 + int(i / 3.0) * 0.17, -0.2 + (i % 3) * 0.2))
+	for x in [-0.9, 0.9]:
+		Build.box(n, Vector3(0.14, 0.1, 0.7), _dark, pile + Vector3(x, 0.03, 0))
+	_hf_beam = Node3D.new()
+	n.add_child(_hf_beam)
+	Build.box(_hf_beam, Vector3(0.16, 2.4, 0.16), _hazard, Vector3.ZERO)
+	_hf_arc = Build.segment(n, Vector3.ZERO, Vector3(0, 1, 0), 0.02, _dark)
+	_hf_sparks = Build.dust_particles(40, Vector3(0.1, 0.1, 0.1), Color(1.0, 0.85, 0.5, 1.0), 0.6, 0.03)
+	_hf_sparks.direction = Vector3(0, 1, 0)
+	_hf_sparks.spread = 80.0
+	_hf_sparks.initial_velocity_min = 1.5
+	_hf_sparks.initial_velocity_max = 3.0
+	_hf_sparks.gravity = Vector3(0, -6.0, 0)
+	_hf_sparks.emitting = false
+	n.add_child(_hf_sparks)
+	_hf_flash = Build.omni(n, Vector3.ZERO, Color(0.7, 0.85, 1.0), 0.0, 5.0)
+
+
+func _update_headframe_work() -> void:
+	if _hf_beam == null or not is_instance_valid(_hf_beam):
+		return
+	var j := Works.find_job("build_headframe")
+	var ph := str(Works.robot()["phase"])
+	var working := not j.is_empty() and str(j["state"]) == "working" and not Weather.in_storm()
+	var c := Chapter4.CHUTE
+	var g := Chapter4.ground(c)
+	var lifting := working and not ph.begins_with("Setting")
+	_hf_beam.visible = lifting
+	_hf_arc.visible = lifting
+	var weld := false
+	var at := g + Vector3(0, 0.3, 0)
+	if lifting:
+		# A 6 s cycle: hook on at the pile, swing it up, hold while it is welded.
+		var u := fmod(_t, 6.0) / 6.0
+		var prog := Works.job_progress(j)
+		var top_y := 1.2 + 3.6 * clampf((prog - 0.35) / 0.5, 0.0, 1.0)
+		var k := 1.4 * (1.0 - top_y / 5.0 * 0.75)
+		var corner := Vector2(-1.0, 1.0) if int(_t / 6.0) % 2 == 0 else Vector2(1.0, -1.0)
+		var dest := g + Vector3(corner.x * k, top_y - 0.9, corner.y * k)
+		if ph.begins_with("Fitting"):
+			dest = g + Vector3(0, 1.8, 1.4)
+		var src := Chapter4.ground(c + HF_PILE, 0.5)
+		var e := smoothstep(0.15, 0.6, u)
+		var pos := src.lerp(dest, e) + Vector3(0, sin(e * PI) * 2.2, 0)
+		_hf_beam.position = pos
+		_hf_beam.rotation = Vector3(deg_to_rad(90.0 * (1.0 - e)), deg_to_rad(_t * 8.0 if e < 1.0 else 0.0), 0)
+		# The cable from above (the robot's mast) to the beam's middle.
+		var hook := pos + Vector3(0, 1.4 + 1.2 * (1.0 - e), 0)
+		_hf_arc.position = (hook + pos) * 0.5
+		_hf_arc.scale = Vector3(1, hook.distance_to(pos), 1)
+		_hf_arc.rotation = Vector3.ZERO
+		weld = u > 0.62 and u < 0.95
+		at = dest + Vector3(0, 0.9, 0)
+	elif working:
+		# Footings: sparks from the rebar cages as they are tied and welded.
+		var s2: Vector2 = [Vector2(-1.4, -1.4), Vector2(1.4, -1.4), Vector2(1.4, 1.4), Vector2(-1.4, 1.4)][int(_t / 3.0) % 4]
+		at = Chapter4.ground(c + s2, 0.4)
+		weld = fmod(_t, 3.0) > 0.8
+	_hf_sparks.position = at
+	_hf_sparks.emitting = weld and not Settings.reduced_motion
+	_hf_flash.position = at + Vector3(0, 0.3, 0)
+	var flick := 0.6 + 0.4 * sin(_t * 47.0) * sin(_t * 23.0)
+	_hf_flash.light_energy = (2.5 * flick if not Settings.reduced_flashes else 1.2) if weld else 0.0
 
 
 # ---------------------------------------------------------------- drift

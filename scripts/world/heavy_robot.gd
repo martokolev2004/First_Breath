@@ -314,7 +314,7 @@ func set_activity(a: String) -> void:
 	_cuttings.emitting = deep
 	_steam.emitting = a == "cool"
 	_spray.emitting = a in ["dig", "haul"]
-	_exhaust.emitting = _awake and a in ["travel", "drill", "dig", "haul", "lay"]
+	_exhaust.emitting = _awake and a in ["travel", "drill", "dig", "haul", "lay", "build"]
 
 
 func mast_up() -> bool:

@@ -104,7 +104,7 @@ func _route() -> void:
 	main.camera.zoom = 9.0
 	await secs(1.0)
 	await shot("c4_04_mx3_repaired")
-	await tp(Chapter4.FURNACE_DOOR + Vector3(1.6, 0.05, -2.6), atan2(1.6, -2.6))
+	await tp(Chapter4.FURNACE_DOOR + Vector3(0.4, 0.05, -2.0), 0.0)
 	await secs(0.6)
 	await shot("c4_05_aux_eng_sealed")
 	await dialogue(Chapter4.SURVEY_TALK, "c4_06_survey_brief")
@@ -139,6 +139,15 @@ func _route() -> void:
 	await fast(func() -> bool: return Chapter4.mx_loc() == "mine", 200.0)
 	check(flag(Chapter4.MX_OUT), "MX-3 at the outcrop")
 	act_ok("chute")
+	# Watch the build: the footings, then beams swung up and welded.
+	await fast(func() -> bool:
+		var j := Works.robot_job()
+		return not j.is_empty() and str(j["kind"]) == "build_headframe" and str(j["state"]) == "working" and Works.job_progress(j) > 0.5, 200.0)
+	await wide(Chapter4.CHUTE + Vector2(3.0, 6.0), 12.0, 0.5)
+	await secs(3.6)
+	await shot("c4_11b_headframe_beam")
+	await secs(1.2)
+	await shot("c4_11c_headframe_weld")
 	await fast(func() -> bool: return flag(Chapter4.HEADFRAME), 200.0)
 	check(flag(Chapter4.HEADFRAME), "head-frame built")
 	act_ok("drift")
