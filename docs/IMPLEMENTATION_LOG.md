@@ -536,3 +536,8 @@
   sensor log), not the first haul. The ore waits in the chute until the module is set up, then R-2
   takes it from the chute to the foundry hopper next door; no more detour through the ship's hold.
   (The cargo pad still accepts ore.)
+- **Low lake objective** (all chapters, from the first full lake on): when the lake drops below 60 %
+  of its target and the pump is not filling it, the objective panel says so first and what to do:
+  clear the strainer, reset the pump after a power trip, start the pump, or wait for the fabricator
+  (automatic mode). Not during a storm or its warning. `Chapter3.low_lake_objective()`, called from
+  `Mission.objective()`.

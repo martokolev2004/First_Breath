@@ -6,6 +6,7 @@ extends Node
 
 signal fx(kind: String, pos: Vector3)
 
+const LOW_LAKE := 0.6  # below this share of the target lake, refilling becomes the objective
 const BRIEF := "ch3_brief"
 const SAMPLES := "ch3_samples_taken"
 const COMPARED := "ch3_samples_compared"
@@ -387,6 +388,31 @@ func objective() -> Dictionary:
 
 
 ## Storm preparation, the storm itself and the repairs afterwards come before anything else.
+## When the lake has run low and the pump is not filling it, what to do about it.
+func low_lake_objective() -> Dictionary:
+	if not GameState.has_flag(Chapter2.LAKE_FULL) or not Works.pipeline_complete() or Weather.pending() or Weather.in_storm():
+		return {}
+	var wt: Dictionary = Works.w()["water"]
+	if Works.lake() >= Works.LAKE_TARGET * LOW_LAKE or bool(wt.get("hold", false)):
+		return {}
+	var level := "Lake low: %d of %d m³" % [int(Works.lake()), int(Works.LAKE_TARGET)]
+	var switch := Chapter2.ground(Chapter2._pump_switch_pos())
+	match Works.pump_fault():
+		"clog":
+			return {"title": level + ": clear the intake strainer", "scene": "exterior", "target": Chapter2.ground(WorldLayout.intake()), "marker": true,
+				"hint": "Silt blocked the strainer, so the pump stopped. [E] at the strainer by the ravine mouth, then the pump restarts."}
+		"power":
+			return {"title": level + ": reset the pump", "scene": "exterior", "target": switch, "marker": true,
+				"hint": "The pump tripped on a power overload. [E] at the pump switch by the ravine mouth once the fabricator is idle."}
+	if Works.pump_on():
+		return {}
+	if bool(wt.get("auto", false)) and int(Works.w()["fab"]["job"]) != 0:
+		return {"title": level + ": the pump waits for the fabricator", "scene": "", "marker": false,
+			"hint": "The automatic pump restarts by itself as soon as the fabricator is idle. The sun takes water from the lake every day."}
+	return {"title": level + ": start the pump", "scene": "exterior", "target": switch, "marker": true,
+		"hint": "The pump is off and the sun keeps taking water. [E] at the pump switch by the ravine mouth."}
+
+
 func _weather_objective() -> Dictionary:
 	if Weather.pending():
 		var pr := Weather.prep()

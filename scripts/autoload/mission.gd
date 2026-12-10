@@ -117,6 +117,11 @@ func objective() -> Dictionary:
 	if not f(HEAVY):
 		return {"title": "Check the cargo bay", "scene": "interior", "target": ShipLayout.BAY_DOOR, "marker": true,
 			"hint": "The bay shutter on the west wall is unlocked."}
+	# From the first full lake on, in every chapter: a low lake with the pump not filling it
+	# comes first, with what to do about it.
+	var lo := Chapter3.low_lake_objective()
+	if not lo.is_empty():
+		return lo
 	return Chapter2.objective()
 
 

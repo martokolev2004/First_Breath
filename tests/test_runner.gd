@@ -1148,6 +1148,26 @@ func _drills() -> void:
 	wt["fault"] = "power"
 	Works._step_water(1.0)
 	check(Works.pump_fault() == "" and Works.pump_on(), "a stuck power trip clears itself in automatic mode")
+	print("-- a low lake becomes the objective, with what to do")
+	wt["auto"] = false
+	wt["on"] = false
+	wt["fault"] = ""
+	wt["hold"] = false
+	wt["lake"] = 150.0
+	var lo := Chapter3.low_lake_objective()
+	var calm := not Weather.pending() and not Weather.in_storm()
+	check(not calm or (str(lo.get("title", "")).begins_with("Lake low") and str(lo["title"]).contains("start the pump")), "low lake, pump off: start the pump (%s)" % lo.get("title", ""))
+	check(not calm or Mission.objective().get("title", "") == lo.get("title", "-"), "it comes before the chapter's own objective")
+	wt["fault"] = "clog"
+	check(not calm or str(Chapter3.low_lake_objective().get("title", "")).contains("strainer"), "low lake, clogged: clear the strainer")
+	wt["fault"] = "power"
+	check(not calm or str(Chapter3.low_lake_objective().get("title", "")).contains("reset"), "low lake, tripped: reset the pump")
+	wt["fault"] = ""
+	wt["on"] = true
+	check(Chapter3.low_lake_objective().is_empty(), "pump running: no extra objective")
+	wt["on"] = false
+	wt["lake"] = 400.0
+	check(Chapter3.low_lake_objective().is_empty(), "lake fine: no extra objective")
 	for k in saved:
 		wt[k] = saved[k]
 	Works.w()["fab"]["job"] = fab0
