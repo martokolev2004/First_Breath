@@ -104,7 +104,7 @@ func _route() -> void:
 	main.camera.zoom = 9.0
 	await secs(1.0)
 	await shot("c4_04_mx3_repaired")
-	await tp(Chapter4.FURNACE_DOOR + Vector3(0.6, 0.05, 2.2), 0.3)
+	await tp(Chapter4.FURNACE_DOOR + Vector3(1.6, 0.05, -2.6), atan2(1.6, -2.6))
 	await secs(0.6)
 	await shot("c4_05_aux_eng_sealed")
 	await dialogue(Chapter4.SURVEY_TALK, "c4_06_survey_brief")
@@ -186,9 +186,9 @@ func _route() -> void:
 	await dialogue(Chapter4.FURNACE_TALK, "c4_15_ferrolite")
 
 	print("-- the furnace room")
-	await tp(Chapter4.FURNACE_DOOR + Vector3(0.0, 0.05, -1.2), PI)
+	await tp(Chapter4.FURNACE_DOOR + Vector3(0.0, 0.05, 1.4), 0.0)
 	await secs(0.5)
-	check(await use("furnace", Chapter4.FURNACE + Vector3(0, 0, 1.0), Vector3(-0.4, 0, 1), 0.7), "furnace highlighted")
+	check(await use("furnace", Chapter4.FURNACE + Vector3(0, 0, 1.6), Vector3(0.3, 0, 1), 0.7), "furnace highlighted")
 	check(Chapter4.smelting(), "smelting")
 	await secs(1.5)
 	main.camera.zoom = 7.0
@@ -200,6 +200,13 @@ func _route() -> void:
 	check(Works.inv("beam") == 2, "two support beams")
 	await secs(0.5)
 	await shot("c4_17_furnace_room_stock")
+	await tp(Vector3(-11.0, 0.05, 7.2), 0.0)
+	main.camera.zoom = 13.0
+	await secs(0.8)
+	await shot("c4_17b_foundry_wide")
+	await tp(ShipLayout.MINER + Vector3(4.5, 0.05, 4.0), 0.0)
+	await secs(0.8)
+	await shot("c4_17c_garage_wide")
 	act_ok("drift")
 	check(flag(Chapter4.SUPPORTS), "supports set")
 	act_ok("drift")

@@ -47,11 +47,12 @@ const WINDBREAK_BEDS := ["fan", "rim"]
 const PLATES_PER_BREAK := 2
 
 ## Ship interior positions.
-const MOTOR_CRATE := Vector3(-10.2, 0.0, 3.6)
-const FURNACE := Vector3(-9.3, 0.0, -7.9)
-const CASTING := Vector3(-10.5, 0.0, -8.0)
-const MOULDS := Vector3(-11.0, 0.0, -6.6)
-const FURNACE_DOOR := Vector3(-10.1, 0.0, -5.5)
+const MOTOR_CRATE := Vector3(-11.4, 0.0, 3.6)
+## The foundry, south of the cargo hold (see ShipLayout.FOUNDRY_*).
+const FURNACE := Vector3(-16.0, 0.0, 7.7)
+const CASTING := Vector3(-12.9, 0.0, 7.9)
+const MOULDS := Vector3(-19.5, 0.0, 8.2)
+const FURNACE_DOOR := Vector3(-9.5, 0.0, 4.9)
 
 const CORE_COST := {"circuit": 2, "alloy": 1}
 const DRUM_COST := {"alloy": 2}

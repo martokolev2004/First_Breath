@@ -95,6 +95,9 @@ func validate_position(pos: Vector3) -> Vector3:
 	var in_room := pos.x > -7.6 and pos.x < 7.6 and pos.z > -4.6 and pos.z < 4.6
 	var in_bay := GameState.has_flag(Mission.BAY) and pos.x > ShipLayout.BAY_X_MIN + 0.5 and (
 		(pos.x <= -7.6 and pos.z > -4.5 and pos.z < 4.4) or (pos.x < -8.8 and pos.z > ShipLayout.GARAGE_Z_MIN + 0.5 and pos.z < 4.4))
+	# The foundry south of the cargo hold, once its door is open.
+	if GameState.has_flag(Chapter4.FURNACE_TALK) and pos.x > ShipLayout.BAY_X_MIN + 0.5 and pos.x < -8.7 and pos.z >= 4.4 and pos.z < ShipLayout.FOUNDRY_Z_MAX - 0.4:
+		in_bay = true
 	var in_wing := GameState.has_flag(Mission.AUX) and pos.x >= 7.6 and pos.x < 15.9 and pos.z > -4.6 and pos.z < 0.3
 	if GameState.has_flag("ch3_greenhouse_open") and pos.x > 8.6 and pos.x < ScienceWing.GX1 - 0.3 and pos.z >= 0.3 and pos.z < ScienceWing.GZ1 - 0.3:
 		in_wing = true
@@ -471,14 +474,18 @@ func _build_bay() -> void:
 	Build.box(self, Vector3(lx, 4.0, 0.3), wall_mat, Vector3(cx, 2.0, gz - 0.05))
 	Build.box(self, Vector3(0.3, 0.7, -5.0 - gz), wall_mat, Vector3(x1 + 0.15, 0.35, (gz - 5.0) * 0.5))
 	Build.static_box(self, Vector3(0.4, 5, -5.0 - gz), Vector3(x1 + 0.2, 2.5, (gz - 5.0) * 0.5))
-	Build.box(self, Vector3(lx, 0.7, 0.3), wall_mat, Vector3(cx, 0.35, 4.85))
+	# South wall of the hold: low, with the foundry door in it (the door itself is chapter 4's).
+	var dx0 := ShipLayout.FOUNDRY_DOOR_X0
+	var dx1 := ShipLayout.FOUNDRY_DOOR_X1
+	for seg: Vector2 in [Vector2(x0, dx0), Vector2(dx1, x1)]:
+		Build.box(self, Vector3(seg.y - seg.x, 0.7, 0.3), wall_mat, Vector3((seg.x + seg.y) * 0.5, 0.35, 4.85))
+		Build.static_box(self, Vector3(seg.y - seg.x, 5, 0.4), Vector3((seg.x + seg.y) * 0.5, 2.5, 4.9))
 	Build.box(self, Vector3(0.3, 4.0, -3.7 - gz), wall_mat, Vector3(x0 - 0.15, 2.0, (gz - 3.7) * 0.5))
 	Build.box(self, Vector3(0.3, 4.0, 4.2), wall_mat, Vector3(x0 - 0.15, 2.0, 2.85))
 	Build.box(self, Vector3(0.3, 0.35, 4.3), wall_mat, Vector3(x0 - 0.15, 3.9, -1.6))
 	for s2 in [-1.0, 1.0]:
 		Build.box(self, Vector3(0.36, 3.7, 0.14), hazard, Vector3(x0 - 0.1, 1.85, -1.6 + 2.12 * s2))
 	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, gz - 0.1))
-	Build.static_box(self, Vector3(lx, 5, 0.4), Vector3(cx, 2.5, 4.9))
 	Build.static_box(self, Vector3(0.4, 5, dz + 0.4), Vector3(x0 - 0.2, 2.5, mz))
 	# Partition between garage and cargo hold, with a wide opening for loading.
 	Build.box(self, Vector3(-12.6 - x0, 2.6, 0.2), wall_mat, Vector3((x0 - 12.6) * 0.5, 1.3, hz))
