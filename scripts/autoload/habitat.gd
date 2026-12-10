@@ -20,10 +20,20 @@ const PATCHES := {
 	"dunes": {"name": "Far Dunes", "pos": Vector2(52.0, 36.0), "moist": 0.1, "wind": 0.75, "light": 0.95, "r": 4.5, "far": true},
 	"fan": {"name": "Gravel Fan", "pos": Vector2(60.0, 24.0), "moist": 0.06, "wind": 0.8, "light": 0.95, "r": 4.5, "far": true},
 	"rim": {"name": "Crater Rim", "pos": Vector2(58.0, 48.0), "moist": 0.1, "wind": 0.5, "light": 0.9, "r": 4.5, "far": true},
+	# Chapter 5: three grove sites for trees (bigger), and the second lake's shore. The
+	# lake2 ones take their ground water from the second lake.
+	"grove_west": {"name": "West Grove", "pos": Vector2(2.0, 34.0), "moist": 0.5, "wind": 0.55, "light": 0.75, "r": 6.0, "ch": 5, "grove": true},
+	"grove_low": {"name": "Low Grove", "pos": Vector2(17.0, 54.0), "moist": 0.6, "wind": 0.4, "light": 0.75, "r": 6.0, "ch": 5, "grove": true, "lake2": true},
+	"grove_bend": {"name": "Bend Grove", "pos": Vector2(42.0, 54.0), "moist": 0.55, "wind": 0.5, "light": 0.8, "r": 6.0, "ch": 5, "grove": true, "lake2": true},
+	"low_shore": {"name": "Low Shore", "pos": Vector2(19.0, 71.0), "moist": 0.65, "wind": 0.6, "light": 0.85, "r": 4.5, "ch": 5, "lake2": true},
 }
-const PATCH_ORDER := ["north", "inlet", "west", "south", "lee", "east", "dunes", "fan", "rim"]
+## Chapter 3's survey ground (its greenery goal counts only these).
+const CH3_PATCHES := ["north", "inlet", "west", "south", "lee", "east", "dunes", "fan", "rim"]
+const PATCH_ORDER := ["north", "inlet", "west", "south", "lee", "east", "dunes", "fan", "rim", "grove_west", "grove_low", "grove_bend", "low_shore"]
 const EDGES := [["north", "east"], ["east", "lee"], ["lee", "south"], ["south", "west"], ["west", "inlet"],
-	["inlet", "north"], ["east", "dunes"], ["lee", "dunes"], ["east", "fan"], ["fan", "dunes"], ["dunes", "rim"], ["rim", "lee"]]
+	["inlet", "north"], ["east", "dunes"], ["lee", "dunes"], ["east", "fan"], ["fan", "dunes"], ["dunes", "rim"], ["rim", "lee"],
+	["west", "grove_west"], ["grove_west", "grove_low"], ["south", "grove_low"], ["grove_low", "low_shore"], ["grove_low", "grove_bend"],
+	["lee", "grove_bend"], ["rim", "grove_bend"], ["grove_bend", "low_shore"]]
 
 ## need: moisture the plant needs; wind: exposure it tolerates; rate: growth per minute;
 ## cap: the most of a patch it covers; demand: drip water per unit of cover.
@@ -34,6 +44,13 @@ const SPECIES := {
 	# Sent by the Meridian later: one for dry, salty, open ground, one ground cover for damp ground.
 	"saltcress": {"name": "Saltcress", "need": 0.22, "wind": 0.9, "rate": 0.0022, "cap": 0.7, "demand": 0.7, "spreads": true},
 	"glowmoss": {"name": "Glowmoss", "need": 0.38, "wind": 0.55, "rate": 0.003, "cap": 0.95, "demand": 1.1, "spreads": true},
+	# Chapter 5. Trees go in planting pits at the groves; understorey only lives in their shade;
+	# glassgrass is native and spreads on its own.
+	"parasol": {"name": "Parasol", "need": 0.4, "wind": 0.6, "rate": 0.0018, "cap": 0.75, "demand": 1.4, "spreads": false, "tree": true},
+	"spire": {"name": "Spire", "need": 0.38, "wind": 0.85, "rate": 0.002, "cap": 0.6, "demand": 1.2, "spreads": false, "tree": true},
+	"glassgrass": {"name": "Glassgrass", "need": 0.3, "wind": 0.8, "rate": 0.0034, "cap": 0.8, "demand": 0.5, "spreads": true, "native": true},
+	"shadefern": {"name": "Shadefern", "need": 0.4, "wind": 0.45, "rate": 0.0028, "cap": 0.6, "demand": 0.9, "spreads": true, "shade": true},
+	"hushcap": {"name": "Hushcap", "need": 0.34, "wind": 0.5, "rate": 0.0022, "cap": 0.45, "demand": 0.5, "spreads": true, "shade": true},
 }
 
 ## The far beds are out of the lake manifold's reach: a relay line out east feeds them, and
@@ -164,10 +181,21 @@ static func is_far(p: String) -> bool:
 	return bool(PATCHES[p].get("far", false))
 
 
+static func is_ch5(p: String) -> bool:
+	return int(PATCHES[p].get("ch", 3)) == 5
+
+
+## Chapter 5 ground is out of play (no flags, nothing spreads there) until the tree brief.
+func patch_open(p: String) -> bool:
+	return not is_ch5(p) or GameState.has_flag("ch5_brief")
+
+
 ## Patches with a survey flag in the field: the far beds appear once the Meridian plans the relay.
 func visible_patches() -> Array:
 	var out := []
 	for p in PATCH_ORDER:
+		if not patch_open(p):
+			continue
 		if not is_far(p) or p == "dunes" or GameState.has_flag("ch3_far_plan"):
 			out.append(p)
 	return out
@@ -177,13 +205,27 @@ func relay_ok() -> bool:
 	return bool(h()["relay"]) and manifold_ok()
 
 
-## Share of all the survey patches' ground that is green (0–100).
-func greenery_percent() -> float:
+## Share of Chapter 3's survey patches' ground that is green (0–100).
+func greenery_percent(list: Array = CH3_PATCHES) -> float:
 	var total := 0.0
-	for p in PATCH_ORDER:
+	for p in list:
 		var r := float(PATCHES[p]["r"])
 		total += PI * r * r
-	return greenery_area() / maxf(total, 1.0) * 100.0
+	return greenery_area(list) / maxf(total, 1.0) * 100.0
+
+
+## Chapter 5's measure: the whole valley's survey ground, groves and second lake included.
+func valley_percent() -> float:
+	return greenery_percent(PATCH_ORDER)
+
+
+## Shade a tree casts on its patch: its cover (0 when there is no tree).
+func shade(p: String) -> float:
+	var s := 0.0
+	for k in plants_in(p):
+		if bool(SPECIES[k].get("tree", false)):
+			s = maxf(s, float(plants_in(p)[k]["cov"]))
+	return s
 
 
 func plant(p: String, k: String) -> Dictionary:
@@ -231,20 +273,22 @@ func hand_bonus(p: String) -> float:
 
 func moisture(p: String) -> float:
 	var pd: Dictionary = PATCHES[p]
-	# The lake keeps the shore damp; drip water does the rest.
-	var m := float(pd["moist"]) * 0.75 * lake_factor()
+	# The lake keeps the shore damp (the second lake its own shore); drip water does the rest.
+	var lf := Chapter5.lake2_factor() if bool(pd.get("lake2", false)) else lake_factor()
+	var m := float(pd["moist"]) * 0.75 * lf
 	m -= 0.1 * maxf(float(pd["light"]) - 0.6, 0.0)
 	m += 0.4 * supply_ratio(p)
 	m += hand_bonus(p)
 	m += 0.12 * cov(p, "dewfan")  # dewfan holds dew and shades the ground
+	m += 0.15 * cov(p, "parasol")  # a Parasol crown keeps the ground under it cool and damp
 	return clampf(m, 0.0, 1.0)
 
 
 func exposure(p: String) -> float:
-	var e := float(PATCHES[p]["wind"]) - 0.45 * cov(p, "brush")
+	var e := float(PATCHES[p]["wind"]) - 0.45 * cov(p, "brush") - 0.5 * cov(p, "spire")
 	var nb := 0.0
 	for q in neighbors(p):
-		nb = maxf(nb, cov(q, "brush"))
+		nb = maxf(nb, cov(q, "brush") + 0.6 * cov(q, "spire"))
 	e -= 0.12 * nb
 	if Chapter4.has_windbreak(p):
 		e *= 0.5
@@ -264,6 +308,8 @@ func unsuitable(p: String, k: String) -> String:
 		return "too dry (moisture %.2f, needs %.2f)" % [m, float(sp["need"])]
 	if e > float(sp["wind"]):
 		return "too exposed (wind %.2f, tolerates %.2f)" % [e, float(sp["wind"])]
+	if bool(sp.get("shade", false)) and shade(p) < Chapter5.SHADE_AT:
+		return "no shade (needs a grown tree)"
 	return ""
 
 
@@ -428,6 +474,7 @@ func add_plant(p: String, k: String, origin: String, c := 0.06) -> void:
 	plants_in(p)[k] = {"cov": c, "dry": 0.0, "state": "seedling" if origin == "planted" else "thriving",
 		"grace": GameState.clock() + GRACE, "watered": origin != "planted", "origin": origin,
 		"since": GameState.clock()}
+	Works.invalidate_paths()
 	changed.emit()
 
 
@@ -506,12 +553,15 @@ func _tick(dt: float) -> void:
 			if c < SPREAD_AT or str(plants_in(p)[k]["state"]) != "thriving":
 				continue
 			for q in neighbors(p):
-				if plants_in(q).has(k):
+				if plants_in(q).has(k) or not patch_open(q):
 					continue
 				var roll := _rand()
-				if roll < 0.05 * c and unsuitable(q, k) == "":
+				# Native glassgrass runs much faster than anything from the seed bank.
+				var chance := 0.05 * c * (2.5 if bool(SPECIES[k].get("native", false)) else 1.0)
+				if roll < chance and unsuitable(q, k) == "":
 					add_plant(q, k, "spread", 0.03)
 					(d["spread"] as Array).append([q, k, GameState.clock()])
+	Chapter5.after_growth()
 	if over_capacity() and not bool(d["warned_capacity"]):
 		d["warned_capacity"] = true
 		Mission.toast.emit("Irrigation: the branches ask for %.1f L/min, the manifold gives %.1f. Water is shared by priority (terminal, Irrigation page)." % [total_demand(), CAPACITY], "warn")
@@ -553,9 +603,9 @@ func _grow(p: String, k: String, pl: Dictionary, dt: float, win: float) -> void:
 
 # ---------------------------------------------------------- measurements
 
-func greenery_area() -> float:
+func greenery_area(list: Array = PATCH_ORDER) -> float:
 	var a := 0.0
-	for p in PATCH_ORDER:
+	for p in list:
 		var r := float(PATCHES[p]["r"])
 		a += total_cov(p) * PI * r * r
 	return a
@@ -590,7 +640,7 @@ func compare_lines(before: Dictionary) -> Array:
 	var now := snapshot()
 	out.append("Greenery: %.0f m² → %.0f m² (%s%.0f m²)." % [float(before["area"]), float(now["area"]),
 		"+" if float(now["area"]) >= float(before["area"]) else "", float(now["area"]) - float(before["area"])])
-	out.append("Patches with plants: %d → %d of %d." % [int(before["patches"]), int(now["patches"]), PATCH_ORDER.size()])
+	out.append("Patches with plants: %d → %d of %d." % [int(before["patches"]), int(now["patches"]), visible_patches().size()])
 	for p in PATCH_ORDER:
 		var bc: Dictionary = (before["cov"] as Dictionary).get(p, {})
 		var nc: Dictionary = now["cov"][p]

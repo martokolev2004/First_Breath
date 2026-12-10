@@ -953,6 +953,9 @@ func _patch(p: String) -> Dictionary:
 			return {"ok": true, "anim": "happy", "info": "Veilbloom planted at %s. %s" % [nm, Habitat.reading(p)]}
 		"plant_tray":
 			var k2 := str(tray()["k"])
+			var why2 := Chapter5.plant_problem(p, k2)
+			if why2 != "":
+				return {"ok": false, "reason": why2}
 			var word2 := Habitat.suitability_word(p, k2)
 			# Nursery plugs come in conditioned, wet soil: no first watering needed.
 			Habitat.add_plant(p, k2, "nursery")
@@ -962,6 +965,7 @@ func _patch(p: String) -> Dictionary:
 			tray()["taken"] = false
 			tray()["ready"] = -1.0
 			hb()["batch"] = int(hb()["batch"]) + 1
+			Chapter5.on_planted(p, k2)
 			GameState.drain(0.6)
 			fx.emit("plant", pos)
 			Habitat.changed.emit()

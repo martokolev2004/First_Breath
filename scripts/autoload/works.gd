@@ -70,6 +70,10 @@ const KINDS := {
 		"phases": [["Levelling the ground", 5.0], ["Setting the anchor plates", 3.0]]},
 	"foundry_hookup": {"label": "Set up the foundry module", "unit": "robot", "drain": 1.0,
 		"phases": [["Bolting it to the pad", 3.0], ["Laying the power cable to the ship", 6.0]]},
+	"dig_pit": {"label": "Dig a planting pit", "unit": "robot", "drain": 1.0,
+		"phases": [["Digging the pit", 4.0], ["Setting the root guard", 2.0], ["Backfilling with lake silt", 2.0]]},
+	"cut_channel": {"label": "Cut the spillway channel", "unit": "robot", "drain": 1.5,
+		"phases": [["Cutting the channel", 10.0], ["Lining it with plates", 6.0], ["Setting the gate", 3.0]]},
 }
 
 const MANIFOLD_COST := {"polymer": 2, "circuit": 1}
@@ -439,6 +443,9 @@ func step(minutes: float) -> void:
 	var ch4 := get_node_or_null("/root/Chapter4")
 	if ch4 != null:
 		ch4.step(minutes)
+	var ch5 := get_node_or_null("/root/Chapter5")
+	if ch5 != null:
+		ch5.step(minutes)
 
 
 ## While laying pipe the heavy unit drives along the segment it is laying.
@@ -543,6 +550,11 @@ var _blk: Array = []
 var _blk_at := -INF
 
 
+## Re-read what the machines drive round at the next waypoint (a bed was planted or cleared).
+func invalidate_paths() -> void:
+	_blk_at = -INF
+
+
 ## Everything the big machines (heavy unit, MX-3) drive round, as circles {pos, r}:
 ## boulders, the lake, beds with plants in them, and the mine's structures.
 func path_blockers() -> Array:
@@ -555,6 +567,7 @@ func path_blockers() -> Array:
 			var tot := Habitat.total_cov(p)
 			out.append({"pos": Habitat.patch_pos(p), "r": snappedf(pr * (0.55 + 0.7 * sqrt(tot)), 0.5), "name": Habitat.patch_name(p)})
 	out.append_array(Chapter4.path_blockers())
+	out.append_array(Chapter5.path_blockers())
 	return out
 
 
@@ -754,6 +767,9 @@ func _on_job_started(j: Dictionary) -> void:
 	var ch4 := get_node_or_null("/root/Chapter4")
 	if ch4 != null:
 		ch4.on_job_started(j)
+	var ch5 := get_node_or_null("/root/Chapter5")
+	if ch5 != null:
+		ch5.on_job_started(j)
 
 
 func _on_job_tick(j: Dictionary) -> void:
@@ -808,6 +824,9 @@ func _complete(j: Dictionary) -> void:
 	var ch4 := get_node_or_null("/root/Chapter4")
 	if ch4 != null:
 		ch4.on_job_done(j)
+	var ch5 := get_node_or_null("/root/Chapter5")
+	if ch5 != null:
+		ch5.on_job_done(j)
 	changed.emit()
 
 
@@ -821,7 +840,7 @@ func busy() -> bool:
 		return true
 	if Weather.pending() or Weather.in_storm():
 		return true
-	if Chapter4.busy():
+	if Chapter4.busy() or Chapter5.busy():
 		return true
 	return Chapter3.germinating()
 
@@ -879,7 +898,7 @@ func _step_water(dt: float) -> bool:
 	if bool(wt.get("auto", false)) and not bool(wt["on"]) and not bool(wt.get("hold", false)) and str(wt["fault"]) == "" and pipeline_complete() \
 			and lake < LAKE_TARGET * 0.9 and float(power_load()["total"]) + LOAD_PUMP <= POWER_CAP:
 		wt["on"] = true
-	elif bool(wt.get("auto", false)) and bool(wt["on"]) and lake >= LAKE_TARGET * 1.3:
+	elif bool(wt.get("auto", false)) and bool(wt["on"]) and lake >= LAKE_TARGET * 1.3 and not Chapter5.wants_water():
 		wt["on"] = false  # automatic mode rests the pump once the lake is well above target
 	if bool(wt["on"]):
 		var pw := power_load()
@@ -952,10 +971,11 @@ func lake_level() -> float:
 
 ## Water depth over the ground at p (metres), 0 on dry ground.
 func water_depth(p: Vector2) -> float:
+	var d2 := Chapter5.water_depth2(p)
 	var lv := lake_level()
 	if lv == -INF or p.distance_to(WorldLayout.basin_site()) > 22.0:
-		return 0.0
-	return maxf(lv - Terrain.height(p.x, p.y), 0.0)
+		return d2
+	return maxf(maxf(lv - Terrain.height(p.x, p.y), 0.0), d2)
 
 
 ## Distinct, readable water/supply state (never colour alone).

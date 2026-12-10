@@ -671,7 +671,7 @@ func _water_hazard(delta: float) -> void:
 	player.speed_factor = f
 	var wading := depth > WADE_DEPTH
 	_splash.emitting = wading and player.moving_speed > 0.2
-	_splash.global_position = Vector3(p.x, Works.lake_level() if wading else p.y, p.z)
+	_splash.global_position = Vector3(p.x, Terrain.height(p.x, p.z) + depth if wading else p.y, p.z)
 	if wading and not _wading:
 		Mission.toast.emit("Water over the treads. E-1 is not sealed: deep water will short the drive motors.", "warn")
 		Audio.play("beep")

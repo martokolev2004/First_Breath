@@ -1407,7 +1407,7 @@ func objective() -> Dictionary:
 	if not f(CH4):
 		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Mine, foundry and windbreaks are done. Use the main terminal."}
-	return {"title": "Chapter 4 complete", "scene": "", "hint": "The mine keeps running: cut more stages, smelt, cast. Chapter 5 is not built yet; explore Ship Valley freely."}
+	return Chapter5.objective()
 
 
 func _repair_objective() -> Dictionary:

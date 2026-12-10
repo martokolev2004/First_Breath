@@ -10,6 +10,10 @@ const BOUND := 102.0
 
 const SHIP := Vector2(0, 0)
 const BASIN := Vector2(26, 24)
+## Lower hollow south of the basin: the second lake (Chapter 5) fills it.
+const LOWER := Vector2(30, 63)
+const LOWER_R := 12.0
+const LOWER_DEPTH := 2.6
 const MESA := Vector2(52, -48)
 const MESA_TOP := 5.5
 const MESA_R := 8.8
@@ -226,6 +230,7 @@ static func height(x: float, z: float) -> float:
 	# above (the plateau floor in particular) fills it back in.
 	var db := p.distance_to(BASIN)
 	h -= 2.4 * (1.0 - smoothstep(0.0, 17.0, db))
+	h -= LOWER_DEPTH * (1.0 - smoothstep(0.0, LOWER_R, p.distance_to(LOWER)))
 
 	# Hollow in front of the cavity mouth: the ground dips toward the opening and runs
 	# on down under the rock outcrop.

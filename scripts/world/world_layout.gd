@@ -130,6 +130,8 @@ static func rocks() -> Array:
 			continue
 		if not _clear_of_shore(p):
 			continue
+		if p.distance_to(Terrain.LOWER) < Terrain.LOWER_R + 3.0 or Terrain.seg(p, Vector2(30.0, 37.0), Vector2(30.5, 52.0)).x < 3.0:
+			continue  # the lower hollow and the spillway (Chapter 5)
 		if p.distance_to(saddle()) < 9.0:
 			continue
 		_rocks.append({"pos": Vector3(p.x, y, p.y), "scl": scl, "yaw": yaw,

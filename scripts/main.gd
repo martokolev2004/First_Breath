@@ -498,7 +498,11 @@ func _on_chapter_completed(chapter: int) -> void:
 			"Continue", func() -> void: close_pause())
 	elif chapter == 4:
 		ui.message("CHAPTER 4 COMPLETE — DEEP IRON",
-			"The MX-3 repaired, a seismic survey, a drift cut into the rust outcrop, ore hauled to the foundry by R-2, its furnace lit, and the first things ever made here from here: support beams, a cutter drum and windbreaks for the far beds.\n\n%s\n\nChapter 5 is not built yet. The mine keeps running; explore Ship Valley freely." % note,
+			"The MX-3 repaired, a seismic survey, a drift cut into the rust outcrop, ore hauled to the foundry by R-2, its furnace lit, and the first things ever made here from here: support beams, a cutter drum and windbreaks for the far beds.\n\n%s\n\nChapter 5, \"Canopy\", begins now: the Meridian is sending trees. Answer at the main terminal." % note,
+			"Continue", func() -> void: close_pause())
+	elif chapter == 5:
+		ui.message("CHAPTER 5 COMPLETE — CANOPY",
+			"Trees in pits lined with our own metal, shade plants beneath them, a native grass found on the shore and running free, and a second lake fed by a spillway. Half of the valley is green.\n\n%s\n\nChapter 6 is not built yet. The valley keeps growing; explore it freely." % note,
 			"Keep exploring", func() -> void: close_pause())
 
 

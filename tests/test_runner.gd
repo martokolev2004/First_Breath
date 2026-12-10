@@ -1125,7 +1125,118 @@ func _chapter4() -> void:
 	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "The Meridian's final call for chapter 4")
 	Mission.complete_dialogue("ch4_final")
 	check(GameState.has_flag(Chapter4.CH4) and done[0], "Chapter 4 completes")
-	check(str(Mission.objective()["title"]) == "Chapter 4 complete", "open play after chapter 4")
+	check(str(Mission.objective()["title"]) == "Report to the Meridian", "after chapter 4 the Meridian calls again (%s)" % Mission.objective()["title"])
+	_chapter5()
+
+
+func _day() -> void:
+	_calm()
+	run_until(func() -> bool: return Weather.phase() == "clear" and not Habitat.is_night(), 1440.0)
+	tend_weather()
+
+
+func _raise_tray(k: String) -> bool:
+	var r := Mission.act("lab", {"species": k})
+	if not bool(r.get("ok", false)):
+		print("        (lab ", k, ": ", r.get("reason", ""), ")")
+		return false
+	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
+	return _ok("lab") and Chapter3.carrying_tray()
+
+
+func _chapter5() -> void:
+	print("-- chapter 5: trees, native grass, a second lake")
+	check(Habitat.plants_in("grove_west").is_empty() and not "grove_west" in Habitat.visible_patches(), "grove ground stays closed before chapter 5")
+	var ch3_pct := Habitat.greenery_percent()
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "terminal opens the chapter 5 brief")
+	Mission.complete_dialogue("ch5_brief")
+	check(GameState.has_flag(Chapter5.BRIEF) and int(GameState.data["chapter"]) == 5 and GameState.CHAPTER_NAMES[4] == "Canopy", "chapter 5 begins")
+	check("parasol" in Chapter3.tray_choices() and "spire" in Chapter3.tray_choices(), "tree saplings can be raised in the lab tray")
+	check("grove_west" in Habitat.visible_patches() and "low_shore" in Habitat.visible_patches(), "grove flags appear")
+	check(Chapter5.valley_percent() < ch3_pct, "the valley measure counts the new ground too (%.0f%% < %.0f%%)" % [Chapter5.valley_percent(), ch3_pct])
+	check(str(Mission.objective()["title"]).contains("shimmer"), "first: look at the shimmer on the shore (%s)" % Mission.objective()["title"])
+	check(Works.water_depth(Chapter5.GLASS_SPOT) < 0.2, "the shimmer is reachable at the waterline (depth %.2f)" % Works.water_depth(Chapter5.GLASS_SPOT))
+	_ok("glass_spot")
+	check(GameState.has_flag(Chapter5.GLASS_FOUND) and Mission.prompt("lab") == "Study the glassgrass blades", "blades cut, the lab offers to study them")
+	var r := Mission.act("lab")
+	check(r.has("message") and GameState.has_flag(Chapter5.GLASS_STUDIED) and Chapter5.glass_carried(), "glassgrass is native; cuttings ready")
+	_day()
+	check(Mission.prompt("patch_inlet").begins_with("Plant the glassgrass"), "any flag offers to plant the cuttings")
+	_ok("patch_inlet")
+	check(GameState.has_flag(Chapter5.GLASS_PLANTED) and Habitat.plants_in("inlet").has("glassgrass"), "glassgrass planted")
+
+	print("-- chapter 5: pits and the first tree")
+	var plates := Works.inv("plate")
+	(Works.w()["inv"] as Dictionary)["plate"] = 0
+	check(str(Mission.objective()["hint"]).contains("plate"), "no plates: the objective says the pit needs one from the foundry (%s)" % Mission.objective()["title"])
+	Works.add_items({"plate": 9 + plates})
+	check(str(Mission.objective()["title"]).contains("planting pit"), "next: a planting pit (%s)" % Mission.objective()["title"])
+	check(Mission.prompt("patch_grove_west").begins_with("Order a planting pit"), "grove flag offers a pit")
+	check(_ok("patch_grove_west") and Works.has_open("dig_pit"), "pit ordered")
+	check(run_until(func() -> bool: return Chapter5.has_pit("grove_west"), 200.0), "the heavy unit digs the pit")
+	check(_raise_tray("parasol"), "a Parasol sapling raised in the lab")
+	check(Mission.prompt("patch_grove_low").begins_with("Order a planting pit"), "no pit at Low Grove: [E] orders one instead of planting")
+	r = Mission.act("patch_inlet")
+	check(not bool(r["ok"]) and str(r["reason"]).contains("pit"), "trees refuse ground without a pit: %s" % r.get("reason", ""))
+	_day()
+	check(_ok("patch_grove_west") and Habitat.plants_in("grove_west").has("parasol") and GameState.has_flag(Chapter5.FIRST_TREE), "Parasol planted in the West Grove pit")
+	check(Habitat.unsuitable("grove_west", "parasol") != "", "West Grove is too dry for a Parasol without drip water (%s)" % Habitat.unsuitable("grove_west", "parasol"))
+	check(Habitat.connect_branch("grove_west") == "", "drip branch to the West Grove")
+	check(Habitat.unsuitable("grove_west", "parasol") == "", "with drip water the Parasol is fine (%s; supply %.2f, demand %.1f of %.1f)" % [
+		Habitat.unsuitable("grove_west", "parasol"), Habitat.supply_ratio("grove_west"), Habitat.total_demand(), Habitat.CAPACITY])
+
+	print("-- chapter 5: the spillway and the second lake")
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "the Meridian calls about water")
+	Mission.complete_dialogue("ch5_channel")
+	check(Mission.prompt("spillway").begins_with("Order the spillway"), "spillway site offered")
+	check(_ok("spillway") and Works.has_open("cut_channel"), "spillway ordered")
+	check(run_until(func() -> bool: return GameState.has_flag(Chapter5.CHANNEL), 300.0), "the heavy unit cuts the channel")
+	var m0 := Habitat.moisture("grove_low")
+	(Works.w()["water"] as Dictionary)["lake"] = Works.LAKE_TARGET * 1.25
+	check(run_until(func() -> bool: return GameState.has_flag(Chapter5.LAKE2), 300.0), "the second lake fills from the first (%d m³)" % int(Chapter5.lake2()))
+	check(Works.lake() >= Works.LAKE_TARGET * 0.85, "the first lake keeps its water (%d m³)" % int(Works.lake()))
+	check(Works.water_depth(Chapter5.LOWER) > 0.3, "the lower hollow holds water")
+	check(Habitat.moisture("grove_low") > m0, "the second lake dampens its shore (%.2f -> %.2f)" % [m0, Habitat.moisture("grove_low")])
+
+	print("-- chapter 5: shade and understorey")
+	var tray_k := ""
+	for p in ["grove_low", "grove_bend"]:
+		_day()
+		_ok("patch_" + p)
+		run_until(func() -> bool: return Chapter5.has_pit(p), 200.0)
+	check(Chapter5.has_pit("grove_low") and Chapter5.has_pit("grove_bend"), "pits in all three groves")
+	(Habitat.plant("grove_west", "parasol") as Dictionary)["cov"] = Chapter5.SHADE_AT + 0.02
+	Works.step(5.0)
+	check(GameState.has_flag(Chapter5.SHADE) and "shadefern" in Chapter3.tray_choices(), "a grown tree gives shade; understorey seeds unlocked")
+	check(_raise_tray("shadefern"), "Shadefern raised")
+	_day()
+	r = Mission.act("patch_inlet")
+	check(not bool(r["ok"]) and str(r["reason"]).contains("shade"), "understorey refuses open ground: %s" % r.get("reason", ""))
+	check(_ok("patch_grove_west") and GameState.has_flag(Chapter5.UNDER), "Shadefern planted under the Parasol")
+	tray_k = "spire"
+	check(_raise_tray(tray_k), "a Spire sapling raised")
+	_day()
+	var e0 := Habitat.exposure("grove_bend")
+	_ok("patch_grove_bend")
+	(Habitat.plant("grove_bend", "spire") as Dictionary)["cov"] = 0.4
+	check(Habitat.exposure("grove_bend") < e0, "a Spire breaks the wind (%.2f -> %.2f)" % [e0, Habitat.exposure("grove_bend")])
+
+	print("-- chapter 5: half the valley")
+	check(str(Mission.objective()["title"]).begins_with("Green the valley"), "goal: green the valley (%s)" % Mission.objective()["title"])
+	check(not GameState.has_flag(Chapter5.GOAL_MET), "not yet at %.0f%% (%.0f%%)" % [Chapter5.GOAL, Chapter5.valley_percent()])
+	for p in Habitat.PATCH_ORDER:
+		if Habitat.total_cov(p) < 0.55:
+			Habitat.add_plant(p, "glassgrass", "spread", 0.6)
+	Works.step(5.0)
+	check(GameState.has_flag(Chapter5.GOAL_MET), "valley at %.0f%%: goal met" % Chapter5.valley_percent())
+	var snap := GameState.snapshot()
+	check(GameState.load_from(snap) == "" and Chapter5.pits().size() == 3 and Chapter5.lake2() > 50.0, "groves and the second lake survive a save and reload (%d pits, %d m³)" % [Chapter5.pits().size(), int(Chapter5.lake2())])
+	var done := [false]
+	Mission.chapter_completed.connect(func(c: int) -> void: done[0] = c == 5, CONNECT_ONE_SHOT)
+	check(str(Mission.act("terminal").get("ui", "")) == "dialogue", "the Meridian's final call for chapter 5")
+	Mission.complete_dialogue("ch5_final")
+	check(GameState.has_flag(Chapter5.CH5) and done[0], "Chapter 5 completes")
+	check(str(Mission.objective()["title"]) == "Chapter 5 complete", "open play after chapter 5")
 
 
 func _drills() -> void:
@@ -1185,6 +1296,8 @@ func _drills() -> void:
 				var cp: Vector2 = c["pos"]
 				if p.distance_to(cp) < float(c["r"]) - 0.05 and to.distance_to(cp) > float(c["r"]) + 1.5:
 					crossed += 1
+					if crossed < 4:
+						print("        crossed ", c.get("name", ""), " at ", p, " on the way to ", to)
 			n += 1
 		check(p.distance_to(to) <= 0.1, "path reaches %s (%d steps)" % [to, n])
 	check(crossed == 0, "no step inside a bed, rock or the lake (%d)" % crossed)
