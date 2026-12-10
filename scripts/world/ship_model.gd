@@ -162,10 +162,11 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 
 	# Name and registry.
 	for s in [-1.0, 1.0]:
-		var zn: float = AXIS_Z + s * (hull_half_width(5.3) + 0.03)
-		var name_l := Build.label3d(body, "HALCYON-3", Vector3(1.5, 5.3, zn), 170, Color(0.2, 0.22, 0.25), 0.008)
+		# On the clear stretch of hull between the hangar and the airlock, above the windows.
+		var zn: float = AXIS_Z + s * (hull_half_width(6.4) + 0.04)
+		var name_l := Build.label3d(body, "HALCYON-3", Vector3(-3.4, 6.4, zn), 130, Color(0.2, 0.22, 0.25), 0.008)
 		name_l.outline_size = 0
-		name_l.rotation_degrees = Vector3(-22.0 * s, 0.0 if s > 0 else 180.0, 0)
+		name_l.rotation_degrees = Vector3(-34.0 * s, 0.0 if s > 0 else 180.0, 0)
 		var reg := Build.label3d(body, "H-3", Vector3(-17.4, HANGAR_H + 4.4, hz + 0.17 * s), 110, ACCENT, 0.008)
 		reg.outline_size = 0
 		reg.rotation_degrees = Vector3(0, 0.0 if s > 0 else 180.0, 0)
@@ -189,6 +190,7 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 		Build.box(root, Vector3(0.42, 2.75, 0.75), hull, Vector3(3.0 + 1.62 * s, 2.35, 4.47))
 		Build.box(root, Vector3(0.1, 2.5, 0.78), accent, Vector3(3.0 + 1.38 * s, 2.3, 4.49))
 		Build.box(root, Vector3(0.06, 2.2, 0.5), dark, Vector3(3.0 + 1.3 * s, 2.4, 4.35))
+	name_plate(root, "AIRLOCK", Vector3(3.0, 3.8, 4.85), 2.0)
 	var door_panel: Node3D = null
 	if with_ramp:
 		# A hatch slab that slides up into the collar (the exterior drives it as E-1 nears).
@@ -243,9 +245,6 @@ static func _hangar(body: Node3D, hull: Material, panel: Material, copper: Mater
 		for x in [-19.2, -17.2, -15.2]:
 			Build.cyl(body, 0.32, 0.32, 0.08, port, Vector3(x, 4.6, z), Vector3(90, 0, 0), 12)
 			Build.torus(body, 0.3, 0.42, panel, Vector3(x, 4.6, z), Vector3(90, 0, 0))
-		var lbl := Build.label3d(body, "GARAGE" if s < 0 else "CARGO HOLD", Vector3(-17.4, 2.8, z + 0.02 * s), 110, Color(0.22, 0.24, 0.27), 0.008)
-		lbl.outline_size = 0
-		lbl.rotation_degrees = Vector3(0, 0.0 if s > 0 else 180.0, 0)
 		for k in 5:
 			Build.box(body, Vector3(0.5, 0.14, 0.06), accent, Vector3(-19.8 + k * 0.7, 1.4, z + 0.02 * s), Vector3(0, 0, 35))
 
@@ -286,8 +285,7 @@ static func _greenhouse(body: Node3D, hull: Material, panel: Material, copper: M
 		for k in 10:
 			Build.sphere(g, 0.28, leaf, Vector3(r.position.x + 1.2 + k * 0.85, 1.45, z), Vector3(1.0, 0.6, 1.0), 8)
 	Build.omni(g, Vector3(cx, 2.6, cz + 1.0), Color(0.85, 0.6, 1.0), 0.5 if damaged else 1.2, 9.0)
-	var lbl := Build.label3d(g, "GROW ROOM", Vector3(cx, h - 0.4, r.end.y + 0.1), 90, Color(0.22, 0.24, 0.27), 0.008)
-	lbl.outline_size = 0
+	name_plate(g, "GROW ROOM", Vector3(cx, h - 0.38, r.end.y + 0.1), 3.2)
 	return g
 
 
@@ -315,8 +313,7 @@ static func _garage(root: Node3D, hull: Material, panel: Material, accent: Mater
 			Build.box(g, Vector3(0.06, 0.32, 0.04), yellow if k % 2 == 0 else dark, Vector3(gx + (w * 0.5 + 0.06) * sd, 0.3 + k * 0.5, wz + 0.82), Vector3(0, 0, 35.0 * sd))
 		Build.box(g, Vector3(0.18, 0.18, 0.12), dark, Vector3(gx + (w * 0.5 + 0.3) * sd, dh - 0.4, wz + 0.82))
 	Build.box(g, Vector3(w + 1.2, 0.08, 0.06), accent, Vector3(gx, dh + 0.02, wz + 0.82))
-	var lbl := Build.label3d(g, "GARAGE", Vector3(gx, dh + 0.35, wz + 0.82), 90, Color(0.22, 0.24, 0.27), 0.008)
-	lbl.outline_size = 0
+	name_plate(g, "GARAGE", Vector3(gx, dh + 0.38, wz + 0.81), 2.4)
 	var lamp := Mats.emissive(Color(1.0, 0.62, 0.1), 0.0)
 	g.set_meta("lamp", lamp)
 	for sd: float in [-1.0, 1.0]:
@@ -341,3 +338,12 @@ static func _garage(root: Node3D, hull: Material, panel: Material, accent: Mater
 	g.set_meta("shutter_y", dh * 0.5)
 	g.set_meta("shutter_h", dh)
 	return g
+
+
+## A name plate flush on a south-facing wall: dark panel, thin light rim, white letters
+## just in front, so it reads from the isometric camera and never floats in the air.
+static func name_plate(parent: Node3D, text: String, pos: Vector3, w: float) -> void:
+	Build.box(parent, Vector3(w + 0.08, 0.5, 0.03), Mats.solid(Color(0.9, 0.9, 0.88), 0.5), pos)
+	Build.box(parent, Vector3(w, 0.42, 0.04), Mats.solid(Color(0.16, 0.17, 0.19), 0.6, 0.2), pos + Vector3(0, 0, 0.01))
+	var l := Build.label3d(parent, text, pos + Vector3(0, 0, 0.04), 64, Color(0.96, 0.94, 0.9), 0.0055)
+	l.outline_size = 0
