@@ -541,3 +541,33 @@
   clear the strainer, reset the pump after a power trip, start the pump, or wait for the fabricator
   (automatic mode). Not during a storm or its warning. `Chapter3.low_lake_objective()`, called from
   `Mission.objective()`.
+
+## Stage 1 polish — opening, ship, lab, workshop, less text
+
+- **Title menu** shows the save's chapter name and objective; the subtitle no longer speaks of
+  chapter 1 only (`GameState.CHAPTER_NAMES`).
+- **Opening**: starts in high orbit at the colony ship *Meridian* (two thousand colonists asleep);
+  the settlement lander unclamps from its cradle, fires its engines and drops toward the planet,
+  then the old approach and storm landing follow. About 34 s; Skip still works (`intro.gd`).
+- **Meridian in the sky**: two passes a day the colony ship crosses the top of the screen outside
+  (`hud.gd meridian_pass()`); the first sighting gets a line from VESTA explaining that Earth's
+  deliveries come down from her.
+- **Ship outside matches inside** (`ship_model.gd`): one elliptical fuselage over the deck, a
+  hangar block at the stern over the garage and hold, a glass greenhouse over the grow room. The
+  garage door is in the hangar's **south** wall, both outside (`ShipModel.GARAGE_DOOR`) and inside
+  (`ShipLayout.OUTER_DOOR_X`), so the isometric camera always sees it. Collision and the robots'
+  keep-out area follow the three footprints (`Works.SHIP_KEEP_OUT`, `Works.in_ship()`).
+- **Plant catalogue**: the holo projector in the science hall ([E] "Plant catalogue") lists every
+  species Earth has sent with its Latin name, what it does, its traits, where it grows, and a turning
+  3D model by day or by night (`PlantCatalog`, models in `PlantModels`). Saltcress and Glowmoss now
+  have their own models (they were invisible outside before).
+- **Workshop**: an open-frame printer whose head traces layers while the part grows, a robot arm
+  welding a motor housing on a jig, a welding cart with gas bottles, tools on the cabinet and a job
+  screen. Working at the bench speeds everything up for a few seconds.
+- **Machines answer [E]** (`world.on_action(id)` from `main.gd`): lab analysers race, the seed bank
+  drawer slides out, the nursery tray mists and shows the model of the species it raises, the pump
+  switch lever throws with the pump.
+- **Less text**: the objective panel keeps the title; its hint shows for 12 s when the objective
+  changes and then folds away. Prompts and refusals show their first sentence. Warnings and good news
+  stay 10 s or more, repeats are dropped, at most three toasts with plain notes making room first.
+- **Map** zooms to the ship, E-1 and every known place; unexplored ground is shaded, not black.

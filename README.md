@@ -1,7 +1,9 @@
 # First Breath
 
-A small, cozy terraforming game made in Godot 4. A little explorer robot wakes up inside a crashed
-settlement lander and has to restore contact with Earth.
+A small, cozy terraforming game made in Godot 4. A settlement lander separates from the colony ship
+*Meridian* to prepare the ground for the sleeping colonists. A little explorer robot wakes up inside
+the crashed lander and has to restore contact with Earth. Plans for later chapters are in
+`docs/ROADMAP.md`.
 
 **Current state: Chapters 1–4 ("The Last Signal", "The Dry Bore", "Something Green", "Deep Iron") are playable.**
 Chapter 4 is ready for playtesting. Chapter 5 has not been built yet.
@@ -190,6 +192,8 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
 2. Take **ground samples** (E) at two different flags.
 3. **Laboratory** (science hall): compare the samples with Earth's foundation profiles. Dewfan and
    Shelterbrush are viable; the comparison screen explains why.
+   From then on the **Plant catalogue** (holo projector in the science hall) shows every species
+   Earth has sent: name, traits, where it grows, and a 3D model by day and by night.
 4. **Sow the starter seeds** in the lab propagator (E at the lab again). They germinate under the
    lamp for 45 game minutes (Esc → Rest until jobs finish skips ahead). Then **collect the seedling
    trays** and take them outside.
