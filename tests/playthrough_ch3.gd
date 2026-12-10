@@ -10,7 +10,11 @@ func flag_pos(p: String) -> Vector3:
 
 
 func use_patch(p: String) -> bool:
-	return await use("patch_" + p, flag_pos(p), Vector3(-1, 0, 1), 1.3)
+	# Something else (the heavy unit, R-2) can stand in front of the flag: walk round it.
+	for d: Vector3 in [Vector3(-1, 0, 1), Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
+		if await use("patch_" + p, flag_pos(p), d, 1.3):
+			return true
+	return false
 
 
 ## Rests at the terminal until morning; returns once the summary is closed.
