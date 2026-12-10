@@ -144,6 +144,29 @@ func _drills() -> void:
 	await secs(1.5)
 	await shot("d17_mx3_outside")
 
+	print("-- R-2 loads ore at the chute and follows home")
+	Chapter4.m()["chute"] = 6
+	Chapter4.m()["rover_ore"] = 0
+	Habitat.rover()["cargo"] = ""
+	Habitat.rover()["goto"] = []
+	Habitat.rover()["follow"] = true
+	_put_rover(Chapter4.CHUTE + Vector2(-3.5, 2.5), 0.0)
+	await tp(g(Chapter4.CHUTE + Vector2(-1.5, 2.8)), PI / 2)
+	await secs(0.5)
+	check(act_ok("chute") and Chapter4.rover_ore() == 6, "R-2 loaded at the chute")
+	var props3b: Ch3Props = main.world.props3
+	var t2 := 0.0
+	while not props3b._job.is_empty() and t2 < 15.0:
+		await secs(0.5)
+		t2 += 0.5
+	if not props3b._job.is_empty():
+		print("     job stuck: drive=%s i=%d pos=%s rot=%.2f" % [props3b._job["drive"], int(props3b._job["i"]), Habitat.rover_pos(), props3b._rover.rotation.y])
+	check(props3b._job.is_empty(), "the arm job ends (%.1f s)" % t2)
+	var q2 := Vector2(50, 2)
+	await tp(g(q2), PI / 2)
+	await _rover_catch_up(q2)
+	check(Habitat.rover_pos().distance_to(q2) < 6.0, "R-2 follows away from the chute (at %s)" % Habitat.rover_pos())
+
 
 func _put_rover(q: Vector2, yaw: float) -> void:
 	Habitat.set_rover_pos(q, yaw)

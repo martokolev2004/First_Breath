@@ -1,7 +1,7 @@
 extends Node
 ## Chapter 4 "Deep Iron": repair the MX-3 mining unit in the garage, find the ferrolite vein
 ## with a seismic survey, open a drift at the rust outcrop, haul the ore home with R-2,
-## smelt and cast it in the furnace room, and raise ferrolite windbreaks at the far beds.
+## smelt and cast it in the foundry module Earth drops beside the ship, and raise ferrolite windbreaks at the far beds.
 ## Everything lives in GameState.data["mine"], so a reload restores it mid-way.
 
 signal fx(kind: String, pos: Vector3)
@@ -22,6 +22,9 @@ const HEADFRAME := "ch4_headframe_built"
 const FIRST_CUT := "ch4_first_cut"
 const FIRST_ORE := "ch4_first_ore_home"
 const FURNACE_TALK := "ch4_furnace_plan"
+const FOUNDRY_PAD := "ch4_foundry_pad"
+const FOUNDRY_DROP := "ch4_foundry_landed"
+const FOUNDRY := "ch4_foundry_ready"
 const FIRST_INGOT := "ch4_first_ingot"
 const SUPPORTS := "ch4_supports_set"
 const DRUM_CAST := "ch4_cast_drum_fitted"
@@ -49,10 +52,16 @@ const PLATES_PER_BREAK := 2
 ## Ship interior positions.
 const MOTOR_CRATE := Vector3(-11.4, 0.0, 3.6)
 ## The foundry, south of the cargo hold (see ShipLayout.FOUNDRY_*).
-const FURNACE := Vector3(-16.0, 0.0, 7.7)
-const CASTING := Vector3(-12.9, 0.0, 7.9)
-const MOULDS := Vector3(-19.5, 0.0, 8.2)
-const FURNACE_DOOR := Vector3(-9.5, 0.0, 4.9)
+## The foundry module Earth drops by parachute: a flat spot north-east of the ship, on the
+## way to the mine. Local offsets (x, z) from its centre; the module is 10 m by 7 m.
+const FOUNDRY_SITE := Vector2(57.0, 9.0)
+const FOUNDRY_HALF := Vector2(5.0, 3.5)
+const FOUNDRY_DOOR := Vector2(1.7, 3.5)  # gap in the south wall
+const L_FURNACE := Vector2(-2.6, -1.4)
+const L_CASTING := Vector2(0.8, -1.3)
+const L_MOULDS := Vector2(-4.4, 1.2)
+const L_HOPPER := Vector2(6.1, -1.0)  # outside the east wall
+const DROP_DELAY := 15.0  # minutes from a finished pad to the module landing
 
 const CORE_COST := {"circuit": 2, "alloy": 1}
 const DRUM_COST := {"alloy": 2}
@@ -92,10 +101,12 @@ var SURVEY_LINES := [
 var FURNACE_LINES := [
 	{"speaker": "VESTA", "kind": "computer", "text": "Earth channel open. Uploading assay: first ore sample from the drift."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "Dark, heavy, green sheen, glassy veins. It's iron-bearing, but not like ours. We're calling it ferrolite. On your planet this is what you build with."},
-	{"speaker": "VOSS", "kind": "earth", "text": "Your ship has a sealed compartment beside the garage: auxiliary engineering. Inside is an induction furnace that was never meant to be switched on. I'm sending VESTA the unlock and the furnace plan."},
+	{"speaker": "VOSS", "kind": "earth", "text": "You can't run a furnace inside a ship. So we built you a foundry: a sealed module with an induction furnace, a casting table and moulds. It's riding the next supply drop down."},
+	{"speaker": "VOSS", "kind": "earth", "text": "It needs flat, firm ground. Have the heavy unit level a pad on the plain north-east of the ship, on the way to the mine. Once the pad is down, we drop the module onto it."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "Then the heavy unit bolts it down and runs a power cable from the ship. Ore can go straight into its hopper from R-2; what's in the hold already gets carried across."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Two ore make one ingot. Smelting draws a lot of power: it stops during storms, and it runs faster at night, when the grow lamps and the pump are quiet."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "First thing to cast: support beams. Our drift model says the second stage of the cut is in fractured rock. No cutting there until the ceiling is held up."},
-	{"speaker": "E-1", "kind": "explorer", "text": "A furnace. Inside the ship. I will stand a respectful distance away."},
+	{"speaker": "E-1", "kind": "explorer", "text": "A whole building falling from the sky. For us. I will stand a respectful distance away."},
 ]
 
 var FINAL_LINES := [
@@ -213,7 +224,34 @@ func has_windbreak(p: String) -> bool:
 
 
 func furnace_open() -> bool:
-	return f(FURNACE_TALK)
+	return f(FOUNDRY)
+
+
+## A point inside (or beside) the foundry module, from its local offset.
+static func foundry(local: Vector2) -> Vector2:
+	return FOUNDRY_SITE + local
+
+
+static func foundry_g(local: Vector2, lift := 0.0) -> Vector3:
+	var q := FOUNDRY_SITE + local
+	return Vector3(q.x, foundry_floor() + lift, q.y)
+
+
+## Height of the levelled pad (the ground at the site's centre).
+static func foundry_floor() -> float:
+	return Terrain.height(FOUNDRY_SITE.x, FOUNDRY_SITE.y) + 0.04
+
+
+func in_foundry(p: Vector2) -> bool:
+	var d := p - FOUNDRY_SITE
+	return absf(d.x) < FOUNDRY_HALF.x and absf(d.y) < FOUNDRY_HALF.y
+
+
+## Minutes until the module lands (while the drop is on its way), else -1.
+func drop_eta() -> float:
+	if not f(FOUNDRY_PAD) or f(FOUNDRY_DROP):
+		return -1.0
+	return maxf(float(m().get("drop_at", 0.0)) - GameState.clock(), 0.0)
 
 
 func drift_sanded() -> bool:
@@ -598,7 +636,7 @@ func _drift() -> Dictionary:
 		return {"ok": true, "info": "MX-3 cutting stage %d: %d%%." % [stage() + 1, int(mx_progress() * 100.0)]}
 	if stage() + 1 > int(m()["supported"]) and mx_loc() == "mine":
 		if inv("beam") < 2:
-			return {"ok": false, "reason": "The next stage is fractured rock: it needs support beam ×2 (cast them in the furnace room)."}
+			return {"ok": false, "reason": "The next stage is fractured rock: it needs support beam ×2 (cast them at the foundry)."}
 		Works.add_items({"beam": -2})
 		m()["supported"] = int(m()["supported"]) + 1
 		GameState.advance_clock(15.0)
@@ -637,7 +675,7 @@ func _chute() -> Dictionary:
 	if chute() <= 0:
 		return {"ok": true, "info": "Ore chute: empty. The MX-3 tips its hopper here after each cut."}
 	if rover_ore() >= ROVER_LOAD:
-		return {"ok": false, "reason": "R-2's bed is full. Unload at the cargo pad first."}
+		return {"ok": false, "reason": "R-2's bed is full. Unload it first."}
 	if not Habitat.rover_near(CHUTE, 7.0):
 		return {"ok": false, "reason": "Bring R-2 here ([R] calls it to follow you): the chute pours ore onto its bed."}
 	if str(Habitat.rover()["cargo"]) == "veil" or Chapter3.parts_in("rover") > 0:
@@ -652,18 +690,25 @@ func _chute() -> Dictionary:
 	Habitat.changed.emit()
 	Works.changed.emit()
 	Mission.autosave_requested.emit("ore_load")
-	return {"ok": true, "anim": "tool", "info": "The chute gate opens: %d ore rattles onto R-2's bed. Unload it at the cargo pad by the ramp.%s" % [n,
+	return {"ok": true, "anim": "tool", "info": "The chute gate opens: %d ore rattles onto R-2's bed. Unload it at the %s.%s" % [n,
+		"foundry hopper" if f(FOUNDRY) else "cargo pad by the ramp",
 		" %d more wait in the chute." % chute() if chute() > 0 else ""]}
 
 
-func _unload_ore() -> Dictionary:
-	if not Habitat.rover_near(Habitat.LOADER, 7.0):
-		return {"ok": false, "reason": "Bring R-2 to the cargo pad first: the ore is on its bed. [R] calls it to follow you."}
+func _unload_ore(hopper := false) -> Dictionary:
+	var at := foundry(L_HOPPER) if hopper else Habitat.LOADER
+	if not Habitat.rover_near(at, 7.5):
+		return {"ok": false, "reason": "Bring R-2 to the %s first: the ore is on its bed. [R] calls it to follow you." % ("foundry hopper" if hopper else "cargo pad")}
 	var n := rover_ore()
 	m()["rover_ore"] = 0
 	Habitat.rover()["cargo"] = ""
 	Works.add_items({"ore": n})
-	fx.emit("ore_unload", ground(Habitat.LOADER))
+	fx.emit("ore_unload", ground(at))
+	if hopper:
+		Habitat.changed.emit()
+		Works.changed.emit()
+		Mission.autosave_requested.emit("ore_unload")
+		return {"ok": true, "anim": "tool", "info": "R-2 tips %d ore into the foundry hopper (%d ore in stock)." % [n, inv("ore")]}
 	Habitat.changed.emit()
 	if _raise(FIRST_ORE):
 		say("VESTA", "First ferrolite ore in the hold. Earth wants the assay: report at the terminal.")
@@ -695,7 +740,35 @@ func _mx3() -> Dictionary:
 		int(m()["mined"]), "cast ferrolite" if f(DRUM_CAST) else "printed alloy (slow)"]}
 
 
-# ------------------------------------------------------------- furnace room
+# ------------------------------------------------------------------ foundry
+
+func _foundry_site() -> Dictionary:
+	if f(FOUNDRY_PAD):
+		return {"ok": true, "info": "Foundry pad: levelled and anchored." + (" The module lands in about %d minutes." % ceili(drop_eta()) if drop_eta() >= 0.0 else "")}
+	if Works.has_open("foundry_pad"):
+		return {"ok": true, "info": "Foundry pad: %s." % Works.job_status(Works.find_job("foundry_pad"))}
+	Works.queue("foundry_pad", FOUNDRY_SITE + Vector2(0.0, 1.5), {})
+	say("VESTA", "%s will level the foundry pad here. Earth launches the module once it is anchored." % Mission.HEAVY_SERIAL)
+	return {"ok": true, "info": "Pad ordered: the heavy unit drives out and levels the ground."}
+
+
+func _foundry_module() -> Dictionary:
+	if f(FOUNDRY):
+		return {"ok": true, "info": "Foundry module: bolted down, powered."}
+	if Works.has_open("foundry_hookup"):
+		return {"ok": true, "info": "Foundry module: %s." % Works.job_status(Works.find_job("foundry_hookup"))}
+	Works.queue("foundry_hookup", FOUNDRY_SITE + Vector2(-7.0, 0.5), {})
+	say("VESTA", "%s will bolt the module down and run the power cable from the ship." % Mission.HEAVY_SERIAL)
+	return {"ok": true, "info": "Set-up ordered: the heavy unit bolts it down and lays the power cable."}
+
+
+func _hopper() -> Dictionary:
+	if rover_ore() > 0:
+		return _unload_ore(true)
+	return {"ok": true, "info": "Foundry hopper: %d ore in stock. R-2 tips ore in here straight from the chute." % inv("ore")}
+
+
+# ------------------------------------------------------------- furnace
 
 func smelting() -> bool:
 	return str(furnace()["mode"]) != "idle"
@@ -805,7 +878,7 @@ func windbreak_beds_left() -> Array:
 
 func _windbreak(p: String) -> Dictionary:
 	if inv("plate") < PLATES_PER_BREAK:
-		return {"ok": false, "reason": "A windbreak takes ferrolite plate ×%d; storage holds %d. Cast plates in the furnace room." % [PLATES_PER_BREAK, inv("plate")]}
+		return {"ok": false, "reason": "A windbreak takes ferrolite plate ×%d; storage holds %d. Cast plates at the foundry." % [PLATES_PER_BREAK, inv("plate")]}
 	if Habitat.is_night():
 		return {"ok": false, "reason": "Too dark to set posts in this ground. Wait for daylight."}
 	Works.add_items({"plate": -PLATES_PER_BREAK})
@@ -851,6 +924,13 @@ func step(minutes: float) -> void:
 				t["t"] = float(t["t"]) + minutes
 				if float(t["t"]) >= float(t["dur"]):
 					_finish_cut()
+	if f(FOUNDRY_PAD) and not f(FOUNDRY_DROP):
+		any = true
+		if GameState.clock() >= float(m().get("drop_at", 0.0)) and _raise(FOUNDRY_DROP):
+			fx.emit("foundry_drop", foundry_g(Vector2.ZERO))
+			say("VESTA", "Supply drop: the foundry module is down on its pad. Parachute away, shell intact.")
+			say("E-1", "It landed! Straight on the pad. Earth aims very well.", "explorer")
+			Mission.autosave_requested.emit("foundry_drop")
 	var fz := furnace()
 	if str(fz["mode"]) != "idle":
 		var rate := furnace_rate()
@@ -931,6 +1011,8 @@ func busy() -> bool:
 		return false
 	if mx_task() == "drive" or (mx_task() == "cut" and not drift_sanded()):
 		return true
+	if drop_eta() >= 0.0:
+		return true
 	return smelting()
 
 
@@ -942,6 +1024,10 @@ func on_job_started(j: Dictionary) -> void:
 			say("VESTA", "%s in the garage. Lifting the MX-3 off the thrown track." % Mission.HEAVY_SERIAL)
 		"build_headframe":
 			say("VESTA", "%s at the outcrop: raising the head-frame." % Mission.HEAVY_SERIAL)
+		"foundry_pad":
+			say("VESTA", "%s at the foundry site: levelling the pad." % Mission.HEAVY_SERIAL)
+		"foundry_hookup":
+			say("VESTA", "%s at the foundry module: bolting it down." % Mission.HEAVY_SERIAL)
 
 
 func on_job_done(j: Dictionary) -> void:
@@ -959,6 +1045,16 @@ func on_job_done(j: Dictionary) -> void:
 			if _raise(HEADFRAME):
 				say("VESTA", "Head-frame and ore chute up at the outcrop. The MX-3 can start the drift.")
 			Mission.autosave_requested.emit("headframe")
+		"foundry_pad":
+			if _raise(FOUNDRY_PAD):
+				m()["drop_at"] = GameState.clock() + DROP_DELAY
+				say("VESTA", "Pad levelled and anchored. Earth confirms: the foundry module is on its way down. About %d minutes." % int(DROP_DELAY))
+			Mission.autosave_requested.emit("foundry_pad")
+		"foundry_hookup":
+			if _raise(FOUNDRY):
+				say("VESTA", "Foundry module bolted down and powered from the ship. The ore from the hold is in its stock. Ready to smelt.")
+				say("E-1", "Our own foundry. Outside, where hot things belong.", "explorer")
+			Mission.autosave_requested.emit("foundry")
 
 
 ## Storm hook: sand banks against the drift mouth once the mine is open.
@@ -978,7 +1074,7 @@ func storm_repairs() -> Array:
 # ------------------------------------------------------------ interactions
 
 func handles(id: String) -> bool:
-	if id in ["furnace_door", "motor_crate"]:
+	if id == "motor_crate":
 		return GameState.active
 	if not f(Chapter3.CH3):
 		return false
@@ -986,10 +1082,14 @@ func handles(id: String) -> bool:
 		return _pending_dialogue() != ""
 	if not f(BRIEF):
 		return false
-	if id in ["miner", "motor_crate", "furnace_door"]:
+	if id in ["miner", "motor_crate"]:
 		return true
-	if id in ["furnace", "casting", "moulds"]:
+	if id in ["furnace", "casting", "moulds", "foundry_hopper"]:
 		return furnace_open()
+	if id == "foundry_site":
+		return f(FURNACE_TALK) and not f(FOUNDRY_DROP)
+	if id == "foundry_module":
+		return f(FOUNDRY_DROP) and not f(FOUNDRY)
 	if id == "stake_spot" or id.begins_with("stake_"):
 		return f(SURVEY_TALK)
 	if id in ["pebbles", "drift", "chute", "mx3"]:
@@ -1026,8 +1126,18 @@ func prompt(id: String) -> String:
 			if f(MOTOR) or bool(m()["motor_carry"]):
 				return "Crate C-7 (empty)"
 			return "Take the spare drive motor from crate C-7"
-		"furnace_door":
-			return "AUX ENG" if furnace_open() else "AUX ENG — SEALED"
+		"foundry_site":
+			if f(FOUNDRY_PAD):
+				return "Foundry pad (module in %d min)" % ceili(drop_eta())
+			if Works.has_open("foundry_pad"):
+				return "Foundry pad: %s" % Works.job_status(Works.find_job("foundry_pad"))
+			return "Order the foundry pad"
+		"foundry_module":
+			if Works.has_open("foundry_hookup"):
+				return "Foundry module: %s" % Works.job_status(Works.find_job("foundry_hookup"))
+			return "Set up the foundry module"
+		"foundry_hopper":
+			return "Tip %d ore into the foundry hopper" % rover_ore() if rover_ore() > 0 else "Foundry hopper (%d ore)" % inv("ore")
 		"furnace":
 			return "Furnace: %s" % furnace_status() if smelting() else "Smelt ore (%d in storage)" % inv("ore")
 		"casting":
@@ -1051,7 +1161,11 @@ func prompt(id: String) -> String:
 		"chute":
 			if not f(HEADFRAME):
 				return "Order the head-frame and chute (%s)" % _cost_text(HEADFRAME_COST) if f(ORE_FOUND) and not Works.has_open("build_headframe") else "Head-frame site"
-			return "Load %d ore onto R-2" % mini(chute(), ROVER_LOAD - rover_ore()) if chute() > 0 else "Ore chute (empty)"
+			if chute() <= 0:
+				return "Ore chute (empty)"
+			if rover_ore() >= ROVER_LOAD:
+				return "Ore chute (%d ore; R-2 is full)" % chute()
+			return "Load %d ore onto R-2" % mini(chute(), ROVER_LOAD - rover_ore())
 		"mx3":
 			if inv("cutter_drum") > 0 and not f(DRUM_CAST):
 				return "Fit the ferrolite cutter drum"
@@ -1065,8 +1179,6 @@ func prompt(id: String) -> String:
 
 func availability(id: String) -> String:
 	match id:
-		"furnace_door":
-			return ""
 		"stake_spot":
 			if f(STAKED):
 				return "The survey is done."
@@ -1104,10 +1216,12 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 			m()["motor_carry"] = true
 			Works.changed.emit()
 			return {"ok": true, "anim": "tool", "info": "Spare drive motor out of crate C-7. Heavy, but I can roll it. Fit it at the MX-3."}
-		"furnace_door":
-			if furnace_open():
-				return {"ok": true, "info": "Auxiliary engineering: the furnace room. Unsealed."}
-			return {"ok": true, "anim": "curious", "info": "AUX ENG — SEALED. VESTA has no unlock code for this compartment yet. Behind it, the manifest lists \"induction furnace, inactive\"."}
+		"foundry_site":
+			return _foundry_site()
+		"foundry_module":
+			return _foundry_module()
+		"foundry_hopper":
+			return _hopper()
 		"furnace":
 			return _furnace()
 		"casting":
@@ -1198,7 +1312,7 @@ func complete_dialogue(id: String) -> void:
 			if not _raise(FURNACE_TALK):
 				return
 			GameState.add_journal("radio_ch4_furnace", "radio", "Earth: ferrolite", transcript.strip_edges())
-			Mission.toast.emit("The foundry south of the cargo hold is unsealed. Smelt the ore.", "info")
+			Mission.toast.emit("Earth is sending a foundry module. Have the heavy unit level a pad for it, north-east of the ship.", "info")
 		"ch4_final":
 			if not _raise(CH4):
 				return
@@ -1254,6 +1368,8 @@ func objective() -> Dictionary:
 	if not f(FURNACE_TALK):
 		return {"title": "Report the first ore to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "The ore is in the hold. Use the main terminal."}
+	if not f(FOUNDRY):
+		return _foundry_objective()
 	if not f(FIRST_INGOT):
 		var o := _ingots_objective(1)
 		if not o.is_empty():
@@ -1286,7 +1402,7 @@ func objective() -> Dictionary:
 			"hint": "[E] at the survey flags of the Gravel Fan and the Crater Rim, by daylight. Plate ×%d each. Sheltered beds need no storm covers." % PLATES_PER_BREAK}
 	if not f(CH4):
 		return {"title": "Report to Earth", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Mine, furnace and windbreaks are done. Use the main terminal."}
+			"hint": "Mine, foundry and windbreaks are done. Use the main terminal."}
 	return {"title": "Chapter 4 complete", "scene": "", "hint": "The mine keeps running: cut more stages, smelt, cast. Chapter 5 is not built yet; explore Ship Valley freely."}
 
 
@@ -1357,8 +1473,29 @@ func _cut_objective(title: String) -> Dictionary:
 		"hint": "[E] at the drift mouth on the ridge. The MX-3 cuts the stage and tips the ore into the chute."}
 
 
+func _foundry_objective() -> Dictionary:
+	var site := ground(FOUNDRY_SITE)
+	if not f(FOUNDRY_PAD):
+		if Works.has_open("foundry_pad"):
+			return {"title": "Foundry pad: %s" % Works.job_status(Works.find_job("foundry_pad")), "scene": "exterior", "target": site, "marker": false,
+				"hint": "The heavy unit is levelling the pad. Earth drops the module as soon as it is anchored."}
+		return {"title": "Order a pad for the foundry module", "scene": "exterior", "target": site, "marker": true,
+			"hint": "On the plain north-east of the ship, on the way to the mine: [E] at the marked site. The heavy unit levels it."}
+	if not f(FOUNDRY_DROP):
+		return {"title": "Foundry module landing in %d min" % ceili(drop_eta()), "scene": "exterior", "target": site, "marker": false,
+			"hint": "Earth's supply drop is on its way down. Watch from a safe distance, or rest at the terminal."}
+	if Works.has_open("foundry_hookup"):
+		return {"title": "Foundry module: %s" % Works.job_status(Works.find_job("foundry_hookup")), "scene": "exterior", "target": site, "marker": false,
+			"hint": "The heavy unit is bolting it down and running the power cable from the ship."}
+	return {"title": "Set up the foundry module", "scene": "exterior", "target": site, "marker": true,
+		"hint": "[E] at the landed module. The heavy unit bolts it to the pad and powers it from the ship."}
+
+
 func _haul_objective(title: String) -> Dictionary:
 	if rover_ore() > 0:
+		if f(FOUNDRY):
+			return {"title": title + ": tip it into the foundry hopper", "scene": "exterior", "target": ground(foundry(L_HOPPER)), "marker": true,
+				"hint": "Bring R-2 to the hopper on the foundry's east wall and [E] there. (%d ore on its bed. R-2 follows you; [R] calls it.)" % rover_ore()}
 		return {"title": title + ": unload at the cargo pad", "scene": "exterior", "target": ground(Habitat.LOADER), "marker": true,
 			"hint": "Bring R-2 to the cargo pad by the ramp and [E] there. (%d ore on its bed. R-2 follows you; [R] calls it.)" % rover_ore()}
 	return {"title": title, "scene": "exterior", "target": ground(CHUTE), "marker": true,
@@ -1370,11 +1507,11 @@ func _ingots_objective(n: int) -> Dictionary:
 	if inv("ferrolite") >= n:
 		return {}
 	if smelting():
-		return {"title": "Furnace: %s" % furnace_status(), "scene": "interior", "target": FURNACE, "marker": false,
+		return {"title": "Furnace: %s" % furnace_status(), "scene": "exterior", "target": foundry_g(L_FURNACE), "marker": false,
 			"hint": "Rest at the terminal or work meanwhile. It runs faster at night and stops for storms."}
 	if inv("ore") >= 2:
-		return {"title": "Smelt ore in the furnace room", "scene": "interior", "target": FURNACE, "marker": true,
-			"hint": "The furnace room is beside the garage (north-east corner). [E] at the furnace: two ore make one ingot."}
+		return {"title": "Smelt ore at the foundry", "scene": "exterior", "target": foundry_g(L_FURNACE), "marker": true,
+			"hint": "The foundry module stands north-east of the ship. [E] at the furnace: two ore make one ingot."}
 	if rover_ore() > 0 or chute() > 0:
 		return _haul_objective("Haul ore home for the furnace")
 	return _cut_objective("Cut another stage of the drift for more ore")
@@ -1383,16 +1520,16 @@ func _ingots_objective(n: int) -> Dictionary:
 func _cast_objective(mould: String, title: String) -> Dictionary:
 	var need := int(MOULD[mould]["in"])
 	if smelting():
-		return {"title": "Furnace: %s" % furnace_status(), "scene": "interior", "target": FURNACE, "marker": false,
+		return {"title": "Furnace: %s" % furnace_status(), "scene": "exterior", "target": foundry_g(L_FURNACE), "marker": false,
 			"hint": "Rest at the terminal or work meanwhile. It runs faster at night and stops for storms."}
 	if inv("ferrolite") < need:
 		var o := _ingots_objective(need)
 		if not o.is_empty():
 			return o
 	if str(m()["mould"]) != mould:
-		return {"title": title + ": set the mould", "scene": "interior", "target": MOULDS, "marker": true,
-			"hint": "[E] at the mould rack in the furnace room until it shows %s." % str(MOULD[mould]["name"]).to_lower()}
-	return {"title": title, "scene": "interior", "target": CASTING, "marker": true,
+		return {"title": title + ": set the mould", "scene": "exterior", "target": foundry_g(L_MOULDS), "marker": true,
+			"hint": "[E] at the mould rack in the foundry until it shows %s." % str(MOULD[mould]["name"]).to_lower()}
+	return {"title": title, "scene": "exterior", "target": foundry_g(L_CASTING), "marker": true,
 		"hint": "[E] at the casting table: ferrolite ingot ×%d into the %s mould." % [need, str(MOULD[mould]["name"]).to_lower()]}
 
 
@@ -1413,6 +1550,12 @@ func on_scan(origin: Vector3, scene: String) -> String:
 		return "Rust-coloured outcrop with green-sheened pebbles at its foot. Dense and magnetic."
 	if f(SURVEY_TALK) and in_survey(p):
 		return "Survey ring. Ground echo here: %d. %d of %d stakes placed." % [echo_at(p), stakes().size(), STAKES]
+	if f(FURNACE_TALK) and p.distance_to(FOUNDRY_SITE) < 8.0:
+		if f(FOUNDRY):
+			return "Foundry module. Furnace %s. Stock: ore %d, ferrolite ingots %d." % [furnace_status(), inv("ore"), inv("ferrolite")]
+		if f(FOUNDRY_DROP):
+			return "Foundry module, landed intact. Not yet anchored or powered."
+		return "Flat, firm ground: good bearing for a heavy module."
 	if f(MX_OUT) and p.distance_to(MOUTH) < 10.0:
 		return "Drift: %d stage%s cut, %d ore mined. Chute: %d ore. Drum: %s." % [stage(), "" if stage() == 1 else "s", int(m()["mined"]), chute(),
 			"cast ferrolite" if f(DRUM_CAST) else "printed (slow)"]
@@ -1437,6 +1580,8 @@ func path_blockers() -> Array:
 	out.append({"pos": OUTCROP, "r": 3.4, "name": "the rust outcrop"})
 	if GameState.has_flag(HEADFRAME):
 		out.append({"pos": CHUTE, "r": 1.8, "name": "the head-frame"})
+	if GameState.has_flag(FOUNDRY_DROP):
+		out.append({"pos": FOUNDRY_SITE, "r": 5.6, "name": "the foundry"})
 	return out
 
 
@@ -1454,6 +1599,8 @@ func map_markers() -> Array:
 		out.append({"pos": Vector3(OUTCROP.x, 0, OUTCROP.y), "label": "Rust outcrop" + (" — mine" if f(MX_OUT) else ""), "kind": "target", "exact": true})
 	if f(ORE_FOUND):
 		out.append({"pos": Vector3(CHUTE.x, 0, CHUTE.y), "label": "Head-frame" if f(HEADFRAME) else "Head-frame (site)", "kind": "target", "exact": true})
+	if f(FURNACE_TALK):
+		out.append({"pos": Vector3(FOUNDRY_SITE.x, 0, FOUNDRY_SITE.y), "label": "Foundry" if f(FOUNDRY_DROP) else "Foundry (site)", "kind": "target", "exact": true})
 	if mx_loc() != "garage":
 		var mp := mx_pos()
 		out.append({"pos": Vector3(mp.x, 0, mp.y), "label": "MX-3", "kind": "rover", "exact": true})
@@ -1464,7 +1611,7 @@ func map_markers() -> Array:
 
 func dev_complete() -> void:
 	for fl in [BRIEF, CORE, MOTOR, TRACK, DRUM_TEMP, RAM, MX_READY, SURVEY_TALK, STAKED, APPROVED, ORE_FOUND, MX_OUT, HEADFRAME,
-			FIRST_CUT, FIRST_ORE, FURNACE_TALK, FIRST_INGOT, SUPPORTS, DRUM_CAST, WINDBREAKS, CH4]:
+			FIRST_CUT, FIRST_ORE, FURNACE_TALK, FOUNDRY_PAD, FOUNDRY_DROP, FOUNDRY, FIRST_INGOT, SUPPORTS, DRUM_CAST, WINDBREAKS, CH4]:
 		_raise(fl)
 	m()["quality"] = 0.7
 	mx()["loc"] = "mine"

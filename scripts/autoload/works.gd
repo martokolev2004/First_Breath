@@ -66,6 +66,10 @@ const KINDS := {
 		"phases": [["Driving into the garage", 2.0], ["Lifting the MX-3", 3.0], ["Holding it for the track refit", 8.0], ["Setting it down", 2.0]]},
 	"build_headframe": {"label": "Build the head-frame and ore chute", "unit": "robot", "drain": 1.2,
 		"phases": [["Setting the footings", 5.0], ["Raising the frame", 6.0], ["Fitting the chute", 4.0]]},
+	"foundry_pad": {"label": "Level a pad for the foundry module", "unit": "robot", "drain": 1.0,
+		"phases": [["Levelling the ground", 5.0], ["Setting the anchor plates", 3.0]]},
+	"foundry_hookup": {"label": "Set up the foundry module", "unit": "robot", "drain": 1.0,
+		"phases": [["Bolting it to the pad", 3.0], ["Laying the power cable to the ship", 6.0]]},
 }
 
 const MANIFOLD_COST := {"polymer": 2, "circuit": 1}

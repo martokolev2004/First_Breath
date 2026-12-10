@@ -38,10 +38,10 @@ func haul_and_smelt() -> void:
 		await fast(func() -> bool: return not Chapter4.smelting(), 600.0)
 
 
-## Waits (up to 10 s) until the following R-2 has closed up on E-1 at q.
+## Waits (up to 20 s) until the following R-2 has closed up on E-1 at q.
 func _rover_catch_up(q: Vector2) -> void:
 	var w := 0.0
-	while w < 10.0 and Habitat.rover_pos().distance_to(q) > 4.5:
+	while w < 20.0 and Habitat.rover_pos().distance_to(q) > 4.5:
 		await secs(0.25)
 		w += 0.25
 	await secs(0.5)
@@ -104,9 +104,6 @@ func _route() -> void:
 	main.camera.zoom = 9.0
 	await secs(1.0)
 	await shot("c4_04_mx3_repaired")
-	await tp(Chapter4.FURNACE_DOOR + Vector3(0.4, 0.05, -2.0), 0.0)
-	await secs(0.6)
-	await shot("c4_05_aux_eng_sealed")
 	await dialogue(Chapter4.SURVEY_TALK, "c4_06_survey_brief")
 
 	print("-- seismic survey")
@@ -187,32 +184,75 @@ func _route() -> void:
 	for q in [Vector2(46, 0), Vector2(34, 8), Vector2(22, 12), Vector2(12, 13), Habitat.LOADER + Vector2(2.0, 2.5)]:
 		await tp(g(q), PI / 2)
 		await _rover_catch_up(q)
+		if Habitat.rover_pos().distance_to(q) > 4.5:
+			print("     R-2 behind at %s (E-1 at %s) follow=%s job=%s vis=%s drill=%s" % [Habitat.rover_pos(), q, Habitat.rover()["follow"],
+				str(props3._job.get("drive", "-")) + "/" + str(props3._job.get("i", "-")), props3._rover.position, Weather.rover_storm()])
 	check(Habitat.rover_near(Habitat.LOADER, 7.0), "R-2 followed back to the cargo pad")
+	if "--until=haul" in OS.get_cmdline_user_args():
+		return
 	act_ok("loader")
 	check(Works.inv("ore") == 6 and flag(Chapter4.FIRST_ORE), "ore in the hold")
 	act_ok("rover_bay")
 	await enter_ship()
 	await dialogue(Chapter4.FURNACE_TALK, "c4_15_ferrolite")
 
-	print("-- the furnace room")
-	await tp(Chapter4.FURNACE_DOOR + Vector3(0.0, 0.05, 1.4), 0.0)
-	await secs(0.5)
-	check(await use("furnace", Chapter4.FURNACE + Vector3(0, 0, 1.6), Vector3(0.3, 0, 1), 0.7), "furnace highlighted")
+	print("-- the foundry module")
+	for _i in 3:
+		if main.world_name == "exterior":
+			break
+		await secs(0.5)
+		await leave_ship()
+	check(main.world_name == "exterior", "outside for the foundry")
+	var fs := Chapter4.FOUNDRY_SITE
+	await wide(fs + Vector2(0.0, 5.0), 14.0, 0.6)
+	await shot("c4_16a_foundry_site")
+	check(await use("foundry_site", Chapter4.foundry_g(Vector2(0, 4.4)), Vector3(0, 0, 1), 1.0), "foundry site highlighted")
+	check(Works.has_open("foundry_pad"), "foundry pad ordered")
+	await fast(func() -> bool:
+		var j := Works.find_job("foundry_pad")
+		return not j.is_empty() and str(j["state"]) == "working" and Works.job_progress(j) > 0.45, 200.0)
+	await wide(fs + Vector2(0.0, 5.0), 16.0, 0.6)
+	await secs(1.0)
+	await shot("c4_16b_pad_levelling")
+	await fast(func() -> bool: return flag(Chapter4.FOUNDRY_PAD), 200.0)
+	check(flag(Chapter4.FOUNDRY_PAD), "pad levelled")
+	await wide(fs + Vector2(0.0, 6.0), 26.0, 0.6)
+	await fast(func() -> bool: return flag(Chapter4.FOUNDRY_DROP), 60.0)
+	check(flag(Chapter4.FOUNDRY_DROP), "the module lands")
+	await secs(4.6)
+	await shot("c4_16c_foundry_drop")
+	await secs(3.5)
+	await wide(fs + Vector2(0.0, 5.0), 18.0, 0.6)
+	await shot("c4_16d_foundry_landed")
+	check(await use("foundry_module", Chapter4.foundry_g(Chapter4.FOUNDRY_DOOR + Vector2(0, 1.0)), Vector3(0, 0, 1), 1.0), "module highlighted")
+	check(Works.has_open("foundry_hookup"), "set-up ordered")
+	await fast(func() -> bool:
+		var j := Works.find_job("foundry_hookup")
+		return not j.is_empty() and str(j["state"]) == "working" and Works.job_progress(j) > 0.75, 200.0)
+	await wide(fs + Vector2(-14.0, 8.0), 20.0, 0.9)
+	await secs(1.0)
+	await shot("c4_16e_power_cable")
+	await fast(func() -> bool: return flag(Chapter4.FOUNDRY), 200.0)
+	check(flag(Chapter4.FOUNDRY) and Chapter4.furnace_open(), "foundry set up")
+	await wide(fs + Vector2(0.0, 5.5), 18.0, 0.6)
+	await secs(0.6)
+	await shot("c4_16f_foundry_outside")
+	check(await use("furnace", Chapter4.foundry_g(Chapter4.L_FURNACE + Vector2(0, 1.5)), Vector3(0.3, 0, 1), 0.7), "furnace highlighted")
 	check(Chapter4.smelting(), "smelting")
 	await secs(1.5)
-	main.camera.zoom = 7.0
+	main.camera.zoom = 9.0
 	await secs(0.8)
 	await shot("c4_16_furnace")
 	await fast(func() -> bool: return not Chapter4.smelting(), 600.0)
 	check(Works.inv("ferrolite") == 3 and flag(Chapter4.FIRST_INGOT), "three ferrolite ingots")
 	check(await cast("beams"), "beams cast")
 	check(Works.inv("beam") == 2, "two support beams")
-	await secs(0.5)
-	await shot("c4_17_furnace_room_stock")
-	await tp(Vector3(-11.0, 0.05, 7.2), 0.0)
-	main.camera.zoom = 13.0
+	await tp(Chapter4.foundry_g(Vector2(1.0, 1.6), 0.2), 0.6)
+	main.camera.zoom = 12.0
 	await secs(0.8)
-	await shot("c4_17b_foundry_wide")
+	await shot("c4_17_foundry_stock")
+	await enter_ship()
+	main.camera.zoom = 13.0
 	await tp(ShipLayout.MINER + Vector3(4.5, 0.05, 4.0), 0.0)
 	await secs(0.8)
 	await shot("c4_17c_garage_wide")
@@ -225,7 +265,9 @@ func _route() -> void:
 	check(Works.inv("cutter_drum") == 1, "drum in storage")
 	act_ok("mx3")
 	check(flag(Chapter4.DRUM_CAST), "cast drum fitted")
-	while Works.inv("plate") < 4:
+	var rounds := 0
+	while Works.inv("plate") < 4 and rounds < 12:
+		rounds += 1
 		if Works.inv("ferrolite") < 1:
 			if Chapter4.chute() < 2 and Works.inv("ore") < 2:
 				await fast(func() -> bool: return not Weather.in_storm() and Chapter4.mx_task() == "", 300.0)

@@ -1065,13 +1065,17 @@ func _run_job(delta: float) -> bool:
 		var dist := to.length()
 		var want := atan2(-to.x, -to.y) - 0.55
 		_rover.rotation.y = lerp_angle(_rover.rotation.y, want, clampf(delta * 4.0, 0.0, 1.0))
-		if dist > 1.9:
+		_job["dt"] = float(_job.get("dt", 0.0)) + delta
+		# (A small margin: stepping exactly to 1.9 m can leave it a hair short for ever.)
+		if dist > 1.95:
 			var stepv := to.normalized() * minf(2.5 * delta, dist - 1.9)
 			_rover.position = Chapter3.ground(cur + stepv)
 			for w in _rover_wheels:
 				w.rotation.x -= 2.5 * delta / 0.28
 		elif absf(angle_difference(_rover.rotation.y, want)) < 0.05:
 			_job["drive"] = false
+		if float(_job["dt"]) > 12.0:
+			_job["drive"] = false  # never let the approach hold R-2 for good
 		Habitat.set_rover_pos(Vector2(_rover.position.x, _rover.position.z), _rover.rotation.y)
 		return true
 	var moves: Array = _job["moves"]

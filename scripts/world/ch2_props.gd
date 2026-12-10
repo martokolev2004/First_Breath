@@ -206,6 +206,10 @@ func _activity() -> String:
 			return "drill" if ph.begins_with("Cutting") else "haul"
 		"build_headframe":
 			return "drill" if ph.begins_with("Setting") else "build"
+		"foundry_pad":
+			return "dig" if ph.begins_with("Levelling") else "build"
+		"foundry_hookup":
+			return "build" if ph.begins_with("Bolting") else "lay"
 	return "idle"
 
 

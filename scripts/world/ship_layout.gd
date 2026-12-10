@@ -27,10 +27,6 @@ const HOLD_Z := 1.8
 const GARAGE_Z_MIN := -10.0  # the garage reaches north past the deck for a second stall
 const MINER := Vector3(-15.0, 0.0, -7.3)  # MX-3, damaged at landing, waits for repair
 const ROVER_GARAGE := Vector3(-10.1, 0.0, -7.0)  # where R-2 waits out a storm, beside the MX-3
-## Foundry (chapter 4): its own room south of the cargo hold, door in the hold's south wall.
-const FOUNDRY_Z_MAX := 11.6
-const FOUNDRY_DOOR_X0 := -10.3
-const FOUNDRY_DOOR_X1 := -8.7
 const SPAWN_START := Vector3(-6.2, 0.0, 3.0)
 const SPAWN_RAMP := Vector3(3.5, 0.0, 3.0)
 const MARKERS := [Vector3(-5.5, 0.0, 1.8), Vector3(-4.9, 0.0, 0.5), Vector3(-4.3, 0.0, -0.8),

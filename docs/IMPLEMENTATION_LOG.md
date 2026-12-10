@@ -513,3 +513,19 @@
   painted spot in the garage; after the storm it drives back out to its bay.
 - **Pipe crossing**: R-2 lifts and pitches over a laid pipe instead of passing through it.
 - Tests: `test_runner` `_drills()` section; visual preview `tests/preview_drills.tscn`.
+
+## Feedback round — foundry module, head-frame build, R-2 call
+
+- **Foundry outside** (`FoundryModule`, built by `Ch4Props`): after the ferrolite talk Earth sends a
+  prefabricated module. Robot job `foundry_pad` levels a pad at `Chapter4.FOUNDRY_SITE` (57, 9);
+  `DROP_DELAY` minutes later the module lands (flag `ch4_foundry_landed`, parachute descent
+  animation when E-1 is near); robot job `foundry_hookup` bolts it down and lays the power cable to
+  the ship (flag `ch4_foundry_ready`). The module sits on a base tilted to the ground's slope; from
+  outside it is closed, inside the roof and upper south/east walls hide. Furnace with stack and
+  smoke, gantry crane, casting table, moulds, quench, stock racks, and an ore hopper on the east
+  wall (`foundry_hopper`: R-2 tips ore in directly). Path blocker r 5.6 once landed.
+  The interior foundry room and its door in the hold were removed.
+- **Head-frame build animation**: footings drilled, beams swung up on a cable from the heavy unit's
+  mast with a hook block, weld sparks and glow.
+- **[R]** calls R-2 to follow / wait from anywhere outside; R-2 follows on its own after loading ore,
+  crates or parts. The storm drill restores follow afterwards.

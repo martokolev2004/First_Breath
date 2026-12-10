@@ -3,7 +3,8 @@ extends Node3D
 ## Chapter 4 in the valley: the rust outcrop on the ridge with ferrolite pebbles at its foot,
 ## the seismic survey ring and its stakes, the drift mouth the MX-3 cuts (raw at first, then
 ## with ferrolite supports, a spoil heap that grows with every stage, sand after a storm),
-## the head-frame with its ore chute, the MX-3 itself, and the windbreaks at the far beds.
+## the head-frame with its ore chute, the MX-3 itself, the foundry module (FoundryModule) and
+## the windbreaks at the far beds.
 
 var player: Explorer
 var _groups: Dictionary = {}
@@ -12,6 +13,7 @@ var _mx_sig := ""
 var _mx_it: Interactable
 var _mx_dust: CPUParticles3D
 var _spot_it: Interactable
+var _foundry: FoundryModule
 ## Head-frame build: a beam swung up from the pile, welding sparks and their flash.
 var _hf_beam: Node3D
 var _hf_sparks: CPUParticles3D
@@ -48,12 +50,15 @@ func _ready() -> void:
 	_mx_dust.position = Chapter4.ground(Chapter4.MOUTH, 1.2)
 	_mx_dust.emitting = false
 	add_child(_mx_dust)
+	_foundry = FoundryModule.new()
+	add_child(_foundry)
 	Chapter4.fx.connect(_on_fx)
 	_sync(true)
 
 
 func setup(p: Explorer) -> void:
 	player = p
+	_foundry.setup(p)
 
 
 func _process(delta: float) -> void:
