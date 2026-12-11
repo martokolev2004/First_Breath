@@ -152,13 +152,7 @@ func _build_pits(n: Node3D) -> void:
 # --------------------------------------------------------------- spillway
 
 func _channel_points() -> Array[Vector2]:
-	var pts: Array[Vector2] = []
-	var a := Chapter5.GATE
-	var b := Chapter5.CHANNEL_END
-	for i in 9:
-		var t := float(i) / 8.0
-		pts.append(a.lerp(b, t) + Vector2(sin(t * PI * 2.0) * 0.6, 0.0))
-	return pts
+	return Chapter5.channel_points()
 
 
 ## Staked line before the cut; while cutting, the trench and plates appear from the lake

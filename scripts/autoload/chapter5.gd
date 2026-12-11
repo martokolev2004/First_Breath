@@ -221,7 +221,71 @@ func plant_problem(p: String, k: String) -> String:
 
 # -------------------------------------------------------------------- step
 
+## The spillway line from the gate at the lake down to the lower hollow (a gentle S).
+static func channel_points() -> Array[Vector2]:
+	var pts: Array[Vector2] = []
+	for i in 9:
+		var t := float(i) / 8.0
+		pts.append(GATE.lerp(CHANNEL_END, t) + Vector2(sin(t * PI * 2.0) * 0.6, 0.0))
+	return pts
+
+
+## Point and heading at fraction u (0..1) of the way along a polyline.
+static func along(pts: Array[Vector2], u: float) -> Array:
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += pts[i - 1].distance_to(pts[i])
+	var dd := clampf(u, 0.0, 1.0) * total
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var l := a.distance_to(b)
+		if dd <= l or i == pts.size() - 1:
+			return [a.lerp(b, clampf(dd / maxf(l, 0.001), 0.0, 1.0)), (b - a).normalized()]
+		dd -= l
+	return [pts[0], Vector2.DOWN]
+
+
+## While cutting, the heavy unit works its way down the line, blade first; while lining it
+## drives back up laying plates, and ends at the gate to set it.
+func _drive_channel_job() -> void:
+	var j := Works.robot_job()
+	if j.is_empty() or str(j["kind"]) != "cut_channel" or str(j["state"]) != "working":
+		return
+	var ph := Works.phases(j)
+	var pi := int(j["phase"])
+	if pi >= ph.size():
+		return
+	var u := clampf(float(j["t"]) / maxf(float(ph[pi][1]), 0.01), 0.0, 1.0)
+	var pts := channel_points()
+	var r: Dictionary = Works.w()["robot"]
+	var at: Array
+	var dir: Vector2
+	match pi:
+		0:
+			at = along(pts, u)
+			dir = at[1]
+			var q: Vector2 = at[0] - dir * 3.0
+			r["x"] = q.x
+			r["z"] = q.y
+			r["yaw"] = atan2(dir.x, dir.y)  # blade (the unit's back) leads down the line
+		1:
+			at = along(pts, 1.0 - u)
+			dir = at[1]
+			var q2: Vector2 = at[0] - dir * 3.0
+			r["x"] = q2.x
+			r["z"] = q2.y
+			r["yaw"] = atan2(dir.x, dir.y)
+		_:
+			var q3: Vector2 = pts[0] - (pts[1] - pts[0]).normalized() * 3.0
+			r["x"] = q3.x
+			r["z"] = q3.y
+			r["yaw"] = atan2((pts[1] - pts[0]).x, (pts[1] - pts[0]).y)
+
+
 func step(minutes: float) -> void:
+	if active():
+		_drive_channel_job()
 	if not active() or not f(CHANNEL):
 		return
 	var d := c()
@@ -432,7 +496,9 @@ func _order_pit(p: String) -> Dictionary:
 	var miss := Works.missing_text(PIT_COST)
 	if miss != "":
 		return {"ok": false, "reason": "Short of %s. Cast plates at the foundry (plates mould)." % miss}
-	Works.queue("dig_pit", Habitat.patch_pos(p) + Vector2(-2.6, -1.6), PIT_COST, {"patch": p})
+	# The unit parks beside the pit with its blade (at its back) facing the hole.
+	var off := Vector2(-2.45, -1.5)
+	Works.queue("dig_pit", Habitat.patch_pos(p) + off, PIT_COST, {"patch": p, "face": atan2(-off.x, -off.y)})
 	fx.emit("stake", ground(Habitat.patch_pos(p)))
 	Mission.autosave_requested.emit("order_pit")
 	return {"ok": true, "anim": "tool", "info": "Planting pit ordered at %s. The heavy unit digs it and sets a ferrolite root guard." % Habitat.patch_name(p)}
