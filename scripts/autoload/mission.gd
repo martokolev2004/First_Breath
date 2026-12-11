@@ -447,6 +447,13 @@ func bearing_spread() -> float:
 	return [48.0, 34.0, 22.0, 14.0][clues_found()]
 
 
+## Side objectives shown under the main one (each {title, done}).
+func side_objectives() -> Array:
+	if not GameState.active:
+		return []
+	return Chapter5.side_objectives()
+
+
 func objective_bearing(origin: Vector3, scene: String) -> Dictionary:
 	var obj := objective()
 	if not obj.has("target"):

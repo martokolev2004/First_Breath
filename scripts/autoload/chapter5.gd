@@ -763,6 +763,24 @@ func complete_dialogue(id: String) -> void:
 
 # --------------------------------------------------------------- objective
 
+## Things to do alongside the main objective (shown under it): the bridge as soon as the
+## spillway runs, a palm in the dunes. Each {title, done}.
+func side_objectives() -> Array:
+	var out := []
+	if not active() or not f(BRIEF):
+		return out
+	if f(CHANNEL) and not f(BRIDGE):
+		var t := "Order a bridge at the spillway stakes (plate ×%d)" % int(BRIDGE_COST["plate"])
+		if Works.has_open("build_bridge"):
+			t = "Bridge: %s" % Works.job_status(Works.find_job("build_bridge"))
+		elif inv("plate") < int(BRIDGE_COST["plate"]):
+			t = "Cast plates for a spillway bridge (%d of %d)" % [inv("plate"), int(BRIDGE_COST["plate"])]
+		out.append({"title": t, "done": false})
+	if "stiltpalm" in Chapter3.tray_choices() and not f(FIRST_PALM):
+		out.append({"title": "Optional: plant a Stiltpalm in the Far Dunes sand", "done": false})
+	return out
+
+
 func objective() -> Dictionary:
 	if not f(BRIEF):
 		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
@@ -944,6 +962,9 @@ func map_markers() -> Array:
 		out.append({"pos": Vector3(GLASS_SPOT.x, 0, GLASS_SPOT.y), "label": "Shimmer", "kind": "clue", "exact": true})
 	if f(CHANNEL_TALK):
 		out.append({"pos": Vector3(GATE.x, 0, GATE.y), "label": "Spillway" + ("" if f(CHANNEL) else " (site)"), "kind": "target", "exact": true})
+	if f(CHANNEL):
+		var bc: Vector2 = bridge_at()[0]
+		out.append({"pos": Vector3(bc.x, 0, bc.y), "label": "Bridge" if f(BRIDGE) else "Bridge site", "kind": "landmark" if f(BRIDGE) else "target", "exact": true})
 	return out
 
 

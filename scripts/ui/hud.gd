@@ -8,6 +8,9 @@ var main: Node
 var _obj_title: Label
 var _hint_time := 0.0
 var _obj_hint: Label
+var _obj_side: VBoxContainer
+var _side_sig := ""
+var _side_t := 0.0
 var _clock: Label
 var _charge_box: VBoxContainer
 var _charge_bar: ProgressBar
@@ -61,6 +64,9 @@ func _ready() -> void:
 	ov.add_child(_obj_title)
 	_obj_hint = UITheme.wrap_label("", 15, UITheme.DIM, 400)
 	ov.add_child(_obj_hint)
+	_obj_side = VBoxContainer.new()
+	_obj_side.add_theme_constant_override("separation", 2)
+	ov.add_child(_obj_side)
 
 	# Status (top-right).
 	var sp := PanelContainer.new()
@@ -226,6 +232,10 @@ func _process(delta: float) -> void:
 	_obj_hint.text = str(obj.get("hint", ""))
 	_obj_hint.visible = _hint_time > 0.0 and _obj_hint.text != ""
 	_obj_hint.modulate.a = clampf(_hint_time, 0.0, 1.0)
+	_side_t -= delta
+	if _side_t <= 0.0:
+		_side_t = 0.5
+		_update_side()
 	_clock.text = GameState.clock_text()
 	_update_charge()
 	_update_prompt()
@@ -671,3 +681,20 @@ func _screen_dir(cam: Camera3D, origin: Vector3, bearing: float) -> Vector2:
 	var a := deg_to_rad(bearing)
 	var w := origin + Vector3(sin(a), 0, -cos(a)) * 4.0
 	return (cam.unproject_position(w) - cam.unproject_position(origin)).normalized()
+
+
+## Side objectives, one under another below the main one.
+func _update_side() -> void:
+	var side := Mission.side_objectives()
+	var sig := ""
+	for o: Dictionary in side:
+		sig += str(o["title"]) + str(o.get("done", false)) + ";"
+	if sig == _side_sig:
+		return
+	_side_sig = sig
+	for c in _obj_side.get_children():
+		c.queue_free()
+	for o: Dictionary in side:
+		var done := bool(o.get("done", false))
+		var l := UITheme.wrap_label(("✓ " if done else "• ") + str(o["title"]), 15, UITheme.GOOD if done else UITheme.AMBER, 400)
+		_obj_side.add_child(l)
