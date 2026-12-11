@@ -40,6 +40,11 @@ static func known() -> Array:
 	for k in Chapter3.unlocked():
 		if not k in out and Habitat.SPECIES.has(k):
 			out.append(k)
+	# Everything the nursery tray can grow is known too (Mirrorleaf, Stiltpalm from chapter 5).
+	if GameState.has_flag(Chapter3.VERIFIED):
+		for k in Chapter3.tray_choices():
+			if not k in out and Habitat.SPECIES.has(k):
+				out.append(k)
 	return out
 
 
@@ -193,7 +198,7 @@ func _show(k: String) -> void:
 		n.position = spots[i]
 		n.rotation.y = rng.randf() * TAU
 		# A whole tree is shown as a small model of itself on the stand.
-		n.scale = Vector3.ONE * (1.0 if i == 0 else 0.7) * ({"parasol": 0.17, "stiltpalm": 0.06}.get(k, 0.13) if tree else 1.0)
+		n.scale = Vector3.ONE * (1.0 if i == 0 else 0.7) * ({"parasol": 0.17, "stiltpalm": 0.048}.get(k, 0.13) if tree else 1.0)
 		_plant.add_child(n)
 		PlantModels.build(k, n, "thriving", _night, rng)
 

@@ -1330,6 +1330,11 @@ func _wild() -> void:
 	check(Wild.problem(Vector2(160, -160), "dewfan").contains("far") or Wild.problem(Vector2(160, -160), "dewfan") != "", "far from water: refused (%s)" % Wild.problem(Vector2(160, -160), "dewfan"))
 	# The Stiltpalm: no pit, bare sand, far from water, grows very tall.
 	check("stiltpalm" in Chapter3.tray_choices() and "stiltpalm" in PlantModels.TREES, "Stiltpalm in the seed bank")
+	var cat_missing := []
+	for k in Chapter3.tray_choices():
+		if not k in PlantCatalog.known():
+			cat_missing.append(k)
+	check(cat_missing.is_empty(), "every tray species can be picked in the lab catalogue (missing: %s)" % ", ".join(cat_missing))
 	check(_raise_tray("stiltpalm"), "a Stiltpalm raised in the tray")
 	_day()
 	r = Mission.act("patch_dunes")
