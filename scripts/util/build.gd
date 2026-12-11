@@ -172,7 +172,7 @@ static func merge_static(root: Node, holder: Object = null, extra: Array = []) -
 		else:
 			xs = [v]
 		for x: Variant in xs:
-			if x is Node and is_instance_valid(x):
+			if typeof(x) == TYPE_OBJECT and is_instance_valid(x) and x is Node:
 				keep[(x as Node).get_instance_id()] = true
 	_merge_under(root, keep)
 
