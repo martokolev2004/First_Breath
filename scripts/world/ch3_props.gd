@@ -313,10 +313,15 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 		var tree: bool = k in PlantModels.TREES
 		var count := 1 if k == "veil" else clampi(1 + int(cv * 18.0), 1, 16)
 		var spread := 0.5 + pr * sqrt(cv) * 1.1
+		var palm: bool = k == "stiltpalm"
 		if tree:
 			# A sapling in the pit grows into a tree; a full grove gets two more round it.
 			count = clampi(1 + int(cv * 3.4), 1, 3)
 			spread = pr * 0.55
+		if palm:
+			# A stand of palms: more of them as the patch fills, spread over it.
+			count = clampi(1 + int(cv * 5.0), 1, 5)
+			spread = pr * 0.8
 		for i in count:
 			var a := rng.randf() * TAU
 			var d := sqrt(rng.randf()) * spread if i > 0 else 0.6
@@ -326,6 +331,9 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 			var scl := rng.randf_range(0.75, 1.15) * (0.55 + 0.6 * minf(cv * 2.5, 1.0))
 			if tree:
 				scl = (0.18 + 0.82 * clampf(cv / 0.6, 0.0, 1.0)) * (1.0 if i == 0 else rng.randf_range(0.55, 0.8))
+			if palm:
+				# Palms keep climbing for as long as the stand fills, the first one tallest.
+				scl = palm_scale(cv) * (1.0 if i == 0 else rng.randf_range(0.6, 0.9))
 			var node := Node3D.new()
 			node.position = Chapter3.ground(q, -0.02)
 			node.rotation.y = rng.randf() * TAU
@@ -335,6 +343,8 @@ func _build_patch(n: Node3D, p: String, folded: bool, night := false) -> void:
 			if night and k == "brush":
 				node.scale = Vector3(scl * 0.9, scl * 0.72, scl * 0.9)  # huddled against the cold
 			_sway.append([node, rng.randf() * TAU, float(PlantModels.SWAY.get(k, 0.05))])
+			if palm:
+				_palm_body(n, node.position, scl)
 			if grow and not Settings.reduced_motion:
 				node.scale = Vector3.ONE * scl * 0.35
 				var tw := node.create_tween()
@@ -370,7 +380,8 @@ func _sync_wild(force: bool, folded: bool, night: bool) -> void:
 	for pl: Dictionary in Wild.plots():
 		var key := "wild_%d_%d" % [int(float(pl["x"]) * 10.0), int(float(pl["z"]) * 10.0)]
 		seen[key] = true
-		var sig := "%s|%d|%s|%s%s" % [pl["k"], int(float(pl["cov"]) * 8.0), pl["state"], folded, night]
+		var steps := 30.0 if str(pl["k"]) == "stiltpalm" else 8.0  # a palm's height shows every bit of growth
+		var sig := "%s|%d|%s|%s%s" % [pl["k"], int(float(pl["cov"]) * steps), pl["state"], folded, night]
 		var n := _group(key, sig, force)
 		if n != null:
 			_build_wild(n, pl, folded, night)
@@ -378,6 +389,19 @@ func _sync_wild(force: bool, folded: bool, night: bool) -> void:
 		if str(key).begins_with("wild_") and not seen.has(key):
 			(_groups[key]["node"] as Node3D).queue_free()
 			_groups.erase(key)
+
+
+## Height share of a Stiltpalm at cover cv: a knee-high sprout grows to full height (~14 m).
+static func palm_scale(cv: float) -> float:
+	return 0.05 + 0.95 * pow(clampf(cv / 0.8, 0.0, 1.0), 1.15)
+
+
+## A trunk E-1 bumps into instead of driving through.
+func _palm_body(n: Node3D, at: Vector3, scl: float) -> void:
+	if scl < 0.12:
+		return
+	var r := 0.3 * scl + 0.1
+	Build.static_box(n, Vector3(r * 2.0, 2.0, r * 2.0), at + Vector3(0, 1.0, 0))
 
 
 func _build_wild(n: Node3D, pl: Dictionary, folded: bool, night: bool) -> void:
@@ -390,6 +414,8 @@ func _build_wild(n: Node3D, pl: Dictionary, folded: bool, night: bool) -> void:
 	if not water and cv > 0.03:
 		n.add_child(_ground_patch(c, 0.7 + 1.1 * sqrt(cv), clampf(0.3 + cv * 1.4, 0.0, 1.0), 18))
 	var count := 1 + int(cv * 3.0) if not water else 1 + int(cv * 5.0)
+	if k == "stiltpalm":
+		count = 1
 	for i in count:
 		var a := rng.randf() * TAU
 		var d := 0.0 if i == 0 else sqrt(rng.randf()) * (0.4 + 0.9 * sqrt(cv))
@@ -403,6 +429,9 @@ func _build_wild(n: Node3D, pl: Dictionary, folded: bool, night: bool) -> void:
 		n.add_child(node)
 		PlantModels.build(k, node, st, night, rng, folded)
 		var scl := rng.randf_range(0.75, 1.1) * (0.5 + 0.6 * minf(cv * 2.5, 1.0))
+		if k == "stiltpalm":
+			scl = palm_scale(cv) * rng.randf_range(0.85, 1.05)
+			_palm_body(n, node.position, scl)
 		node.scale = Vector3.ONE * scl
 		_sway.append([node, rng.randf() * TAU, float(PlantModels.SWAY.get(k, 0.05))])
 

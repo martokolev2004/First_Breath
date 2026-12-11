@@ -12,6 +12,8 @@ extends Node
 signal changed
 
 const SPACING := 1.5        # no two plots closer than this
+## Palms stand apart: their crowns are wide.
+const PALM_SPACING := 3.2
 const MAX_PLOTS := 260
 const REACH := 13.0         # farther than this beyond a patch's edge: nothing to drink
 const PLOT_R := 1.3         # ground a full plot covers (for the green measure)
@@ -35,6 +37,22 @@ func plots() -> Array:
 
 func unlocked() -> bool:
 	return GameState.active and GameState.has_flag(Chapter5.BRIEF)
+
+
+## Sand plants (the Stiltpalm) live on bare dry ground far from any water.
+static func sand(k: String) -> bool:
+	return bool(Habitat.SPECIES.get(k, {}).get("sand", false))
+
+
+## env for species k: sand plants take what little moisture there is and any wind.
+func env_for(q: Vector2, k: String, cache := {}) -> Dictionary:
+	var ev := env(q, cache)
+	if sand(k):
+		ev = ev.duplicate()
+		ev["m"] = maxf(float(ev["m"]), 0.12)
+		ev["e"] = minf(float(ev["e"]), 0.85)
+		ev["far"] = false
+	return ev
 
 
 static func aquatic(k: String) -> bool:
@@ -116,10 +134,12 @@ func problem(q: Vector2, k: String) -> String:
 	for pl: Dictionary in plots():
 		if plot_pos(pl).distance_to(q) < SPACING:
 			return "Something is already growing right here."
+		if sand(k) and str(pl["k"]) == k and plot_pos(pl).distance_to(q) < PALM_SPACING:
+			return "Too close to another %s: give it room for its roots." % nm
 	if plots().size() >= MAX_PLOTS:
 		return "The valley is full of wild growth already."
 	if not aquatic(k):
-		var ev := env(q)
+		var ev := env_for(q, k)
 		if bool(ev["far"]):
 			return "Too far from any water: plant nearer a lake or a green patch."
 		if k in Chapter5.UNDERSTOREY:
@@ -133,7 +153,7 @@ func suitability(q: Vector2, k: String) -> String:
 	var sp: Dictionary = Habitat.SPECIES[k]
 	if aquatic(k):
 		return "good"
-	var ev := env(q)
+	var ev := env_for(q, k)
 	var m := float(ev["m"])
 	var e := float(ev["e"])
 	if m < float(sp["need"]):
@@ -225,7 +245,7 @@ func _grow(pl: Dictionary, dt: float, win: float, closed: bool, cache: Dictionar
 	if aquatic(k):
 		deficit = Works.water_depth(q) < 0.03  # the lake fell away from it
 	else:
-		var ev := env(q, cache)
+		var ev := env_for(q, k, cache)
 		deficit = float(ev["m"]) < float(sp["need"]) or float(ev["e"]) > float(sp["wind"])
 	var c := float(pl["cov"])
 	if deficit:
@@ -277,7 +297,7 @@ func _try_seed(from: Vector2, dir: Vector2, dist: float, k: String, cache: Dicti
 		return
 	if not aquatic(k):
 		var sp: Dictionary = Habitat.SPECIES[k]
-		var ev := env(q, cache)
+		var ev := env_for(q, k, cache)
 		if float(ev["m"]) < float(sp["need"]) or float(ev["e"]) > float(sp["wind"]):
 			return
 	_add(q, k, "spread", 0.04)
@@ -287,16 +307,18 @@ func _seed_from_plots(cache: Dictionary) -> void:
 	for pl: Dictionary in plots().duplicate():
 		var k := str(pl["k"])
 		var sp: Dictionary = Habitat.SPECIES[k]
-		if not bool(sp["spreads"]) or float(pl["cov"]) < SEED_AT or str(pl["state"]) != "thriving":
+		var seeds := bool(sp.get("seeds", false))
+		if not (bool(sp["spreads"]) or seeds) or float(pl["cov"]) < SEED_AT or str(pl["state"]) != "thriving":
 			continue
-		var chance := 0.0015 * float(pl["cov"]) * (2.5 if bool(sp.get("native", false)) else 1.0)
+		var chance := 0.0015 * float(pl["cov"]) * (2.5 if bool(sp.get("native", false)) else 1.0) * (0.5 if seeds else 1.0)
 		if Habitat._rand() >= chance:
 			continue
 		var q := plot_pos(pl)
 		var dir := _toward(q, k) if Habitat._rand() < 0.6 else Vector2.ZERO
 		if dir == Vector2.ZERO:
 			dir = Vector2.RIGHT.rotated(Habitat._rand() * TAU)
-		_try_seed(q, dir, 1.8 + Habitat._rand() * 1.6, k, cache)
+		var reach := (PALM_SPACING + 0.5 + Habitat._rand() * 2.5) if sand(k) else 1.8 + Habitat._rand() * 1.6
+		_try_seed(q, dir, reach, k, cache)
 
 
 ## A well-grown patch pushes past its edge, most often toward a green neighbour: in time
@@ -307,12 +329,13 @@ func _seed_from_patches(cache: Dictionary) -> void:
 			continue
 		for k in Habitat.plants_in(p).keys():
 			var sp: Dictionary = Habitat.SPECIES[k]
-			if not bool(sp["spreads"]) or bool(sp.get("shade", false)):
+			var seeds := bool(sp.get("seeds", false))
+			if not (bool(sp["spreads"]) or seeds) or bool(sp.get("shade", false)):
 				continue
 			var c := Habitat.cov(p, k)
 			if c < RIM_AT or str(Habitat.plants_in(p)[k]["state"]) != "thriving":
 				continue
-			var chance := 0.003 * c * (2.5 if bool(sp.get("native", false)) else 1.0)
+			var chance := 0.003 * c * (2.5 if bool(sp.get("native", false)) else 1.0) * (0.4 if seeds else 1.0)
 			if Habitat._rand() >= chance:
 				continue
 			var centre := Habitat.patch_pos(p)
@@ -333,7 +356,7 @@ func _seed_from_patches(cache: Dictionary) -> void:
 				var along := (pp - centre).dot(dir)
 				if along > (from - centre).dot(dir) and absf((pp - centre).cross(dir)) < 2.0:
 					from = pp
-			_try_seed(from, dir, 1.4 + Habitat._rand() * 1.2, k, cache)
+			_try_seed(from, dir, (PALM_SPACING + Habitat._rand() * 2.0) if sand(k) else 1.4 + Habitat._rand() * 1.2, k, cache)
 
 
 # ---------------------------------------------------------------- measures

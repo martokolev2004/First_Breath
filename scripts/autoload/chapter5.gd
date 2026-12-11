@@ -20,6 +20,7 @@ const CHANNEL := "ch5_channel_built"
 const LAKE2 := "ch5_second_lake"
 const BRIDGE := "ch5_bridge_built"
 const SWEPT := "ch5_swept"
+const FIRST_PALM := "ch5_first_palm"
 const SHADE := "ch5_first_shade"
 const UNDER := "ch5_understorey"
 const GOAL_MET := "ch5_goal_met"
@@ -688,6 +689,10 @@ func on_job_done(j: Dictionary) -> void:
 func on_planted(p: String, k: String) -> void:
 	if k in UNDERSTOREY and _raise(UNDER):
 		say("SATO", "Layers. Canopy, understorey, ground. That's how a forest starts.", "earth")
+	if k == "stiltpalm" and _raise(FIRST_PALM):
+		say("E-1", "A palm, straight into the sand. No pit, no drip line. It drinks the night air, Sato says, and it does not stop growing.", "explorer")
+		GameState.add_journal("note_first_palm", "note", "The Stiltpalm",
+			"Planted a Stiltpalm in bare sand. It stands on its own little stilts, like it does not quite trust the ground. The Meridian says the line was bred for dune worlds: it climbs for weeks and ends up taller than anything we own. Its seed lanterns glow at night.")
 	if k in TREES and _raise(FIRST_TREE):
 		say("E-1", "A tree. Smaller than me today. Not for long, Mei says.", "explorer")
 		GameState.add_journal("note_first_tree", "note", "The first tree",
@@ -909,6 +914,9 @@ func path_blockers() -> Array:
 	var out := []
 	if active() and lake2() > 5.0:
 		out.append({"pos": LOWER, "r": maxf(lake2_radius() - 0.5, 1.0), "name": "the second lake"})
+	for pl: Dictionary in Wild.plots():
+		if Wild.sand(str(pl["k"])) and float(pl["cov"]) > 0.15:
+			out.append({"pos": Wild.plot_pos(pl), "r": 0.6, "name": "a Stiltpalm"})
 	if active() and f(CHANNEL):
 		# The spillway is a wall for the machines, except at the bridge.
 		var pts := flume_points()

@@ -1328,6 +1328,25 @@ func _wild() -> void:
 	check(bool(r["ok"]) and Wild.count("dewfan") >= 1, "Dewfan planted on open ground: %s" % r.get("info", r.get("reason", "")))
 	check(not bool(Wild.plant_here(Vector2(150, 150))["ok"]), "nothing to plant without a sapling")
 	check(Wild.problem(Vector2(160, -160), "dewfan").contains("far") or Wild.problem(Vector2(160, -160), "dewfan") != "", "far from water: refused (%s)" % Wild.problem(Vector2(160, -160), "dewfan"))
+	# The Stiltpalm: no pit, bare sand, far from water, grows very tall.
+	check("stiltpalm" in Chapter3.tray_choices() and "stiltpalm" in PlantModels.TREES, "Stiltpalm in the seed bank")
+	check(_raise_tray("stiltpalm"), "a Stiltpalm raised in the tray")
+	_day()
+	r = Mission.act("patch_dunes")
+	check(bool(r["ok"]) and Habitat.plants_in("dunes").has("stiltpalm") and GameState.has_flag(Chapter5.FIRST_PALM), "Stiltpalm planted at the Far Dunes flag, no pit: %s" % r.get("info", r.get("reason", "")))
+	check(_raise_tray("stiltpalm"), "a second Stiltpalm raised")
+	var sand_spot := _free_spot("stiltpalm", Vector2(74, 40), 0.0, 8.0)
+	check(sand_spot != Vector2.INF and Wild.env(sand_spot)["far"], "bare sand far from any water takes a palm (%s)" % sand_spot)
+	check(Wild.problem(sand_spot + Vector2(1.0, 1.0), "dewfan") != "", "the same sand refuses a Dewfan (%s)" % Wild.problem(sand_spot + Vector2(1.0, 1.0), "dewfan"))
+	r = Wild.plant_here(sand_spot)
+	check(bool(r["ok"]) and Wild.count("stiltpalm") == 1, "Stiltpalm planted in open sand: %s" % r.get("info", r.get("reason", "")))
+	check(Wild.problem(sand_spot + Vector2(2.0, 0.0), "stiltpalm").contains("close"), "palms keep their distance")
+	var palm_pl: Dictionary = {}
+	for pl: Dictionary in Wild.plots():
+		if str(pl["k"]) == "stiltpalm":
+			palm_pl = pl
+	var palm_c0 := float(palm_pl["cov"])
+	var dune_c0 := Habitat.cov("dunes", "stiltpalm")
 	var a0 := Wild.green_area()
 	var v0 := Chapter5.valley_percent()
 	for day in 10:
@@ -1335,6 +1354,10 @@ func _wild() -> void:
 		tend_weather()
 	check(Wild.count() > n0 + 4, "wild plots spread on their own (%d -> %d)" % [n0, Wild.count()])
 	check(Wild.count("mirrorleaf") > 1, "Mirrorleaf spreads along the shore (%d)" % Wild.count("mirrorleaf"))
+	check(float(palm_pl["cov"]) > palm_c0 * 3.0 and str(palm_pl["state"]) != "dry", "the palm in bare sand grows without water (%.2f -> %.2f)" % [palm_c0, float(palm_pl["cov"])])
+	check(Habitat.cov("dunes", "stiltpalm") > dune_c0, "the Far Dunes palm grows (%.2f -> %.2f)" % [dune_c0, Habitat.cov("dunes", "stiltpalm")])
+	check(Ch3Props.palm_scale(float(palm_pl["cov"])) * PlantModels.PALM_H > Ch3Props.palm_scale(palm_c0) * PlantModels.PALM_H + 2.0, "and gets taller (%.1f m -> %.1f m)" % [Ch3Props.palm_scale(palm_c0) * PlantModels.PALM_H, Ch3Props.palm_scale(float(palm_pl["cov"])) * PlantModels.PALM_H])
+	check(Ch3Props.palm_scale(0.85) * PlantModels.PALM_H > 12.0, "a full-grown palm stands over 12 m")
 	check(Wild.green_area() > a0, "wild green ground grows (%.0f -> %.0f m²)" % [a0, Wild.green_area()])
 	var bridge := 0
 	for pl: Dictionary in Wild.plots():

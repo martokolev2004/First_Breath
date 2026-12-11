@@ -316,6 +316,12 @@ a floating water plant, goes into the shallows of either lake wherever E-1 stand
 and green patches seed new plots around them over the days, so patches creep outwards and slowly
 join up. Trees still need a pit at a grove flag; they grow over weeks, from sapling to full crown.
 
+**Stiltpalm (from chapter 5 on).** A strange desert palm on stilt roots, raised in the lab tray
+like the others. It needs no pit and almost no water: plant it at the Far Dunes (or any sandy
+flag) or anywhere on bare sand, even far from the lakes. It climbs for about two weeks of game
+time to some 14 m, drops seeds a few metres away so a stand of palms slowly forms, and its seed
+lanterns glow at night. E-1 and the heavy unit go round the trunks.
+
 If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
 ramp foot (or the cave entry / the start spot aboard). Nothing else changes.
 

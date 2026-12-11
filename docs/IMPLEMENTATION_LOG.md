@@ -629,3 +629,15 @@
 - **Bridge** job `build_bridge` (3 plates): abutments, deck, ramps with colliders, rails; the heavy
   unit stands on it via `Chapter5.deck_lift`.
 - Foundry exterior cleanup (pad stripes only during build, smaller flush labels and roll-up drum).
+
+## Stiltpalm — a desert palm
+
+- Species `stiltpalm` (Habitat): `tree`, `sand`, `seeds`; need 0.05, takes any wind, slow rate
+  (about two game weeks to full size). Not in `Chapter5.TREES`, so no planting pit.
+- Sand plants get a moisture floor (0.12) and an exposure cap (0.85) both in patches
+  (`Habitat.moisture_for` / `exposure_for`) and on open ground (`Wild.env_for`), and are not
+  refused as "too far from water". Palms keep 3.2 m apart and self-seed a few metres away.
+- Model (`PlantModels.stiltpalm`, 14 m at scale 1): stilt roots, ringed S-curved trunk, a stray
+  mid-trunk tuft, drooping teal-to-rose fronds, twisted spike, glowing seed lanterns.
+  Height follows cover (`Ch3Props.palm_scale`); a stand at a patch shows up to five palms.
+  Trunks have colliders; wild palms are path blockers for the heavy unit.

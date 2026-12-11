@@ -464,6 +464,9 @@ func tray_choices() -> Array:
 	# The water plant is in the bank from Chapter 5 on (planted anywhere in the shallows).
 	if GameState.has_flag("ch5_brief") and not "mirrorleaf" in out:
 		out.append("mirrorleaf")
+	# So is the Stiltpalm, a desert palm that needs no pit: bare sand, the Far Dunes most of all.
+	if GameState.has_flag("ch5_brief") and not "stiltpalm" in out:
+		out.append("stiltpalm")
 	return out
 
 

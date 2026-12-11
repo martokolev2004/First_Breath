@@ -14,9 +14,11 @@ const STRESSED := Color(0.66, 0.62, 0.34)
 
 ## How much each species nods in the wind.
 const SWAY := {"dewfan": 0.07, "brush": 0.025, "veil": 0.1, "saltcress": 0.03, "glowmoss": 0.0,
-	"parasol": 0.012, "spire": 0.008, "glassgrass": 0.09, "shadefern": 0.05, "hushcap": 0.0, "mirrorleaf": 0.02}
+	"parasol": 0.012, "spire": 0.008, "glassgrass": 0.09, "shadefern": 0.05, "hushcap": 0.0, "mirrorleaf": 0.02, "stiltpalm": 0.006}
 ## Trees: one model is a whole tree (a few metres tall at full size).
-const TREES := ["parasol", "spire"]
+const TREES := ["parasol", "spire", "stiltpalm"]
+## The Stiltpalm's full height (metres, at scale 1).
+const PALM_H := 14.0
 
 ## What the lab's catalogue says about each species: a working name, the foundation line's
 ## Latin name, a one-line description and its traits (short, for the catalogue panel).
@@ -51,6 +53,9 @@ const INFO := {
 	"mirrorleaf": {"latin": "Specularia natans",
 		"what": "Round silver-teal leaves that float flat on the water, with a pale spike above.",
 		"traits": ["Water plant: plant it anywhere in the shallows", "Spreads along the shore on its own", "Leaves mirror the sky; the spike glows at night", "Water: lives in it · Wind: takes a lot"]},
+	"stiltpalm": {"latin": "Arenipalma altissima",
+		"what": "A palm on stilt roots: a ringed, wandering violet trunk and drooping teal-to-rose fronds.",
+		"traits": ["No pit, no drip line: plant it in bare sand", "Keeps growing for weeks, up to about 14 m", "Seed lanterns glow at night; drops seeds round itself", "Water: almost none · Wind: takes any"]},
 	"hushcap": {"latin": "Silentipileus pallidus",
 		"what": "Pale lavender caps on soft stems, gills faintly lit beneath.",
 		"traits": ["Understorey: grows only under a grown tree", "Gills glow at night", "Feeds on fallen Parasol tassels", "Water: low · Wind: some"]},
@@ -95,6 +100,8 @@ static func build(k: String, n: Node3D, st: String, night: bool, rng: RandomNumb
 			hushcap(n, st, night, rng)
 		"mirrorleaf":
 			mirrorleaf(n, st, night, rng)
+		"stiltpalm":
+			stiltpalm(n, st, night, rng)
 
 
 ## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
@@ -397,3 +404,90 @@ static func mirrorleaf(n: Node3D, st: String, night: bool, rng: RandomNumberGene
 	if st != "seedling":
 		Build.cyl(n, 0.012, 0.016, 0.22, Mats.solid(top.darkened(0.2), 0.7), Vector3(0, 0.11, 0), Vector3.ZERO, 6)
 		Build.sphere(n, 0.035, spike, Vector3(0, 0.24, 0), Vector3(0.8, 1.6, 0.8), 8)
+
+
+## Stiltpalm: a desert palm from the dune-world line. It stands on a cage of stilt roots;
+## its ringed violet trunk wanders up in a slow S; a stray tuft sprouts halfway; the crown
+## is long drooping fronds, teal at the base fading to rose at the tips, a twisted spike in
+## the middle and seed lanterns hanging under it that glow at night.
+static func stiltpalm(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var dry := st == "dry"
+	var bark := Mats.solid(Color(0.6, 0.52, 0.66).lerp(DRY, 0.5 if dry else 0.0), 0.8)
+	var ring := Mats.solid(Color(0.34, 0.27, 0.42), 0.85)
+	var h := PALM_H
+	var segs := 11
+	var ph := rng.randf() * TAU
+	var lean := rng.randf_range(0.5, 0.9)
+	var pts: Array[Vector3] = []
+	for i in segs + 1:
+		var t := float(i) / segs
+		pts.append(Vector3(sin(t * 2.4 + ph) * lean * t, h * t, cos(t * 1.7 + ph) * lean * 0.7 * t))
+	# Stilt roots: five slanted props from a metre up the trunk down into the sand.
+	for k in 5:
+		var a := TAU * k / 5.0 + rng.randf_range(-0.2, 0.2)
+		var foot := Vector3(cos(a) * 1.05, -0.05, sin(a) * 1.05)
+		Build.segment(n, Vector3(0, 1.25, 0), foot, 0.075, bark)
+		Build.sphere(n, 0.12, ring, foot + Vector3(0, 0.04, 0), Vector3(1, 0.5, 1), 6)
+	# The trunk: ringed segments, swelling a little between the rings, thinning upward.
+	for i in segs:
+		var a2 := pts[i]
+		var b2 := pts[i + 1]
+		var r := lerpf(0.3, 0.16, float(i) / segs)
+		Build.segment(n, a2, b2, r, bark)
+		Build.sphere(n, r * 1.22, ring, b2, Vector3(1, 0.32, 1), 10)
+	# The odd one: a little tuft of fronds two-thirds of the way up, off to one side.
+	var mid := pts[int(segs * 0.62)]
+	_palm_fronds(n, mid, 3, 1.1, rng.randf() * TAU, st, rng)
+	# Crown.
+	var top := pts[segs]
+	Build.sphere(n, 0.36, ring, top, Vector3(1, 0.7, 1), 10)
+	_palm_fronds(n, top + Vector3(0, 0.1, 0), 9, 4.2, rng.randf() * TAU, st, rng)
+	if not dry:
+		# A twisted spike out of the crown.
+		var spike := Mats.solid(Color(0.86, 0.72, 0.82), 0.6)
+		var prev := top
+		for i in 6:
+			var t := float(i + 1) / 6.0
+			var q := top + Vector3(sin(t * 6.0) * 0.12, t * 1.6, cos(t * 6.0) * 0.12)
+			Build.segment(n, prev, q, lerpf(0.08, 0.02, t), spike)
+			prev = q
+		# Seed lanterns on thin stalks under the crown.
+		var glow := Mats.emissive(Color(1.0, 0.62, 0.35) if rng.randf() < 0.5 else Color(0.45, 0.95, 1.0), 2.2 if night else 0.35)
+		var stalk := Mats.solid(Color(0.4, 0.3, 0.36), 0.8)
+		for k in 5:
+			var a3 := TAU * k / 5.0 + rng.randf_range(-0.3, 0.3)
+			var hang := top + Vector3(cos(a3) * 0.7, -rng.randf_range(0.7, 1.3), sin(a3) * 0.7)
+			Build.segment(n, top + Vector3(cos(a3) * 0.25, -0.1, sin(a3) * 0.25), hang, 0.015, stalk)
+			Build.sphere(n, 0.15, glow, hang, Vector3(1, 1.3, 1), 8)
+
+
+## A whorl of drooping fronds at `at`: each a chain of blades bending further down toward
+## the tip, colour running from teal to rose.
+static func _palm_fronds(n: Node3D, at: Vector3, count: int, length: float, a0: float, st: String, rng: RandomNumberGenerator) -> void:
+	var dry := st == "dry"
+	var base_c := Color(0.16, 0.58, 0.54)
+	var tip_c := Color(0.86, 0.42, 0.62)
+	var parts := 5
+	for i in count:
+		var a := a0 + TAU * i / count + rng.randf_range(-0.15, 0.15)
+		var elev := deg_to_rad(rng.randf_range(38.0, 58.0)) - (0.5 if dry else 0.0)
+		var droop := deg_to_rad(rng.randf_range(20.0, 28.0)) + (0.15 if dry else 0.0)
+		var p := at
+		var seg := length / parts
+		for k in parts:
+			var e := elev - droop * k
+			var dir := Vector3(cos(a) * cos(e), sin(e), sin(a) * cos(e))
+			var q := p + dir * seg
+			var t := float(k) / (parts - 1)
+			var c := base_c.lerp(tip_c, t)
+			if dry:
+				c = DRY.lerp(Color(0.45, 0.35, 0.25), t)
+			elif st == "stressed":
+				c = c.lerp(STRESSED, 0.5)
+			var piv := Node3D.new()
+			piv.position = (p + q) * 0.5
+			piv.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT)
+			n.add_child(piv)
+			var w := lerpf(0.55, 0.25, t) * (length / 4.2 + 0.4) * 0.75
+			Build.sphere(piv, 0.5, Mats.solid(c, 0.7), Vector3.ZERO, Vector3(w, 0.05, seg * 1.15), 8)
+			p = q

@@ -51,6 +51,8 @@ const SPECIES := {
 	"glassgrass": {"name": "Glassgrass", "need": 0.3, "wind": 0.8, "rate": 0.0034, "cap": 0.8, "demand": 0.5, "spreads": true, "native": true},
 	"shadefern": {"name": "Shadefern", "need": 0.4, "wind": 0.6, "rate": 0.0028, "cap": 0.6, "demand": 0.9, "spreads": true, "shade": true},
 	"mirrorleaf": {"name": "Mirrorleaf", "need": 0.0, "wind": 0.8, "rate": 0.003, "cap": 0.75, "demand": 0.0, "spreads": true, "aquatic": true},
+	# A desert palm: no pit, almost no water, takes any wind; grows for weeks, very tall.
+	"stiltpalm": {"name": "Stiltpalm", "need": 0.05, "wind": 0.97, "rate": 0.0005, "cap": 0.85, "demand": 0.15, "spreads": false, "tree": true, "sand": true, "seeds": true},
 	"hushcap": {"name": "Hushcap", "need": 0.34, "wind": 0.62, "rate": 0.0022, "cap": 0.45, "demand": 0.5, "spreads": true, "shade": true},
 }
 
@@ -317,8 +319,8 @@ func light(p: String) -> float:
 ## "" when species k can live at patch p as things stand, else why not.
 func unsuitable(p: String, k: String) -> String:
 	var sp: Dictionary = SPECIES[k]
-	var m := moisture(p)
-	var e := exposure(p)
+	var m := moisture_for(p, k)
+	var e := exposure_for(p, k)
 	if m < float(sp["need"]):
 		return "too dry (moisture %.2f, needs %.2f)" % [m, float(sp["need"])]
 	if e > float(sp["wind"]):
@@ -332,7 +334,7 @@ func suitability_word(p: String, k: String) -> String:
 	var why := unsuitable(p, k)
 	if why == "":
 		var sp: Dictionary = SPECIES[k]
-		var margin := minf(moisture(p) - float(sp["need"]), float(sp["wind"]) - exposure(p))
+		var margin := minf(moisture_for(p, k) - float(sp["need"]), float(sp["wind"]) - exposure_for(p, k))
 		return "good" if margin > 0.08 else "fair"
 	return "poor — " + why
 
@@ -583,10 +585,20 @@ func _tick(dt: float) -> void:
 		Mission.toast.emit("Irrigation: the branches ask for %.1f L/min, the manifold gives %.1f. Water is shared by priority (terminal, Irrigation page)." % [total_demand(), CAPACITY], "warn")
 
 
+## What species k gets from patch p: sand plants (Stiltpalm) draw on night air and deep
+## sand, so they never see less than a little moisture, and shrug off the wind.
+func moisture_for(p: String, k: String) -> float:
+	return maxf(moisture(p), 0.12) if bool(SPECIES[k].get("sand", false)) else moisture(p)
+
+
+func exposure_for(p: String, k: String) -> float:
+	return minf(exposure(p), 0.85) if bool(SPECIES[k].get("sand", false)) else exposure(p)
+
+
 func _grow(p: String, k: String, pl: Dictionary, dt: float, win: float) -> void:
 	var sp: Dictionary = SPECIES[k]
-	var m := moisture(p)
-	var e := exposure(p)
+	var m := moisture_for(p, k)
+	var e := exposure_for(p, k)
 	var need := float(sp["need"])
 	var c := float(pl["cov"])
 	var cap := float(sp["cap"])
