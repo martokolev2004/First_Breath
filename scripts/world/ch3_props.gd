@@ -32,6 +32,7 @@ var _drip: StandardMaterial3D
 var _flag: StandardMaterial3D
 var _orange: StandardMaterial3D
 var _pod_anim := false
+var _sync_t := 0.0
 var _sway: Array = []  # [plant node, phase, amplitude]
 var _moss: StandardMaterial3D
 # Rover arm: shoulder yaw base, upper link, elbow, gripper fingers.
@@ -83,7 +84,11 @@ func _process(delta: float) -> void:
 	if not GameState.active:
 		return
 	_update_rover(delta)
-	_sync(false)
+	# Rebuilding checks compare every bed's state: a few times a second is plenty.
+	_sync_t -= delta
+	if _sync_t <= 0.0:
+		_sync_t = 0.15
+		_sync(false)
 	_update_sway()
 
 
@@ -136,6 +141,7 @@ func _sync(force: bool) -> void:
 	n = _group("irrigation", sig2, force)
 	if n != null:
 		_build_irrigation(n)
+		Build.merge_static(n, self)
 	n = _group("shore", _fl(Chapter3.COMPARED) + str(hb["canister"]), force)
 	if n != null:
 		_build_shore(n)

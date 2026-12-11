@@ -151,6 +151,7 @@ func _sync(force: bool) -> void:
 			_build_shell(n, true)
 		elif stage == 3:
 			_build_open(n)
+		Build.merge_static(n, self)
 	n = _group("cable", "%d%s" % [stage, _job_sig("foundry_hookup")], force, true)
 	if n != null and stage >= 2:
 		_build_cable(n, stage)

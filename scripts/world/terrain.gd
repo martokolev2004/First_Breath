@@ -242,8 +242,17 @@ static func height(x: float, z: float) -> float:
 		if gs.x < gd:
 			gd = gs.x
 			gf = lerpf(GULLY_FLOOR[gi], GULLY_FLOOR[gi + 1], gs.y)
-	if gd < 5.0:
-		h = minf(h, gf + maxf(gd - 1.5, 0.0) * 0.6 + n.get_noise_2d(x * 2.0, z * 2.0) * 0.04)
+	if gd < 6.0:
+		# Soft banks: a gentle slope that steepens a little further out, blended into the
+		# ground with a smooth minimum so the cut has no hard crease where it meets it.
+		var gw := maxf(gd - 1.5, 0.0)
+		var gcarve := gf + gw * 0.34 + gw * gw * 0.03 + n.get_noise_2d(x * 2.0, z * 2.0) * 0.04
+		var gsk := 0.45 * smoothstep(6.0, 4.5, gd)
+		if gsk > 0.001:
+			var ghh := clampf(0.5 + 0.5 * (gcarve - h) / gsk, 0.0, 1.0)
+			h = lerpf(gcarve, h, ghh) - gsk * ghh * (1.0 - ghh)
+		else:
+			h = minf(h, gcarve)
 	# The lower hollow: its floor is levelled first (so the shoreline at any water level is
 	# one smooth lobed curve instead of the dune noise), then dished.
 	var ld := lower_dist(p)

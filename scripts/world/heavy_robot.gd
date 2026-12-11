@@ -68,6 +68,7 @@ func _ready() -> void:
 	_build_mast(paint, steel, chrome, dark)
 	_build_rack_and_tray(steel, dark)
 	_build_particles()
+	Build.merge_static(self)
 	set_activity(_activity)
 
 

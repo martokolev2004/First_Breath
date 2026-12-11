@@ -147,3 +147,64 @@ static func dust_particles(amount: int, extents: Vector3, color: Color, speed: f
 	ramp.add_point(0.8, Color(1, 1, 1, 1))
 	p.color_ramp = ramp
 	return p
+
+
+## Merges a model's plain parts into fewer meshes so it costs a handful of draw calls
+## instead of hundreds. Under each node, sibling MeshInstance3D leaves that share a material
+## become one mesh. Anything a script may still touch is left alone: nodes the root's script
+## holds in a variable (or in an array / dictionary variable), nodes given a name, and
+## anything with children of its own.
+## `holder` is the object whose variables are checked (root itself by default); `extra`
+## lists more nodes (or arrays of them) to leave alone.
+static func merge_static(root: Node, holder: Object = null, extra: Array = []) -> void:
+	var keep := {}
+	var vals: Array = extra.duplicate()
+	var h: Object = root if holder == null else holder
+	for prop in h.get_property_list():
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			vals.append(h.get(str(prop["name"])))
+	for v: Variant in vals:
+		var xs: Array = []
+		if v is Array:
+			xs = v
+		elif v is Dictionary:
+			xs = (v as Dictionary).values()
+		else:
+			xs = [v]
+		for x: Variant in xs:
+			if x is Node and is_instance_valid(x):
+				keep[(x as Node).get_instance_id()] = true
+	_merge_under(root, keep)
+
+
+static func _merge_under(p: Node, keep: Dictionary) -> void:
+	var groups := {}  # material id -> [material, [MeshInstance3D...]]
+	for c in p.get_children():
+		if c.get_child_count() > 0:
+			_merge_under(c, keep)
+			continue
+		if not (c is MeshInstance3D) or keep.has(c.get_instance_id()) or not str(c.name).begins_with("@"):
+			continue
+		var mi := c as MeshInstance3D
+		if mi.mesh == null or not mi.visible or mi.mesh.get_surface_count() != 1 or mi.get_surface_override_material(0) != null:
+			continue
+		var mat: Material = mi.material_override if mi.material_override != null else mi.mesh.surface_get_material(0)
+		var key := "%d_%d" % [mat.get_instance_id() if mat != null else 0, mi.cast_shadow]
+		if not groups.has(key):
+			groups[key] = [mat, []]
+		(groups[key][1] as Array).append(mi)
+	for key: String in groups:
+		var list: Array = groups[key][1]
+		if list.size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mi: MeshInstance3D in list:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var out := MeshInstance3D.new()
+		out.mesh = st.commit()
+		out.material_override = groups[key][0]
+		out.cast_shadow = (list[0] as MeshInstance3D).cast_shadow
+		for mi: MeshInstance3D in list:
+			mi.free()
+		p.add_child(out)

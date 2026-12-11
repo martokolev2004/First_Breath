@@ -181,6 +181,8 @@ func _sync(force: bool) -> void:
 	if GameState.has_flag(Chapter5.CHANNEL):
 		var lv := Chapter5.lake2_level()
 		csig += "|%s" % ("-" if lv == -INF else "%.1f" % snappedf(lv, 0.2))
+		var l1 := Works.lake_level()
+		csig += "|%s" % ("-" if l1 == -INF else "%.1f" % snappedf(l1, 0.2))
 	n = _group("channel", csig, force)
 	if n != null and GameState.has_flag(Chapter5.CHANNEL_TALK):
 		_build_channel(n, cj)
@@ -209,7 +211,7 @@ func _build_glass(n: Node3D) -> void:
 		node.rotation.y = rng.randf() * TAU
 		node.scale = Vector3.ONE * rng.randf_range(0.8, 1.2)
 		n.add_child(node)
-		PlantModels.glassgrass(node, "thriving", Habitat.is_night(), rng)
+		PlantModels.build("glassgrass", node, "thriving", Habitat.is_night(), rng)
 	if not GameState.has_flag(Chapter5.GLASS_FOUND):
 		_glint = Build.dust_particles(18, Vector3(1.2, 0.3, 1.2), Color(0.7, 1.0, 1.0, 0.8), 0.25, 0.05)
 		_glint.position = Chapter5.ground(c, 0.4)
@@ -322,7 +324,20 @@ func _build_channel(n: Node3D, job: Dictionary) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := []
 	var last_i := -1
+	# The mouth: the lining starts where the first lake's shore is, not out in the water,
+	# and flares open over its first few metres so the lake narrows into the channel.
+	var i0 := 0
+	var lv1 := Works.lake_level()
+	if prog >= 0.85 and lv1 != -INF:
+		var shore := _lake1_radius(lv1)
+		var bs := WorldLayout.basin_site()
+		while i0 < sm.size() / 3 and sm[i0].distance_to(bs) < shore - 0.4:
+			i0 += 1
+		i0 = maxi(i0 - 1, 0)
 	for i in sm.size():
+		if i < i0:
+			continue
+		var flare := 1.0 + 0.9 * (1.0 - smoothstep(0.0, 2.8, dist[i] - dist[i0])) if prog >= 0.85 else 1.0
 		var u := 1.0 if prog >= 0.85 and (dist[i] < c0 or dist[i] > c1) else (dist[i] - c0) / maxf(c1 - c0, 0.01)
 		if prog < 0.85 and u > cut + 0.001:
 			break
@@ -332,8 +347,10 @@ func _build_channel(n: Node3D, job: Dictionary) -> void:
 		var is_lined := prog >= 0.85 or u <= lined
 		var row := []
 		for pr: Array in prof:
-			var q := sm[i] + nrm * float(pr[0])
+			var q := sm[i] + nrm * float(pr[0]) * flare
 			var y: float = (Terrain.height(q.x, q.y) - 0.03) if str(pr[1]) == "g" else beds[i] + float(pr[1])
+			if i == i0 and str(pr[2]) != "p":
+				y = minf(y, Terrain.height(q.x, q.y) - 0.03)
 			var col := soil
 			match str(pr[2]):
 				"w":
@@ -361,7 +378,7 @@ func _build_channel(n: Node3D, job: Dictionary) -> void:
 	if last_i > 0:
 		var next := 2.0
 		for i in range(last_i + 1):
-			if dist[i] < next:
+			if dist[i] < next or i < i0 + 2:
 				continue
 			next += 2.0
 			var u2 := 1.0 if prog >= 0.85 else (dist[i] - c0) / maxf(c1 - c0, 0.01)
@@ -371,7 +388,7 @@ func _build_channel(n: Node3D, job: Dictionary) -> void:
 			var rib := Build.box(n, Vector3(1.12, 0.03, 0.06), _ferro, Vector3(sm[i].x, beds[i] + 0.06, sm[i].y), Vector3(0, rad_to_deg(atan2(tg2.x, tg2.y)), 0))
 			rib.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if built:
-		_build_water(n, sm, dist, beds)
+		_build_water(n, sm, dist, beds, i0)
 	if prog >= 0.85:
 		# The gate at the first lake's shore: two posts, a lintel, the raised leaf and a wheel.
 		var gi := 0
@@ -398,23 +415,45 @@ func _build_channel(n: Node3D, job: Dictionary) -> void:
 		"The spillway from the first lake down to the lower hollow.")
 
 
+## How far the first lake's surface reaches from the basin's centre at level lv (the basin
+## floor rises 2.4 m over 17 m, smoothstep; the same shape the lake's disc is sized by).
+static func _lake1_radius(lv: float) -> float:
+	var b := WorldLayout.basin_site()
+	var target := clampf((lv - Terrain.height(b.x, b.y)) / 2.4, 0.0, 1.0)
+	var lo := 0.0
+	var hi := 17.0
+	for i in 20:
+		var mid := (lo + hi) * 0.5
+		if smoothstep(0.0, 17.0, mid) < target:
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+
 ## The running water: a ribbon a little below the lining's rim, from under the first lake
 ## to where it meets the second lake's surface (or the hollow's floor while it is empty).
-func _build_water(n: Node3D, sm: Array[Vector2], dist: Array[float], beds: Array[float]) -> void:
+func _build_water(n: Node3D, sm: Array[Vector2], dist: Array[float], beds: Array[float], i0 := 0) -> void:
 	var lv := Chapter5.lake2_level()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := []
 	var end_i := sm.size() - 1
+	var lv1 := Works.lake_level()
 	for i in sm.size():
+		if i < i0:
+			continue
 		var y := beds[i] + 0.26
-		if lv != -INF and i > 4 and y < lv - 0.05:
+		var flare := 1.0 + 0.9 * (1.0 - smoothstep(0.0, 2.8, dist[i] - dist[i0]))
+		if i == i0 and lv1 != -INF:
+			y = minf(y, lv1 - 0.08)  # starts under the first lake's surface
+		if lv != -INF and i > i0 + 4 and y < lv - 0.05:
 			end_i = i
 			break
 		var tg := (sm[mini(i + 1, sm.size() - 1)] - sm[maxi(i - 1, 0)]).normalized()
 		var nrm := Vector2(-tg.y, tg.x)
-		var l := sm[i] - nrm * 0.56
-		var r := sm[i] + nrm * 0.56
+		var l := sm[i] - nrm * 0.56 * flare
+		var r := sm[i] + nrm * 0.56 * flare
 		rows.append([Vector3(l.x, y, l.y), Vector3(r.x, y, r.y), dist[i]])
 	for i in range(rows.size() - 1):
 		var a: Array = rows[i]
@@ -450,7 +489,7 @@ func _build_bridge(n: Node3D, job: Dictionary) -> void:
 	f.position = Vector3(c.x, deck_y, c.y)
 	f.rotation.y = atan2(across.x, across.y)  # local +z runs across the channel
 	n.add_child(f)
-	var lab_pos := Chapter5.ground(c + across * (hl + 0.8), 1.9)
+	var lab_pos := Vector3(c.x, Chapter5.bridge_deck_y() + 1.5, c.y)
 	if prog <= 0.0:
 		for sz: float in [-1.0, 1.0]:
 			for sx: float in [-1.0, 1.0]:

@@ -77,6 +77,108 @@ static func tint(base: Color, st: String) -> Color:
 
 ## Builds species k on n. folded: Dewfan's shut pose (night, glare or seedling).
 static func build(k: String, n: Node3D, st: String, night: bool, rng: RandomNumberGenerator, folded := false) -> void:
+	var first := n.get_child_count()
+	_build_parts(k, n, st, night, rng, folded)
+	bake(n, first)
+
+
+## The shared material for baked plant parts: colour comes from the vertices.
+static var _vc_mats := {}
+
+
+## Merges the many small part meshes hung off `n` (from child index `first` on) into a few
+## meshes: one per plain material look (roughness, metal), colour baked into the vertices,
+## and one per special material (glowing, see-through). A plant model is dozens of parts;
+## drawn one by one, a valley full of them is thousands of draw calls a frame.
+static func bake(n: Node3D, first := 0) -> void:
+	var parts: Array = []  # [MeshInstance3D, Transform3D relative to n]
+	var kids := n.get_children().slice(first)
+	for c in kids:
+		_collect(c, Transform3D.IDENTITY, parts)
+	if parts.size() < 2:
+		return
+	var groups := {}  # key -> {mat, v, nr, col, idx}
+	for e: Array in parts:
+		var mi: MeshInstance3D = e[0]
+		var xf: Transform3D = e[1]
+		var nb := xf.basis.inverse().transposed()
+		for s in mi.mesh.get_surface_count():
+			var mat: Material = mi.material_override if mi.material_override != null else mi.mesh.surface_get_material(s)
+			var key: String
+			var col := Color.WHITE
+			var sm := mat as StandardMaterial3D
+			if sm != null and not sm.emission_enabled and sm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+					and sm.albedo_texture == null and sm.cull_mode == BaseMaterial3D.CULL_BACK:
+				key = "vc%.2f_%.2f" % [sm.roughness, sm.metallic]
+				col = sm.albedo_color
+				if not _vc_mats.has(key):
+					var vm := StandardMaterial3D.new()
+					vm.vertex_color_use_as_albedo = true
+					vm.vertex_color_is_srgb = true
+					vm.roughness = sm.roughness
+					vm.metallic = sm.metallic
+					_vc_mats[key] = vm
+				mat = _vc_mats[key]
+			else:
+				key = "m%d" % mat.get_instance_id() if mat != null else "none"
+			if not groups.has(key):
+				groups[key] = {"mat": mat, "v": PackedVector3Array(), "nr": PackedVector3Array(), "col": PackedColorArray(), "idx": PackedInt32Array()}
+			var g: Dictionary = groups[key]
+			var arr := mi.mesh.surface_get_arrays(s)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			var base: int = (g["v"] as PackedVector3Array).size()
+			var gv: PackedVector3Array = g["v"]
+			var gn: PackedVector3Array = g["nr"]
+			var gc: PackedColorArray = g["col"]
+			var gi: PackedInt32Array = g["idx"]
+			for i in vs.size():
+				gv.append(xf * vs[i])
+				gn.append((nb * ns[i]).normalized() if i < ns.size() else Vector3.UP)
+				gc.append(col)
+			if arr[Mesh.ARRAY_INDEX] != null:
+				for ix: int in arr[Mesh.ARRAY_INDEX]:
+					gi.append(base + ix)
+			else:
+				for i in vs.size():
+					gi.append(base + i)
+			g["v"] = gv
+			g["nr"] = gn
+			g["col"] = gc
+			g["idx"] = gi
+	for e: Array in parts:
+		if is_instance_valid(e[0]):
+			(e[0] as Node).free()
+	for c in kids:
+		if is_instance_valid(c) and c.get_child_count() == 0 and not (c is VisualInstance3D):
+			c.free()
+	for key: String in groups:
+		var g: Dictionary = groups[key]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = g["v"]
+		arr[Mesh.ARRAY_NORMAL] = g["nr"]
+		arr[Mesh.ARRAY_COLOR] = g["col"]
+		arr[Mesh.ARRAY_INDEX] = g["idx"]
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var out := MeshInstance3D.new()
+		out.mesh = am
+		out.material_override = g["mat"]
+		n.add_child(out)
+
+
+static func _collect(c: Node, parent_xf: Transform3D, parts: Array) -> void:
+	if not (c is Node3D):
+		return
+	var xf := parent_xf * (c as Node3D).transform
+	if c is MeshInstance3D and (c as MeshInstance3D).mesh != null and (c as MeshInstance3D).visible:
+		parts.append([c, xf])
+	for cc in c.get_children():
+		_collect(cc, xf, parts)
+
+
+static func _build_parts(k: String, n: Node3D, st: String, night: bool, rng: RandomNumberGenerator, folded := false) -> void:
 	match k:
 		"dewfan":
 			dewfan(n, st, folded or night or st == "seedling", rng)

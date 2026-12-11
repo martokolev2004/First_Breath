@@ -44,7 +44,7 @@ const PIT_COST := {"plate": 1}
 const CHANNEL_COST := {"plate": 4}
 ## A ferrolite bridge over the spillway, wide enough for the heavy unit.
 const BRIDGE_COST := {"plate": 3}
-const BRIDGE_U := 0.42  # how far down the channel it crosses
+const BRIDGE_U := 0.62  # how far down the channel it crosses
 const BRIDGE_HALF_W := 1.75  # half the deck's width (along the channel)
 const BRIDGE_HALF_L := 4.3  # half its length, ramps included (across the channel)
 const BRIDGE_DECK := 1.7  # half the level span over the channel

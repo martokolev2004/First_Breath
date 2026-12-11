@@ -553,6 +553,10 @@ var _blk_at := -INF
 
 
 ## Re-read what the machines drive round at the next waypoint (a bed was planted or cleared).
+var _blk_ver := 0
+var _pf_ver := {}
+
+
 func invalidate_paths() -> void:
 	_blk_at = -INF
 
@@ -588,7 +592,11 @@ func next_waypoint(p: Vector2, to: Vector2, who := "robot") -> Vector2:
 	if absf(c - _blk_at) > 5.0:
 		_blk = path_blockers()
 		_blk_at = c
-	pf.set_world(_blk, SHIP_KEEP_OUT)
+		_blk_ver += 1
+	# Only hand the pathfinder the list when it changed: comparing it costs a frame's worth.
+	if int(_pf_ver.get(who, -1)) != _blk_ver:
+		_pf_ver[who] = _blk_ver
+		pf.set_world(_blk, SHIP_KEEP_OUT)
 	return pf.next(p, to)
 
 

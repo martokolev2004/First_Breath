@@ -32,6 +32,7 @@ func _init(damaged := true, st := {}) -> void:
 	for k in st:
 		s[k] = st[k]
 	_build(s)
+	Build.merge_static(self)
 
 
 func _process(delta: float) -> void:

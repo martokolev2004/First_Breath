@@ -641,3 +641,22 @@
   mid-trunk tuft, drooping teal-to-rose fronds, twisted spike, glowing seed lanterns.
   Height follows cover (`Ch3Props.palm_scale`); a stand at a patch shows up to five palms.
   Trunks have colliders; wild palms are path blockers for the heavy unit.
+
+## Performance, side objectives, spillway mouth
+
+- **Lag**: a grown valley drew 4,500–8,500 meshes a frame (every plant and machine was dozens of
+  small parts). `PlantModels.build` now bakes each plant into a few meshes (`PlantModels.bake`:
+  plain materials become vertex colours, one mesh per roughness/metal; glowing or see-through parts
+  keep their own material). `Build.merge_static` merges sibling leaf meshes that share a material
+  in the heavy unit, MX-3, ship, foundry and irrigation, leaving alone anything a script holds,
+  any named node and anything with children. About 1,500 draw calls in the same scene.
+  `Ch3Props` checks bed signatures every 0.15 s instead of every frame; `Works.next_waypoint` hands
+  the pathfinder its blocker list only when the list changed.
+- **Side objectives** (`Mission.side_objectives` → `Chapter5.side_objectives`): shown under the
+  main objective in the HUD. The bridge can be ordered while the trees grow; the Stiltpalm is
+  an optional line until the first one is planted.
+- **Spillway mouth**: the lining and flow ribbon start at the first lake's visible shore and flare
+  over their first 2.8 m; the channel rebuilds when the first lake's level changes. Runnel banks
+  are gentler (0.34 m/m plus a little curve) and blend into the ground with a smooth minimum.
+- **Bridge** moved down the channel (`BRIDGE_U` 0.62), clear of South Bank and Spoil Lee; its label
+  sits over the crossing.

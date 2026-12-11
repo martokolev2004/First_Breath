@@ -220,6 +220,7 @@ static func build(parent: Node3D, damaged: bool, with_ramp: bool) -> Dictionary:
 		lights.append(flood)
 	var nav := Build.omni(body, Vector3(-18.0, HANGAR_H + 6.6, hz), Color(1.0, 0.25, 0.2), 1.0, 6.0)
 	Build.sphere(body, 0.18, Mats.emissive(Color(1.0, 0.25, 0.2), 3.0), Vector3(-19.4, HANGAR_H + 6.15, hz), Vector3.ONE, 8)
+	Build.merge_static(root, null, [door_glow, door_panel, lights, nav, ramp_node, glow, garage_door, grow])
 	return {"root": root, "body": body, "door_glow": door_glow, "hatch": door_panel, "lights": lights, "nav": nav, "ramp": ramp_node, "engine_glow": glow, "garage": garage_door, "grow": grow}
 
 

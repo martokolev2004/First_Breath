@@ -304,7 +304,8 @@ and do not grow at night but dry out more slowly, and planting is only possible 
    The channel follows a dry runnel from under the first lake, through the gate, down into the
    hollow. Its current is strong: E-1 driving into it is pushed downstream and loses control for a
    moment, and the heavy unit cannot cross it at all. **[E] at the bridge stakes** orders a
-   ferrolite **bridge** (3 plates), wide enough for the heavy unit too.
+   ferrolite **bridge** (3 plates), wide enough for the heavy unit too. The bridge is a side
+   objective, shown under the main one: it can be built any time while the plants grow.
 6. **Shade and understorey**: a grown Parasol casts shade. Then **Shadefern** and **Hushcap**
    can be raised; they only grow under trees. A Spire shelters its neighbours from wind.
 7. **Green the valley** to 50% (the objective shows the share), then report to the Meridian.
