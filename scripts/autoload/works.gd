@@ -74,6 +74,8 @@ const KINDS := {
 		"phases": [["Digging the pit", 4.0], ["Setting the root guard", 2.0], ["Backfilling with lake silt", 2.0]]},
 	"cut_channel": {"label": "Cut the spillway channel", "unit": "robot", "drain": 1.5,
 		"phases": [["Cutting the channel", 10.0], ["Lining it with plates", 6.0], ["Setting the gate", 3.0]]},
+	"build_bridge": {"label": "Bridge the spillway", "unit": "robot", "drain": 1.2,
+		"phases": [["Setting the abutments", 4.0], ["Laying the deck plates", 4.0], ["Fitting the rails", 2.0]]},
 }
 
 const MANIFOLD_COST := {"polymer": 2, "circuit": 1}

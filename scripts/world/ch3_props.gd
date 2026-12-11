@@ -123,6 +123,7 @@ func _sync(force: bool) -> void:
 		n = _group("plants_" + p, sig, force)
 		if n != null:
 			_build_patch(n, p, folded, night)
+	_sync_wild(force, folded, night)
 	var hb := Habitat.h()
 	var sig2 := _fl(Chapter3.IRR_TALK) + _fl(Chapter3.MANIFOLD_MARK) + _fl(Chapter3.MANIFOLD) + str(hb["branches"]) + str(hb["fault"]) \
 		+ _fl(Chapter3.FAR_TALK) + _fl(Chapter3.RELAY_MARK) + _fl(Chapter3.RELAY)
@@ -360,12 +361,57 @@ func _update_sway() -> void:
 
 ## Moss and seedling carpet under a patch: muted greens speckled with sand, fading softly
 ## into the ground at a patchy edge (no hard rim).
-func _ground_patch(c: Vector2, radius: float, density_or_tint: Variant) -> MeshInstance3D:
+## Wild plots (Wild autoload): one small group each, rebuilt only when that plot changes
+## noticeably; groups of plots that died back are dropped.
+func _sync_wild(force: bool, folded: bool, night: bool) -> void:
+	if not Wild.unlocked():
+		return
+	var seen := {}
+	for pl: Dictionary in Wild.plots():
+		var key := "wild_%d_%d" % [int(float(pl["x"]) * 10.0), int(float(pl["z"]) * 10.0)]
+		seen[key] = true
+		var sig := "%s|%d|%s|%s%s" % [pl["k"], int(float(pl["cov"]) * 8.0), pl["state"], folded, night]
+		var n := _group(key, sig, force)
+		if n != null:
+			_build_wild(n, pl, folded, night)
+	for key in _groups.keys():
+		if str(key).begins_with("wild_") and not seen.has(key):
+			(_groups[key]["node"] as Node3D).queue_free()
+			_groups.erase(key)
+
+
+func _build_wild(n: Node3D, pl: Dictionary, folded: bool, night: bool) -> void:
+	var k := str(pl["k"])
+	var c := Vector2(float(pl["x"]), float(pl["z"]))
+	var cv := float(pl["cov"])
+	var st := str(pl["state"])
+	var rng := _rng_for("wild%d,%d" % [int(c.x * 10.0), int(c.y * 10.0)], k)
+	var water := Wild.aquatic(k)
+	if not water and cv > 0.03:
+		n.add_child(_ground_patch(c, 0.7 + 1.1 * sqrt(cv), clampf(0.3 + cv * 1.4, 0.0, 1.0), 18))
+	var count := 1 + int(cv * 3.0) if not water else 1 + int(cv * 5.0)
+	for i in count:
+		var a := rng.randf() * TAU
+		var d := 0.0 if i == 0 else sqrt(rng.randf()) * (0.4 + 0.9 * sqrt(cv))
+		var q := c + Vector2(cos(a), sin(a)) * d
+		var node := Node3D.new()
+		if water:
+			node.position = Vector3(q.x, Terrain.height(q.x, q.y) + maxf(Works.water_depth(q), 0.0) + 0.02, q.y)
+		else:
+			node.position = Chapter3.ground(q, -0.02)
+		node.rotation.y = rng.randf() * TAU
+		n.add_child(node)
+		PlantModels.build(k, node, st, night, rng, folded)
+		var scl := rng.randf_range(0.75, 1.1) * (0.5 + 0.6 * minf(cv * 2.5, 1.0))
+		node.scale = Vector3.ONE * scl
+		_sway.append([node, rng.randf() * TAU, float(PlantModels.SWAY.get(k, 0.05))])
+
+
+func _ground_patch(c: Vector2, radius: float, density_or_tint: Variant, segs := 56) -> MeshInstance3D:
 	var density := 1.0 if density_or_tint is Color else float(density_or_tint)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := maxi(int(radius / 0.4), 4)
-	var segs := 56
+	var rings := maxi(int(radius / 0.4), 4) if segs > 30 else 3
 	var noise := FastNoiseLite.new()
 	noise.seed = int(c.x * 13.0 + c.y * 7.0)
 	noise.frequency = 0.9

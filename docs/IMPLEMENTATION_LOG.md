@@ -611,3 +611,21 @@
   ground without a pit, drip branch, spillway, second lake, moisture on its shore, shade,
   understorey refusing open ground, Spire windbreak, goal, save/reload, final call).
 - `playthrough_ch5`: rendered route through the whole chapter with screenshots.
+
+## Chapter 5 follow-up — wild growth, Mirrorleaf, spillway rework, bridge
+
+- **Wild** autoload (`scripts/autoload/wild.gd`): free planting with [E] on open ground (Explorer
+  `interact_ground`), plots in `GameState.data["wild"]`, logistic growth on the nearest patch's
+  moisture and wind, slow seeding from plots and patch rims that leans toward green neighbours so
+  patches bridge together. Counted in the valley share. Drawn by `Ch3Props._sync_wild`.
+- **Mirrorleaf** (aquatic pioneer): planted in lake shallows (depth 0.06–1.3 m), not at flags.
+- **Lower hollow**: lobed outline (`Terrain.lower_shape`), floor levelled before dishing so every
+  water level gives one smooth shoreline; lake mesh follows the real contour (UV-based water shader).
+- **Runnel** (`Terrain.GULLY`): a dry cut from under the first lake through its south rim to the
+  hollow, so the spillway visibly draws from lake one and falls into lake two. The spillway is one
+  swept, vertex-coloured mesh with a scrolling flow ribbon that ends at the lake surface (spray there).
+- **Current**: `Chapter5.current_at` pushes E-1 downstream and toward the nearer bank (`knock`).
+  The channel is a wall of path blockers for the heavy unit except at the bridge.
+- **Bridge** job `build_bridge` (3 plates): abutments, deck, ramps with colliders, rails; the heavy
+  unit stands on it via `Chapter5.deck_lift`.
+- Foundry exterior cleanup (pad stripes only during build, smaller flush labels and roll-up drum).

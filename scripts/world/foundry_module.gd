@@ -194,9 +194,11 @@ func _build_site(n: Node3D, stage: int) -> void:
 	# The pad: concrete-grey slab, anchor plates, painted edge and a landing cross.
 	Build.box(n, Vector3(h.x * 2.0, 0.5, h.y * 2.0), pad_mat, Vector3(0, -0.24, 0))
 	Build.static_box(n, Vector3(h.x * 2.0, 0.5, h.y * 2.0), Vector3(0, -0.24, 0))
-	for s2: float in [-1.0, 1.0]:
-		Build.box(n, Vector3(h.x * 2.0, 0.012, 0.16), _hazard, Vector3(0, 0.012, (h.y - 0.08) * s2))
-		Build.box(n, Vector3(0.16, 0.012, h.y * 2.0), _hazard, Vector3((h.x - 0.08) * s2, 0.012, 0))
+	if stage < 3:
+		# Painted edge for the drop; once the module stands on the pad its walls cover it.
+		for s2: float in [-1.0, 1.0]:
+			Build.box(n, Vector3(h.x * 2.0, 0.012, 0.16), _hazard, Vector3(0, 0.012, (h.y - 0.08) * s2))
+			Build.box(n, Vector3(0.16, 0.012, h.y * 2.0), _hazard, Vector3((h.x - 0.08) * s2, 0.012, 0))
 	_anchor_plates(n, 1.0)
 	if stage == 1:
 		Build.box(n, Vector3(5.0, 0.014, 0.5), paint, Vector3(0, 0.014, 0), Vector3(0, 35, 0))
@@ -415,19 +417,19 @@ func _build_open(n: Node3D) -> void:
 			continue
 		Build.box(_cut, Vector3(0.14, 3.2, 0.1), _steel, Vector3(x, 2.4, h.y + 0.17))
 	Build.box(_cut, Vector3(h.x * 2.0 + 0.2, 0.25, h.y * 2.0 + 0.2), _steel, Vector3(0, 4.1, 0))
-	Build.label3d(_cut, "FOUNDRY", Vector3(-h.x * 0.45, 3.0, h.y + 0.2), 120, Color(0.95, 0.55, 0.2), 0.012)
-	var east := Build.label3d(_cut, "F-1", Vector3(h.x + 0.2, 3.0, 1.2), 96, Color(0.15, 0.15, 0.16), 0.014)
+	var front := Build.label3d(_cut, "FOUNDRY", Vector3(-h.x * 0.45, 2.7, h.y + 0.17), 72, Color(0.95, 0.55, 0.2), 0.01)
+	front.outline_size = 2
+	var east := Build.label3d(_cut, "F-1", Vector3(h.x + 0.17, 2.7, 0.0), 72, Color(0.15, 0.15, 0.16), 0.012)
+	east.outline_size = 0
 	east.rotation_degrees = Vector3(0, 90, 0)
 	Build.static_box(n, Vector3(h.x * 2.0, 5.0, 0.4), Vector3(0, 2.5, -h.y))
 	Build.static_box(n, Vector3(0.4, 5.0, h.y * 2.0), Vector3(-h.x, 2.5, 0))
 	Build.static_box(n, Vector3(0.4, 5.0, h.y * 2.0), Vector3(h.x, 2.5, 0))
 	# Door frame and the roll-up door, open.
 	for x in [d0, d1]:
-		Build.box(n, Vector3(0.16, 3.2, 0.4), _dark, Vector3(x, 1.6, h.y))
-	Build.cyl(_cut, 0.3, 0.3, d1 - d0, _steel, Vector3(Chapter4.FOUNDRY_DOOR.x, 3.15, h.y + 0.1), Vector3(0, 0, 90), 12)
-	for x in [d0 + 0.2, d1 - 0.2]:
-		Build.box(n, Vector3(0.12, 0.02, 1.2), _hazard, Vector3(x, 0.07, h.y + 0.6))
-	Build.label3d(n, "FOUNDRY", Vector3(Chapter4.FOUNDRY_DOOR.x, 0.5, h.y + 0.2), 40, Color(1.0, 0.6, 0.3), 0.007)
+		Build.box(n, Vector3(0.16, 3.2, 0.34), _dark, Vector3(x, 1.6, h.y))
+	Build.cyl(_cut, 0.2, 0.2, d1 - d0 - 0.2, _steel, Vector3(Chapter4.FOUNDRY_DOOR.x, 3.0, h.y - 0.1), Vector3(0, 0, 90), 12)
+	Build.box(n, Vector3(d1 - d0 - 0.2, 0.02, 0.3), _hazard, Vector3(Chapter4.FOUNDRY_DOOR.x, 0.07, h.y - 0.05))
 
 	# Induction furnace on a brick plinth: coils, crucible glow, lid, pouring lip toward the
 	# casting table; hood and a stack up through the roof.

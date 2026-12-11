@@ -25,6 +25,7 @@ Chapter3="*res://scripts/autoload/chapter3.gd"
 Weather="*res://scripts/autoload/weather.gd"
 Chapter4="*res://scripts/autoload/chapter4.gd"
 Chapter5="*res://scripts/autoload/chapter5.gd"
+Wild="*res://scripts/autoload/wild.gd"
 
 [display]
 

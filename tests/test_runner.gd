@@ -1144,6 +1144,53 @@ func _raise_tray(k: String) -> bool:
 	return _ok("lab") and Chapter3.carrying_tray()
 
 
+## The running spillway shoves E-1 downstream; a ferrolite bridge carries both E-1 and the
+## heavy unit over it, and the heavy unit plans its route over the bridge.
+func _bridge() -> void:
+	print("-- chapter 5: the spillway current and the bridge")
+	var mid: Vector2 = Chapter5.along(Chapter5.channel_points(), 0.7)[0]
+	var cur := Chapter5.current_at(mid)
+	var down: Vector2 = Chapter5.along(Chapter5.channel_points(), 0.7)[1]
+	check(bool(cur[1]) and (cur[0] as Vector2).dot(down) > 0.5, "driving into the spillway: the current pushes downstream (%s)" % cur[0])
+	check(not bool(Chapter5.current_at(mid + Vector2(4.0, 0.0))[1]), "no current on the bank")
+	var bc: Vector2 = Chapter5.bridge_at()[0]
+	var across := Vector2(-down.y, down.x)
+	var west := bc + across * 9.0
+	var east := bc - across * 9.0
+	Works.invalidate_paths()
+	var walled := false
+	for b: Dictionary in Works.path_blockers():
+		if str(b.get("name", "")) == "the spillway" and (b["pos"] as Vector2).distance_to(bc) < 1.5:
+			walled = true
+	check(walled, "without a bridge the spillway is a wall for the machines")
+	check(Chapter5.handles("bridge_site") and Mission.prompt("bridge_site").contains("bridge"), "bridge site offered: %s" % Mission.prompt("bridge_site"))
+	var plates0 := Works.inv("plate")
+	(Works.w()["inv"] as Dictionary)["plate"] = 0
+	var r := Mission.act("bridge_site")
+	check(not bool(r["ok"]) and str(r["reason"]).contains("plate"), "a bridge needs plates: %s" % r.get("reason", ""))
+	(Works.w()["inv"] as Dictionary)["plate"] = Chapter5.BRIDGE_COST["plate"]
+	_day()
+	check(_ok("bridge_site") and Works.has_open("build_bridge"), "bridge ordered")
+	check(run_until(func() -> bool: return GameState.has_flag(Chapter5.BRIDGE), 300.0), "the heavy unit builds the bridge")
+	check(Works.inv("plate") == 0, "the bridge used its plates")
+	check(not bool(Chapter5.current_at(bc)[1]), "no current on the bridge")
+	check(Chapter5.deck_lift(bc) > 0.3 and Chapter5.deck_lift(bc + across * 3.0) < Chapter5.deck_lift(bc), "the deck stands over the channel, ramps lead down (%.2f m)" % Chapter5.deck_lift(bc))
+	Works.invalidate_paths()
+	var pf := Pathfinder.new()
+	pf.set_world(Works.path_blockers(), Works.SHIP_KEEP_OUT)
+	var p := west
+	var via_bridge := false
+	for i in 40:
+		var nx := pf.next(p, east)
+		p = p.move_toward(nx, 1.0)
+		if p.distance_to(bc) < 2.0:
+			via_bridge = true
+		if p.distance_to(east) < 0.5:
+			break
+	check(via_bridge and p.distance_to(east) < 0.5, "the heavy unit's route across the spillway goes over the bridge")
+	(Works.w()["inv"] as Dictionary)["plate"] = plates0
+
+
 func _chapter5() -> void:
 	print("-- chapter 5: trees, native grass, a second lake")
 	check(Habitat.plants_in("grove_west").is_empty() and not "grove_west" in Habitat.visible_patches(), "grove ground stays closed before chapter 5")
@@ -1197,6 +1244,7 @@ func _chapter5() -> void:
 	check(Works.lake() >= Works.LAKE_TARGET * 0.85, "the first lake keeps its water (%d m³)" % int(Works.lake()))
 	check(Works.water_depth(Chapter5.LOWER) > 0.3, "the lower hollow holds water")
 	check(Habitat.moisture("grove_low") > m0, "the second lake dampens its shore (%.2f -> %.2f)" % [m0, Habitat.moisture("grove_low")])
+	_bridge()
 
 	print("-- chapter 5: shade and understorey")
 	var tray_k := ""
@@ -1237,6 +1285,74 @@ func _chapter5() -> void:
 	Mission.complete_dialogue("ch5_final")
 	check(GameState.has_flag(Chapter5.CH5) and done[0], "Chapter 5 completes")
 	check(str(Mission.objective()["title"]) == "Chapter 5 complete", "open play after chapter 5")
+	_wild()
+
+
+func _free_spot(k: String, around: Vector2, r0: float, r1: float) -> Vector2:
+	for i in 400:
+		var a := TAU * float(i % 40) / 40.0
+		var rr := lerpf(r0, r1, float(i / 40) / 10.0)
+		var q := around + Vector2(cos(a), sin(a)) * rr
+		if Wild.problem(q, k) == "" and not Wild.suitability(q, k).begins_with("poor"):
+			return q
+	return Vector2.INF
+
+
+func _wild() -> void:
+	print("-- wild growth: free planting, a water plant, patches joining up")
+	_day()
+	check(Wild.prompt_at(Vector2(40, 10)).is_empty(), "no free-planting prompt without a sapling in hand")
+	check("mirrorleaf" in Chapter3.tray_choices(), "Mirrorleaf in the seed bank")
+	check(_raise_tray("mirrorleaf"), "Mirrorleaf raised in the tray")
+	var r := Mission.act("patch_inlet")
+	check(not bool(r["ok"]) and str(r["reason"]).contains("water plant"), "a flag refuses the water plant: %s" % r.get("reason", ""))
+	var dry := _free_spot("mirrorleaf", WorldLayout.basin_site(), 20.0, 26.0)
+	check(dry == Vector2.INF or Wild.problem(WorldLayout.basin_site() + Vector2(30, 0), "mirrorleaf").contains("water plant"), "Mirrorleaf refuses dry ground")
+	var shallow := Vector2.INF
+	for i in 200:
+		var q := WorldLayout.basin_site() + Vector2(cos(i * 0.37), sin(i * 0.37)) * (4.0 + float(i) * 0.06)
+		var dep := Works.water_depth(q)
+		if dep > 0.15 and dep < 0.9 and Wild.problem(q, "mirrorleaf") == "":
+			shallow = q
+			break
+	check(shallow != Vector2.INF, "a shallow spot in the lake (%s)" % shallow)
+	var n0 := Wild.count()
+	r = Wild.plant_here(shallow)
+	check(bool(r["ok"]) and Wild.count("mirrorleaf") == 1 and not Chapter3.carrying_tray(), "Mirrorleaf planted in the shallows: %s" % r.get("info", r.get("reason", "")))
+	check(_raise_tray("dewfan"), "a Dewfan raised for open ground")
+	check(not bool(Wild.plant_here(shallow + Vector2(0.3, 0.3))["ok"]), "land plants refuse lake water")
+	var spot := _free_spot("dewfan", Habitat.patch_pos("inlet"), float(Habitat.PATCHES["inlet"]["r"]) + 1.0, float(Habitat.PATCHES["inlet"]["r"]) + 6.0)
+	check(spot != Vector2.INF, "open ground beside a patch that can carry a Dewfan")
+	check(str(Wild.prompt_at(spot).get("text", "")).begins_with("Plant Dewfan here"), "[E] prompt on open ground: %s" % Wild.prompt_at(spot).get("text", ""))
+	r = Wild.plant_here(spot)
+	check(bool(r["ok"]) and Wild.count("dewfan") >= 1, "Dewfan planted on open ground: %s" % r.get("info", r.get("reason", "")))
+	check(not bool(Wild.plant_here(Vector2(150, 150))["ok"]), "nothing to plant without a sapling")
+	check(Wild.problem(Vector2(160, -160), "dewfan").contains("far") or Wild.problem(Vector2(160, -160), "dewfan") != "", "far from water: refused (%s)" % Wild.problem(Vector2(160, -160), "dewfan"))
+	var a0 := Wild.green_area()
+	var v0 := Chapter5.valley_percent()
+	for day in 10:
+		run_until(func() -> bool: return false, 1440.0)
+		tend_weather()
+	check(Wild.count() > n0 + 4, "wild plots spread on their own (%d -> %d)" % [n0, Wild.count()])
+	check(Wild.count("mirrorleaf") > 1, "Mirrorleaf spreads along the shore (%d)" % Wild.count("mirrorleaf"))
+	check(Wild.green_area() > a0, "wild green ground grows (%.0f -> %.0f m²)" % [a0, Wild.green_area()])
+	var bridge := 0
+	for pl: Dictionary in Wild.plots():
+		var q := Wild.plot_pos(pl)
+		var near := 0
+		for p in Habitat.PATCH_ORDER:
+			if q.distance_to(Habitat.patch_pos(p)) < float(Habitat.PATCHES[p]["r"]) + 6.0:
+				near += 1
+		if near >= 2:
+			bridge += 1
+	check(bridge > 0, "plots fill the gap between neighbouring patches (%d)" % bridge)
+	check(Chapter5.valley_percent() >= v0 - 5.0, "wild ground counts toward the valley (%.0f%%)" % Chapter5.valley_percent())
+	for pl: Dictionary in Wild.plots():
+		check(Works.water_depth(Wild.plot_pos(pl)) <= 0.05 or Wild.aquatic(str(pl["k"])), "no land plot under water")
+		break
+	var snap := GameState.snapshot()
+	var cnt := Wild.count()
+	check(GameState.load_from(snap) == "" and Wild.count() == cnt, "wild plots survive a save and reload (%d)" % cnt)
 
 
 func _drills() -> void:

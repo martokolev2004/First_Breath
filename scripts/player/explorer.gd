@@ -5,6 +5,8 @@ extends CharacterBody3D
 
 signal interact_pressed(target: Interactable)
 signal interact_blocked(message: String)
+## [E] with nothing in front of E-1: open ground at its feet (free planting).
+signal interact_ground(at: Vector2)
 
 const GRAVITY := 18.0
 const SPEED := 4.6
@@ -162,6 +164,8 @@ func _physics_process(delta: float) -> void:
 			interact_blocked.emit("%s is out of reach from down here." % focus.display_name)
 		elif focus != null:
 			interact_blocked.emit("Move closer to %s (%.1f m)." % [focus.display_name, focus_distance])
+		elif not indoor:
+			interact_ground.emit(Vector2(global_position.x, global_position.z))
 		else:
 			interact_blocked.emit("Nothing to use here.")
 

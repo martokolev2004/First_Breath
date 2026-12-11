@@ -14,7 +14,7 @@ const STRESSED := Color(0.66, 0.62, 0.34)
 
 ## How much each species nods in the wind.
 const SWAY := {"dewfan": 0.07, "brush": 0.025, "veil": 0.1, "saltcress": 0.03, "glowmoss": 0.0,
-	"parasol": 0.012, "spire": 0.008, "glassgrass": 0.09, "shadefern": 0.05, "hushcap": 0.0}
+	"parasol": 0.012, "spire": 0.008, "glassgrass": 0.09, "shadefern": 0.05, "hushcap": 0.0, "mirrorleaf": 0.02}
 ## Trees: one model is a whole tree (a few metres tall at full size).
 const TREES := ["parasol", "spire"]
 
@@ -48,6 +48,9 @@ const INFO := {
 	"shadefern": {"latin": "Umbrifilix plumosa",
 		"what": "Arching emerald fronds that unroll only in shade.",
 		"traits": ["Understorey: grows only under a grown tree", "Spreads under the canopy", "Curls its fronds at night", "Water: medium · Wind: little"]},
+	"mirrorleaf": {"latin": "Specularia natans",
+		"what": "Round silver-teal leaves that float flat on the water, with a pale spike above.",
+		"traits": ["Water plant: plant it anywhere in the shallows", "Spreads along the shore on its own", "Leaves mirror the sky; the spike glows at night", "Water: lives in it · Wind: takes a lot"]},
 	"hushcap": {"latin": "Silentipileus pallidus",
 		"what": "Pale lavender caps on soft stems, gills faintly lit beneath.",
 		"traits": ["Understorey: grows only under a grown tree", "Gills glow at night", "Feeds on fallen Parasol tassels", "Water: low · Wind: some"]},
@@ -90,6 +93,8 @@ static func build(k: String, n: Node3D, st: String, night: bool, rng: RandomNumb
 			shadefern(n, st, night, rng)
 		"hushcap":
 			hushcap(n, st, night, rng)
+		"mirrorleaf":
+			mirrorleaf(n, st, night, rng)
 
 
 ## Leaf: a tapered ellipsoid with a darker midrib, hung from `parent`'s origin along +y.
@@ -363,3 +368,32 @@ static func hushcap(n: Node3D, st: String, night: bool, rng: RandomNumberGenerat
 		Build.cyl(n, r * 0.9, r * 0.3, 0.03, gill, base + Vector3(0, h - 0.01, 0), Vector3.ZERO, 10)
 	if night and st in ["thriving", "recovering"]:
 		Build.omni(n, Vector3(0, 0.25, 0), Color(0.75, 0.6, 1.0), 0.25, 1.6)
+
+
+## Mirrorleaf: a raft of round, flat leaves on the water, each with a slit to its centre,
+## silvered on top so they mirror the sky; a pale spike stands up from the middle and
+## glows at night.
+static func mirrorleaf(n: Node3D, st: String, night: bool, rng: RandomNumberGenerator) -> void:
+	var top := tint(Color(0.5, 0.72, 0.68), st)
+	var leaf_mat := Mats.solid(top, 0.18, 0.55)
+	var rim := Mats.solid(top.darkened(0.35), 0.6)
+	var leaves := 4 + rng.randi() % 4
+	for i in leaves:
+		var a := TAU * i / leaves + rng.randf_range(-0.3, 0.3)
+		var d := 0.0 if i == 0 else rng.randf_range(0.16, 0.34)
+		var r := rng.randf_range(0.11, 0.19) * (0.6 if st == "seedling" else 1.0)
+		var holder := Node3D.new()
+		holder.position = Vector3(cos(a) * d, 0.0, sin(a) * d)
+		holder.rotation.y = rng.randf() * TAU
+		n.add_child(holder)
+		Build.cyl(holder, r, r, 0.012, leaf_mat, Vector3.ZERO, Vector3.ZERO, 16)
+		Build.cyl(holder, r * 1.02, r * 1.02, 0.006, rim, Vector3(0, -0.006, 0), Vector3.ZERO, 16)
+		# The notch: a thin dark wedge from the rim to the centre.
+		Build.box(holder, Vector3(0.012, 0.014, r), rim, Vector3(0, 0.001, r * 0.5))
+	var spike := Mats.solid(Color(0.92, 0.95, 0.88), 0.5)
+	spike.emission_enabled = true
+	spike.emission = Color(0.75, 1.0, 0.9)
+	spike.emission_energy_multiplier = 1.4 if night else 0.1
+	if st != "seedling":
+		Build.cyl(n, 0.012, 0.016, 0.22, Mats.solid(top.darkened(0.2), 0.7), Vector3(0, 0.11, 0), Vector3.ZERO, 6)
+		Build.sphere(n, 0.035, spike, Vector3(0, 0.24, 0), Vector3(0.8, 1.6, 0.8), 8)

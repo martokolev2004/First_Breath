@@ -54,6 +54,7 @@ func default_data(difficulty: String) -> Dictionary:
 		"weather": {},
 		"mine": {},
 		"canopy": {},
+		"wild": {},
 		"playtime": 0.0,
 	}
 

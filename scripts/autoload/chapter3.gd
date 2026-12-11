@@ -461,6 +461,9 @@ func tray_choices() -> Array:
 	for k in unlocked():
 		if not k in out and k != "veil":
 			out.append(k)
+	# The water plant is in the bank from Chapter 5 on (planted anywhere in the shallows).
+	if GameState.has_flag("ch5_brief") and not "mirrorleaf" in out:
+		out.append("mirrorleaf")
 	return out
 
 

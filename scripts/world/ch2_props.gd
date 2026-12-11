@@ -215,6 +215,8 @@ func _activity() -> String:
 			if ph.begins_with("Digging"):
 				return "dig"
 			return "build" if ph.begins_with("Setting") else "haul"
+		"build_bridge":
+			return "lay" if ph.begins_with("Laying") else "build"
 		"cut_channel":
 			if ph.begins_with("Cutting"):
 				return "dig"
@@ -275,7 +277,7 @@ func _update_robot(delta: float) -> void:
 	_robot_it.visible = awake
 	if not awake:
 		return
-	var target := Chapter2.ground(Works.robot_pos())
+	var target := Chapter2.ground(Works.robot_pos(), Chapter5.deck_lift(Works.robot_pos()))
 	if not _robot_init:
 		_robot_pos = target
 		_robot_init = true

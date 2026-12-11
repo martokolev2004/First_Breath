@@ -415,6 +415,12 @@ func _draw_layer(r: Rect2, scale: float, font: Font) -> void:
 						var st := str(Habitat.plants_in(p)[k]["state"])
 						if st in ["dry", "stressed"]:
 							draw_arc(mp, pr + 3, 0, TAU, 20, UITheme.WARN, 2.0)
+			# Wild plots between and round the patches.
+			for pl: Dictionary in Wild.plots():
+				var wp := _to_map(r, Vector3(float(pl["x"]), 0, float(pl["z"])))
+				var wc := float(pl["cov"])
+				var col := Color(0.55, 0.9, 0.85, 0.4 + 0.5 * wc) if Wild.aquatic(str(pl["k"])) else Color(0.3, 0.85, 0.4, 0.3 + 0.5 * wc)
+				draw_circle(wp, maxf(Wild.PLOT_R * scale * 1.6 * sqrt(wc), 1.5), col)
 		"water":
 			for p in Habitat.PATCH_ORDER:
 				var mp := _to_map(r, Vector3(Habitat.patch_pos(p).x, 0, Habitat.patch_pos(p).y))

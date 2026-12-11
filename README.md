@@ -301,10 +301,20 @@ and do not grow at night but dry out more slowly, and planting is only possible 
 5. **The spillway**: The Meridian calls about the full lake. [E] at the spillway site south of the
    lake orders the channel (4 plates). Once cut, water above the first lake's target runs down
    into the **second lake** in the lower hollow; Low Grove, Bend Grove and Low Shore get damp.
+   The channel follows a dry runnel from under the first lake, through the gate, down into the
+   hollow. Its current is strong: E-1 driving into it is pushed downstream and loses control for a
+   moment, and the heavy unit cannot cross it at all. **[E] at the bridge stakes** orders a
+   ferrolite **bridge** (3 plates), wide enough for the heavy unit too.
 6. **Shade and understorey**: a grown Parasol casts shade. Then **Shadefern** and **Hushcap**
    can be raised; they only grow under trees. A Spire shelters its neighbours from wind.
 7. **Green the valley** to 50% (the objective shows the share), then report to the Meridian.
    **Chapter 5 complete.**
+
+**Free planting and wild growth (from chapter 5 on).** With a sapling tray in hand, [E] on open
+ground plants it right there (not only at flags); the prompt says how well it will do. **Mirrorleaf**,
+a floating water plant, goes into the shallows of either lake wherever E-1 stands. Planted spots
+and green patches seed new plots around them over the days, so patches creep outwards and slowly
+join up. Trees still need a pit at a grove flag; they grow over weeks, from sapling to full crown.
 
 If E-1 ever gets wedged somewhere: **Esc → "Stuck? Move E-1 to a safe spot"** puts it back at the
 ramp foot (or the cave entry / the start spot aboard). Nothing else changes.

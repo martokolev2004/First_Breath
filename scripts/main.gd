@@ -204,6 +204,7 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	player.camera = camera
 	player.interact_pressed.connect(_on_interact)
 	player.interact_blocked.connect(_on_interact_blocked)
+	player.interact_ground.connect(_on_interact_ground)
 	var spawn_data: Dictionary = world.get_spawn(spawn)
 	var pos: Vector3 = spawn_data["pos"]
 	var yaw: float = spawn_data["yaw"]
@@ -364,6 +365,23 @@ func _deny(name_text: String, reason: String) -> void:
 	Audio.play("deny", -6.0)
 	if player != null:
 		player.model.react("fail")
+
+
+## [E] on open ground: plant the carried tray sapling here (Chapter 5 on), else nothing.
+func _on_interact_ground(at: Vector2) -> void:
+	if mode != Mode.PLAY:
+		return
+	if Wild.prompt_at(at).is_empty():
+		_on_interact_blocked("Nothing to use here.")
+		return
+	var r := Wild.plant_here(at)
+	if not bool(r.get("ok", false)):
+		_on_interact_blocked(str(r.get("reason", "")))
+		return
+	Audio.play("confirm", -8.0)
+	player.model.deploy_tool(1.0)
+	player.model.react("happy")
+	ui.hud.show_info("Planted", str(r["info"]))
 
 
 func _on_interact_blocked(msg: String) -> void:

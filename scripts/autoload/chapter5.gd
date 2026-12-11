@@ -18,6 +18,8 @@ const FIRST_TREE := "ch5_first_tree"
 const CHANNEL_TALK := "ch5_channel_brief"
 const CHANNEL := "ch5_channel_built"
 const LAKE2 := "ch5_second_lake"
+const BRIDGE := "ch5_bridge_built"
+const SWEPT := "ch5_swept"
 const SHADE := "ch5_first_shade"
 const UNDER := "ch5_understorey"
 const GOAL_MET := "ch5_goal_met"
@@ -39,6 +41,12 @@ const LAKE2_TARGET := 200.0
 const FLOW := 3.0  # m³ per game minute through the open spillway
 const PIT_COST := {"plate": 1}
 const CHANNEL_COST := {"plate": 4}
+## A ferrolite bridge over the spillway, wide enough for the heavy unit.
+const BRIDGE_COST := {"plate": 3}
+const BRIDGE_U := 0.42  # how far down the channel it crosses
+const BRIDGE_HALF_W := 1.75  # half the deck's width (along the channel)
+const BRIDGE_HALF_L := 4.3  # half its length, ramps included (across the channel)
+const BRIDGE_DECK := 1.7  # half the level span over the channel
 const SHADE_AT := 0.3  # tree cover at which a grove gives shade
 const GOAL := 50.0  # % of the whole valley's survey ground
 
@@ -141,7 +149,7 @@ func lake2_level() -> float:
 
 func water_depth2(p: Vector2) -> float:
 	var lv := lake2_level()
-	if lv == -INF or p.distance_to(LOWER) > Terrain.LOWER_R + 2.0:
+	if lv == -INF or Terrain.lower_dist(p) > 1.1:
 		return 0.0
 	return maxf(lv - Terrain.height(p.x, p.y), 0.0)
 
@@ -210,6 +218,8 @@ func pit_job(p: String) -> Dictionary:
 
 ## Why species k cannot go in at patch p (trees need a pit, understorey needs shade), or "".
 func plant_problem(p: String, k: String) -> String:
+	if Wild.aquatic(k):
+		return "%s is a water plant: plant it in the shallows of a lake, not at a flag." % Habitat.species_name(k)
 	if k in TREES and not has_pit(p):
 		if p in GROVES and f(BRIEF):
 			return "Trees need a planting pit: [E] here orders one."
@@ -228,6 +238,107 @@ static func channel_points() -> Array[Vector2]:
 		var t := float(i) / 8.0
 		pts.append(GATE.lerp(CHANNEL_END, t) + Vector2(sin(t * PI * 2.0) * 0.6, 0.0))
 	return pts
+
+
+## The whole water course as built: from under the first lake's surface, through the gate,
+## down the cut line, and on down the hollow's bank to near its floor (the lower part goes
+## under the second lake as it fills).
+static func flume_points() -> Array[Vector2]:
+	var pts: Array[Vector2] = []
+	# Intake under the first lake's surface, down the runnel to the gate.
+	var a: Vector2 = Terrain.GULLY[0]
+	pts.append(a); pts.append(a.lerp(GATE, 0.5))
+	pts.append_array(channel_points())
+	var down := (LOWER - CHANNEL_END).normalized()
+	var reach := CHANNEL_END.distance_to(LOWER) - 2.5
+	for i in range(1, 5):
+		pts.append(CHANNEL_END + down * reach * float(i) / 4.0)
+	return pts
+
+
+## Closest point on the flume to q: [point, distance, direction of flow there, index].
+static func flume_nearest(q: Vector2) -> Array:
+	var pts := flume_points()
+	var best := [pts[0], INF, Vector2.DOWN, 0]
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
+		var ab := b - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var c := a + ab * t
+		var dd := q.distance_to(c)
+		if dd < float(best[1]):
+			best = [c, dd, ab.normalized(), i]
+	return best
+
+
+## The bridge's centre and the channel's downstream direction there.
+static func bridge_at() -> Array:
+	return along(channel_points(), BRIDGE_U)
+
+
+## Height of the bridge deck's walking surface at its centre.
+static func bridge_deck_y() -> float:
+	var at := bridge_at()
+	var c: Vector2 = at[0]
+	var dir: Vector2 = at[1]
+	var across := Vector2(-dir.y, dir.x)
+	var top := -INF
+	for k in range(-4, 5):
+		var q := c + across * float(k) * 0.5
+		top = maxf(top, Terrain.height(q.x, q.y))
+	return top + 0.62
+
+
+## [along the channel, across it] of p in the bridge's frame.
+static func bridge_local(p: Vector2) -> Vector2:
+	var at := bridge_at()
+	var dir: Vector2 = at[1]
+	var d: Vector2 = p - (at[0] as Vector2)
+	return Vector2(d.dot(dir), d.dot(Vector2(-dir.y, dir.x)))
+
+
+## How far above the ground a machine stands at p when it is on the bridge (0 elsewhere).
+func deck_lift(p: Vector2) -> float:
+	if not f(BRIDGE):
+		return 0.0
+	var l := bridge_local(p)
+	if absf(l.x) > BRIDGE_HALF_W + 0.4 or absf(l.y) > BRIDGE_HALF_L:
+		return 0.0
+	var g := Terrain.height(p.x, p.y)
+	var deck := bridge_deck_y()
+	var y := deck
+	if absf(l.y) > BRIDGE_DECK:
+		var at := bridge_at()
+		var dir: Vector2 = at[1]
+		var end: Vector2 = (at[0] as Vector2) + Vector2(-dir.y, dir.x) * signf(l.y) * BRIDGE_HALF_L
+		y = lerpf(deck, Terrain.height(end.x, end.y), (absf(l.y) - BRIDGE_DECK) / (BRIDGE_HALF_L - BRIDGE_DECK))
+	return maxf(y - g, 0.0)
+
+
+func on_bridge(p: Vector2) -> bool:
+	if not f(BRIDGE):
+		return false
+	var l := bridge_local(p)
+	return absf(l.x) < BRIDGE_HALF_W + 0.3 and absf(l.y) < BRIDGE_HALF_L
+
+
+## The spillway's pull on whatever drives into it at p: [push (m/s), true if in the water].
+## Downstream and toward the nearer bank, so E-1 is washed out a little lower down.
+func current_at(p: Vector2) -> Array:
+	if not active() or not f(CHANNEL) or on_bridge(p):
+		return [Vector2.ZERO, false]
+	var nr := flume_nearest(p)
+	if float(nr[1]) > 0.95 or int(nr[3]) <= 2:
+		return [Vector2.ZERO, false]
+	if lake2_level() != -INF and Terrain.height(p.x, p.y) < lake2_level():
+		return [Vector2.ZERO, false]
+	var down: Vector2 = nr[2]
+	var out: Vector2 = p - (nr[0] as Vector2)
+	if out.length() < 0.05:
+		out = Vector2(-down.y, down.x)
+	var push := down * 1.5 + out.normalized() * 1.6
+	return [push, true]
 
 
 ## Point and heading at fraction u (0..1) of the way along a polyline.
@@ -378,6 +489,8 @@ func handles(id: String) -> bool:
 			return true
 		"spillway":
 			return f(CHANNEL_TALK)
+		"bridge_site":
+			return f(CHANNEL)
 	if id.begins_with("patch_"):
 		var p := id.substr(6)
 		if not Habitat.PATCHES.has(p) or Weather.flag_broken(p):
@@ -413,6 +526,12 @@ func prompt(id: String) -> String:
 			if Works.has_open("cut_channel"):
 				return "Spillway: %s" % Works.job_status(Works.find_job("cut_channel"))
 			return "Order the spillway channel (plate ×%d)" % int(CHANNEL_COST["plate"])
+		"bridge_site":
+			if f(BRIDGE):
+				return "Spillway bridge"
+			if Works.has_open("build_bridge"):
+				return "Bridge: %s" % Works.job_status(Works.find_job("build_bridge"))
+			return "Order a bridge over the spillway (plate ×%d)" % int(BRIDGE_COST["plate"])
 	return "Interact"
 
 
@@ -449,6 +568,8 @@ func act(id: String, _args: Dictionary = {}) -> Dictionary:
 			return _glass_spot()
 		"spillway":
 			return _spillway()
+		"bridge_site":
+			return _bridge()
 	return {"ok": false, "reason": "Nothing to do here."}
 
 
@@ -517,6 +638,22 @@ func _spillway() -> Dictionary:
 	return {"ok": true, "anim": "tool", "info": "Spillway ordered. The heavy unit cuts the channel to the lower hollow and lines it with plate ×%d." % int(CHANNEL_COST["plate"])}
 
 
+func _bridge() -> Dictionary:
+	if f(BRIDGE):
+		return {"ok": true, "info": "Ferrolite bridge over the spillway: E-1 and the heavy unit both cross here."}
+	if Works.has_open("build_bridge"):
+		return {"ok": true, "info": "Bridge: %s." % Works.job_status(Works.find_job("build_bridge"))}
+	var miss := Works.missing_text(BRIDGE_COST)
+	if miss != "":
+		return {"ok": false, "reason": "Short of %s. Cast plates at the foundry (plates mould)." % miss}
+	var at := bridge_at()
+	var across := Vector2(-(at[1] as Vector2).y, (at[1] as Vector2).x)
+	var stand: Vector2 = (at[0] as Vector2) + across * 5.6
+	Works.queue("build_bridge", stand, BRIDGE_COST, {"face": atan2(across.x, across.y)})
+	Mission.autosave_requested.emit("order_bridge")
+	return {"ok": true, "anim": "tool", "info": "Bridge ordered. The heavy unit sets two abutments and lays a ferrolite deck over the channel (plate ×%d)." % int(BRIDGE_COST["plate"])}
+
+
 func on_job_started(_j: Dictionary) -> void:
 	pass
 
@@ -537,7 +674,14 @@ func on_job_done(j: Dictionary) -> void:
 			if _raise(CHANNEL):
 				say("VESTA", "Spillway open. What the first lake holds over its target runs down to the lower hollow.")
 				say("E-1", "Listen. The water is talking to the plates on the way down.", "explorer")
+			Works.invalidate_paths()
 			Mission.autosave_requested.emit("channel")
+		"build_bridge":
+			if _raise(BRIDGE):
+				say("VESTA", "Bridge over the spillway done: ferrolite deck, rated for the heavy unit.")
+				say("E-1", "Dry treads all the way across. I could get used to this.", "explorer")
+			Works.invalidate_paths()
+			Mission.autosave_requested.emit("bridge")
 
 
 ## Called by Chapter3 when tray seedlings go into the ground.
@@ -594,7 +738,7 @@ func complete_dialogue(id: String) -> void:
 				if not k in unl:
 					unl.append(k)
 			GameState.add_journal("radio_ch5_brief", "radio", "Meridian: trees", transcript.strip_edges())
-			Mission.toast.emit("Tree saplings in the seed bank. Three grove sites marked on the map [M].", "info")
+			Mission.toast.emit("Tree saplings and the water plant Mirrorleaf in the seed bank. Three grove sites marked on the map [M]. Saplings can now go on open ground too: [E] where you stand.", "info")
 		"ch5_channel":
 			if not _raise(CHANNEL_TALK):
 				return
@@ -746,7 +890,7 @@ func on_scan(origin: Vector3, scene: String) -> String:
 	var p := Vector2(origin.x, origin.z)
 	if p.distance_to(GLASS_SPOT) < 6.0:
 		return "Clear, silica-rich grass at the waterline. Not from the seed bank. Native." if f(GLASS_STUDIED) else "Glassy blades at the waterline. Living, and not on any planting record."
-	if p.distance_to(LOWER) < Terrain.LOWER_R + 4.0:
+	if Terrain.lower_dist(p) < 1.2:
 		return "Lower hollow. Second lake: %d m³ (target %d)." % [int(lake2()), int(LAKE2_TARGET)] if f(CHANNEL) else "Lower hollow, about three metres below the first lake's floor. Dry."
 	if f(CHANNEL_TALK) and p.distance_to(GATE) < 6.0:
 		return "Spillway: %s." % ("open, %.1f m³/min" % float(c()["flow"]) if f(CHANNEL) else "not cut yet")
@@ -765,6 +909,21 @@ func path_blockers() -> Array:
 	var out := []
 	if active() and lake2() > 5.0:
 		out.append({"pos": LOWER, "r": maxf(lake2_radius() - 0.5, 1.0), "name": "the second lake"})
+	if active() and f(CHANNEL):
+		# The spillway is a wall for the machines, except at the bridge.
+		var pts := flume_points()
+		var bc: Vector2 = bridge_at()[0]
+		for i in range(1, pts.size()):
+			var a := pts[i - 1]
+			var b := pts[i]
+			var steps := maxi(int(a.distance_to(b) / 1.2), 1)
+			for k in steps:
+				var q := a.lerp(b, float(k) / steps)
+				if f(BRIDGE) and q.distance_to(bc) < 3.4:
+					continue
+				if Works.water_depth(q) > 0.2:
+					continue
+				out.append({"pos": q, "r": 0.5, "name": "the spillway"})
 	return out
 
 

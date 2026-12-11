@@ -50,6 +50,7 @@ const SPECIES := {
 	"spire": {"name": "Spire", "need": 0.38, "wind": 0.85, "rate": 0.002, "cap": 0.6, "demand": 1.2, "spreads": false, "tree": true},
 	"glassgrass": {"name": "Glassgrass", "need": 0.3, "wind": 0.8, "rate": 0.0034, "cap": 0.8, "demand": 0.5, "spreads": true, "native": true},
 	"shadefern": {"name": "Shadefern", "need": 0.4, "wind": 0.6, "rate": 0.0028, "cap": 0.6, "demand": 0.9, "spreads": true, "shade": true},
+	"mirrorleaf": {"name": "Mirrorleaf", "need": 0.0, "wind": 0.8, "rate": 0.003, "cap": 0.75, "demand": 0.0, "spreads": true, "aquatic": true},
 	"hushcap": {"name": "Hushcap", "need": 0.34, "wind": 0.62, "rate": 0.0022, "cap": 0.45, "demand": 0.5, "spreads": true, "shade": true},
 }
 
@@ -225,7 +226,12 @@ func greenery_percent(list: Array = CH3_PATCHES) -> float:
 
 ## Chapter 5's measure: the whole valley's survey ground, groves and second lake included.
 func valley_percent() -> float:
-	return greenery_percent(PATCH_ORDER)
+	var total := 0.0
+	for p in PATCH_ORDER:
+		var r := float(PATCHES[p]["r"])
+		total += PI * r * r
+	# Wild plots between and round the patches count too.
+	return minf((greenery_area(PATCH_ORDER) + Wild.green_area()) / maxf(total, 1.0) * 100.0, 100.0)
 
 
 ## Shade a tree casts on its patch: its cover (0 when there is no tree).
@@ -570,6 +576,7 @@ func _tick(dt: float) -> void:
 				if roll < chance and unsuitable(q, k) == "":
 					add_plant(q, k, "spread", 0.03)
 					(d["spread"] as Array).append([q, k, GameState.clock()])
+	Wild.tick(dt)
 	Chapter5.after_growth()
 	if over_capacity() and not bool(d["warned_capacity"]):
 		d["warned_capacity"] = true

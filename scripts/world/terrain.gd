@@ -14,6 +14,10 @@ const BASIN := Vector2(26, 24)
 const LOWER := Vector2(30, 63)
 const LOWER_R := 16.0
 const LOWER_DEPTH := 2.6
+## Dry runnel from the first basin, through its southern rim, down to the lower hollow:
+## the spillway (Chapter 5) is cut along it.
+const GULLY := [Vector2(28.3, 31.6), Vector2(30.0, 37.0), Vector2(30.7, 45.0), Vector2(30.5, 54.5), Vector2(30.3, 58.0)]
+const GULLY_FLOOR := [-0.26, -0.32, -0.38, -0.48, -1.4]
 const MESA := Vector2(52, -48)
 const MESA_TOP := 5.5
 const MESA_R := 8.8
@@ -230,7 +234,21 @@ static func height(x: float, z: float) -> float:
 	# above (the plateau floor in particular) fills it back in.
 	var db := p.distance_to(BASIN)
 	h -= 2.4 * (1.0 - smoothstep(0.0, 17.0, db))
-	h -= LOWER_DEPTH * (1.0 - smoothstep(0.0, LOWER_R, p.distance_to(LOWER)))
+	# The runnel: a flat floor about three metres wide with sloping sides, only ever cutting.
+	var gd := INF
+	var gf := 0.0
+	for gi in GULLY.size() - 1:
+		var gs := seg(p, GULLY[gi], GULLY[gi + 1])
+		if gs.x < gd:
+			gd = gs.x
+			gf = lerpf(GULLY_FLOOR[gi], GULLY_FLOOR[gi + 1], gs.y)
+	if gd < 5.0:
+		h = minf(h, gf + maxf(gd - 1.5, 0.0) * 0.6 + n.get_noise_2d(x * 2.0, z * 2.0) * 0.04)
+	# The lower hollow: its floor is levelled first (so the shoreline at any water level is
+	# one smooth lobed curve instead of the dune noise), then dished.
+	var ld := lower_dist(p)
+	h = lerpf(h, -0.2 + n.get_noise_2d(x * 1.5, z * 1.5) * 0.06, 1.0 - smoothstep(0.4, 0.95, ld))
+	h -= LOWER_DEPTH * (1.0 - smoothstep(0.0, 1.0, ld))
 
 	# Hollow in front of the cavity mouth: the ground dips toward the opening and runs
 	# on down under the rock outcrop.
@@ -240,6 +258,17 @@ static func height(x: float, z: float) -> float:
 		var v := cm.dot(Vector2(-_cave_f.y, _cave_f.x))
 		h -= 1.4 * (1.0 - smoothstep(1.0, 2.7, absf(v))) * smoothstep(-3.8, 0.6, u) * (1.0 - smoothstep(3.5, 5.5, u))
 	return h
+
+
+## The lower hollow is not round: a lobed bowl (wider to the west, narrower where the
+## spillway comes in from the north). 0 at its centre, 1 at its rim.
+static func lower_shape(a: float) -> float:
+	return 1.0 + 0.14 * sin(2.0 * a + 4.9) + 0.08 * sin(3.0 * a + 5.0) + 0.04 * sin(5.0 * a + 0.3)
+
+
+static func lower_dist(p: Vector2) -> float:
+	var d := p - LOWER
+	return d.length() / (LOWER_R * lower_shape(atan2(d.y, d.x)))
 
 
 static func slope_at(x: float, z: float) -> float:

@@ -303,7 +303,13 @@ func _update_prompt() -> void:
 		return
 	var it := p.focus
 	if it == null:
-		_prompt_panel.visible = false
+		var free: Dictionary = {} if p.indoor else Wild.prompt_at(Vector2(p.global_position.x, p.global_position.z))
+		if free.is_empty():
+			_prompt_panel.visible = false
+			return
+		_prompt.text = ("[E] %s" % short_text(str(free["text"]))) if bool(free["ok"]) else short_text(str(free["text"]))
+		_prompt.add_theme_color_override("font_color", UITheme.AMBER if bool(free["ok"]) else UITheme.DIM)
+		_prompt_panel.visible = true
 		return
 	var reason := Mission.availability(it.action_id)
 	var text := ""
