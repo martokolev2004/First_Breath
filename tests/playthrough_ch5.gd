@@ -30,7 +30,7 @@ func plant(p: String) -> bool:
 	if Chapter3.tree_pot() == "rover":  # R-2 is led along with the pot
 		Habitat.set_rover_pos(Habitat.patch_pos(p) + Vector2(2.0, 1.0))
 		Habitat.rover()["goto"] = []
-		Habitat.rover()["follow"] = true
+		Habitat.rover()["follow"] = false  # parked beside the flag while E-1 plants
 	var why := Mission.availability("patch_" + p)
 	if why != "":
 		print("     ", p, ": ", why, " | prompt: ", Mission.prompt("patch_" + p))
