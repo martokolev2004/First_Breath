@@ -21,7 +21,9 @@ func tray(k: String) -> bool:
 		return false
 	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2.0, 0.0))
 	Habitat.rover()["goto"] = []
-	return act_ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray()
+	var ok := act_ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray()
+	await secs(9.0)  # R-2 drives up to the pad and its arm lifts the pot
+	return ok
 
 
 func plant(p: String) -> bool:
