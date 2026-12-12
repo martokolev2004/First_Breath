@@ -13,11 +13,19 @@ func tray(k: String) -> bool:
 	if not bool(r.get("ok", false)):
 		print("     lab ", k, ": ", r.get("reason", ""))
 		return false
-	await fast(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	return act_ok("lab") and Chapter3.carrying_tray()
+	await fast(func() -> bool: return not Chapter3.tray_growing(), 400.0)
+	if not Chapter3.potted(k):
+		return act_ok("lab") and Chapter3.carrying_tray()
+	# Trees are potted in the lab; the pot goes to the cargo pad and R-2 picks it up there.
+	if not (act_ok("lab") and Chapter3.tree_pot() == "pad"):
+		return false
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2.0, 0.0))
+	return act_ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray()
 
 
 func plant(p: String) -> bool:
+	if Chapter3.tree_pot() == "rover":  # R-2 is led along with the pot
+		Habitat.set_rover_pos(Habitat.patch_pos(p) + Vector2(2.0, 1.0))
 	var why := Mission.availability("patch_" + p)
 	if why != "":
 		print("     ", p, ": ", why, " | prompt: ", Mission.prompt("patch_" + p))
