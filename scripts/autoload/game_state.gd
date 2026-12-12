@@ -38,6 +38,8 @@ func default_data(difficulty: String) -> Dictionary:
 		"difficulty": difficulty,
 		"clock": START_CLOCK,
 		"rng_seed": "4471",
+		# Names this playthrough's picture folder (the seed above is the same for every game).
+		"campaign_id": "%x%x" % [Time.get_unix_time_from_system() as int, randi() % 0xffff],
 		"rng_state": "",
 		"flags": {},
 		"player": {"scene": "interior", "spawn": "start", "pos": [], "yaw": 0.0},

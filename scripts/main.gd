@@ -101,6 +101,13 @@ func _run_snaps() -> void:
 			if (lb as Label3D).visible:
 				(lb as Label3D).visible = false
 				hidden.append(lb)
+		Interactable.photo = true
+		var rings: Array[Node3D] = []
+		for it in get_tree().get_nodes_in_group("interactables"):
+			var rg: Node3D = (it as Interactable)._ring
+			if rg != null and rg.visible:
+				rg.visible = false
+				rings.append(rg)
 		if cam != null:
 			cam.make_current()
 		await RenderingServer.frame_post_draw
@@ -113,6 +120,10 @@ func _run_snaps() -> void:
 		for lb in hidden:
 			if is_instance_valid(lb):
 				lb.visible = true
+		Interactable.photo = false
+		for rg in rings:
+			if is_instance_valid(rg) and (rg.get_parent() as Interactable)._focused:
+				rg.visible = true
 		ui.visible = true
 		if img != null and not img.is_empty():
 			Snapshots.save(id, img, style == "eye")

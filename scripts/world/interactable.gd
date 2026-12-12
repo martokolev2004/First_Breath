@@ -52,9 +52,13 @@ func _ready() -> void:
 	_beam.visible = false
 
 
+## True while E-1 takes an archive picture: rings stay out of it.
+static var photo := false
+
+
 func set_focused(on: bool) -> void:
 	_focused = on
-	_ring.visible = on
+	_ring.visible = on and not photo
 
 
 func flash_scan() -> void:

@@ -8,7 +8,7 @@ const H := 360
 
 
 static func dir() -> String:
-	return "user://snaps/%s" % str(GameState.data.get("rng_seed", "none"))
+	return "user://snaps/%s" % str(GameState.data.get("campaign_id", "legacy"))
 
 
 static func path(id: String) -> String:
