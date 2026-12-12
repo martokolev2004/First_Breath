@@ -20,16 +20,22 @@ func tray(k: String) -> bool:
 	if not (act_ok("lab") and Chapter3.tree_pot() == "pad"):
 		return false
 	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2.0, 0.0))
+	Habitat.rover()["goto"] = []
 	return act_ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray()
 
 
 func plant(p: String) -> bool:
 	if Chapter3.tree_pot() == "rover":  # R-2 is led along with the pot
 		Habitat.set_rover_pos(Habitat.patch_pos(p) + Vector2(2.0, 1.0))
+		Habitat.rover()["goto"] = []
+		Habitat.rover()["follow"] = true
 	var why := Mission.availability("patch_" + p)
 	if why != "":
 		print("     ", p, ": ", why, " | prompt: ", Mission.prompt("patch_" + p))
-	return await use_patch(p)
+	var ok: bool = await use_patch(p)
+	if Chapter3.tree_pot() == "rover":
+		print("     still potted after ", p, ": ", Mission.availability("patch_" + p), " rover ", Habitat.rover_pos(), " ", Habitat.rover()["state"])
+	return ok
 
 
 func _route() -> void:

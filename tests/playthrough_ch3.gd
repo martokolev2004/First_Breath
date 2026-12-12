@@ -160,6 +160,8 @@ func _route() -> void:
 	await use_patch("south")
 	# The flag is raised by the chapter's periodic check (and the branches may still be going in).
 	await fast(func() -> bool: return flag(Chapter3.BRANCHES), 60.0)
+	if not flag(Chapter3.BRANCHES):
+		print("     branches: sites ", Chapter3.starter_sites(), " inlet ", Habitat.has_branch("inlet"), " south ", Habitat.has_branch("south"), " | ", Mission.availability("patch_inlet"), " | ", Mission.prompt("patch_inlet"), " | ", Mission.prompt("patch_south"))
 	check(flag(Chapter3.BRANCHES), "drip branches connected")
 	await wide(Habitat.MANIFOLD + Vector2(2, 6), 20.0)
 	await shot("c3_06_manifold")
