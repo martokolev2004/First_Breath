@@ -229,6 +229,8 @@ func tend_weather() -> void:
 			Weather.clear_sand(int(k))
 		for p in Weather.broken().duplicate():
 			Weather.fix_flag(str(p))
+		if Chapter4.drift_sanded():
+			Chapter4.m()["sand"] = false
 		for p in Weather.covers_out().duplicate():
 			Weather.uncover(str(p))
 		if Weather.pump_held():
@@ -1140,8 +1142,14 @@ func _raise_tray(k: String) -> bool:
 	if not bool(r.get("ok", false)):
 		print("        (lab ", k, ": ", r.get("reason", ""), ")")
 		return false
-	run_until(func() -> bool: return not Chapter3.tray_growing(), 120.0)
-	return _ok("lab") and Chapter3.carrying_tray()
+	run_until(func() -> bool: return not Chapter3.tray_growing(), 400.0)
+	if not Chapter3.potted(k):
+		return _ok("lab") and Chapter3.carrying_tray()
+	# Trees: potted in the lab, sent to the cargo pad, loaded onto R-2 there.
+	if not (_ok("lab") and Chapter3.tree_pot() == "pad" and not Chapter3.carrying_tray()):
+		return false
+	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2.0, 0.0))
+	return _ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray() and str(Habitat.rover()["cargo"]) == "tree"
 
 
 ## The running spillway shoves E-1 downstream; a ferrolite bridge carries both E-1 and the
@@ -1221,12 +1229,19 @@ func _chapter5() -> void:
 	check(Mission.prompt("patch_grove_west").begins_with("Order a planting pit"), "grove flag offers a pit")
 	check(_ok("patch_grove_west") and Works.has_open("dig_pit"), "pit ordered")
 	check(run_until(func() -> bool: return Chapter5.has_pit("grove_west"), 200.0), "the heavy unit digs the pit")
-	check(_raise_tray("parasol"), "a Parasol sapling raised in the lab")
+	var tc0 := GameState.clock()
+	check(_raise_tray("parasol"), "a Parasol sapling raised in the lab, potted and loaded onto R-2")
+	check(GameState.clock() - tc0 >= Chapter3.SAPLING_MINUTES["parasol"] - 1.0, "a tree sapling takes hours, not minutes (%.0f min)" % (GameState.clock() - tc0))
 	check(Mission.prompt("patch_grove_low").begins_with("Order a planting pit"), "no pit at Low Grove: [E] orders one instead of planting")
 	r = Mission.act("patch_inlet")
 	check(not bool(r["ok"]) and str(r["reason"]).contains("pit"), "trees refuse ground without a pit: %s" % r.get("reason", ""))
 	_day()
+	Habitat.set_rover_pos(Habitat.patch_pos("grove_west") + Vector2(20.0, 0.0))
+	r = Mission.act("patch_grove_west")
+	check(not bool(r["ok"]) and str(r["reason"]).contains("R-2"), "a potted tree waits for R-2 to bring it: %s" % r.get("reason", ""))
+	Habitat.set_rover_pos(Habitat.patch_pos("grove_west") + Vector2(2.0, 1.0))
 	check(_ok("patch_grove_west") and Habitat.plants_in("grove_west").has("parasol") and GameState.has_flag(Chapter5.FIRST_TREE), "Parasol planted in the West Grove pit")
+	check(str(Habitat.rover()["cargo"]) == "" and Chapter3.tree_pot() == "", "R-2's bed is empty again after planting")
 	check(Habitat.unsuitable("grove_west", "parasol") != "", "West Grove is too dry for a Parasol without drip water (%s)" % Habitat.unsuitable("grove_west", "parasol"))
 	check(Habitat.connect_branch("grove_west") == "", "drip branch to the West Grove")
 	check(Habitat.unsuitable("grove_west", "parasol") == "", "with drip water the Parasol is fine (%s; supply %.2f, demand %.1f of %.1f)" % [
@@ -1270,12 +1285,14 @@ func _chapter5() -> void:
 	check(_raise_tray(tray_k), "a Spire sapling raised")
 	_day()
 	var e0 := Habitat.exposure("grove_bend")
+	Habitat.set_rover_pos(Habitat.patch_pos("grove_bend") + Vector2(2.0, 1.0))
 	_ok("patch_grove_bend")
 	(Habitat.plant("grove_bend", "spire") as Dictionary)["cov"] = 0.4
 	check(Habitat.exposure("grove_bend") < e0, "a Spire breaks the wind (%.2f -> %.2f)" % [e0, Habitat.exposure("grove_bend")])
 
 	print("-- chapter 5: half the valley")
-	check(str(Mission.objective()["title"]).begins_with("Green the valley"), "goal: green the valley (%s)" % Mission.objective()["title"])
+	_calm()
+	check(str(Mission.objective()["title"]).begins_with("Green the valley"), "goal: green the valley (%s %s)" % [Mission.objective()["title"], Weather.repairs()])
 	check(not GameState.has_flag(Chapter5.GOAL_MET), "not yet at %.0f%% (%.0f%%)" % [Chapter5.GOAL, Chapter5.valley_percent()])
 	for p in Habitat.PATCH_ORDER:
 		if Habitat.total_cov(p) < 0.55:
@@ -1342,12 +1359,16 @@ func _wild() -> void:
 	check(cat_missing.is_empty(), "every tray species can be picked in the lab catalogue (missing: %s)" % ", ".join(cat_missing))
 	check(_raise_tray("stiltpalm"), "a Stiltpalm raised in the tray")
 	_day()
+	Habitat.set_rover_pos(Habitat.patch_pos("dunes") + Vector2(2.0, 1.0))
 	r = Mission.act("patch_dunes")
 	check(bool(r["ok"]) and Habitat.plants_in("dunes").has("stiltpalm") and GameState.has_flag(Chapter5.FIRST_PALM), "Stiltpalm planted at the Far Dunes flag, no pit: %s" % r.get("info", r.get("reason", "")))
 	check(_raise_tray("stiltpalm"), "a second Stiltpalm raised")
 	var sand_spot := _free_spot("stiltpalm", Vector2(74, 40), 0.0, 8.0)
 	check(sand_spot != Vector2.INF and Wild.env(sand_spot)["far"], "bare sand far from any water takes a palm (%s)" % sand_spot)
 	check(Wild.problem(sand_spot + Vector2(1.0, 1.0), "dewfan") != "", "the same sand refuses a Dewfan (%s)" % Wild.problem(sand_spot + Vector2(1.0, 1.0), "dewfan"))
+	Habitat.set_rover_pos(sand_spot + Vector2(30.0, 0.0))
+	check(Wild.prompt_at(sand_spot).get("text", "").contains("R-2"), "open sand waits for R-2 with the palm pot")
+	Habitat.set_rover_pos(sand_spot + Vector2(2.0, 1.5))
 	r = Wild.plant_here(sand_spot)
 	check(bool(r["ok"]) and Wild.count("stiltpalm") == 1, "Stiltpalm planted in open sand: %s" % r.get("info", r.get("reason", "")))
 	check(Wild.problem(sand_spot + Vector2(2.0, 0.0), "stiltpalm").contains("close"), "palms keep their distance")
@@ -1363,6 +1384,11 @@ func _wild() -> void:
 		run_until(func() -> bool: return false, 1440.0)
 		tend_weather()
 	check(Wild.count() > n0 + 4, "wild plots spread on their own (%d -> %d)" % [n0, Wild.count()])
+	for day in 10:  # a chance roll per step: give the water plant a few more days if needed
+		if Wild.count("mirrorleaf") > 1:
+			break
+		run_until(func() -> bool: return false, 1440.0)
+		tend_weather()
 	check(Wild.count("mirrorleaf") > 1, "Mirrorleaf spreads along the shore (%d)" % Wild.count("mirrorleaf"))
 	check(float(palm_pl["cov"]) > palm_c0 * 3.0 and str(palm_pl["state"]) != "dry", "the palm in bare sand grows without water (%.2f -> %.2f)" % [palm_c0, float(palm_pl["cov"])])
 	check(Habitat.cov("dunes", "stiltpalm") > dune_c0, "the Far Dunes palm grows (%.2f -> %.2f)" % [dune_c0, Habitat.cov("dunes", "stiltpalm")])

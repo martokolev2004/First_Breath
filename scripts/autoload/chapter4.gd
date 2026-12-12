@@ -681,7 +681,7 @@ func _chute() -> Dictionary:
 		return {"ok": false, "reason": "R-2's bed is full. Unload it first."}
 	if not Habitat.rover_near(CHUTE, 7.0):
 		return {"ok": false, "reason": "Bring R-2 here ([R] calls it to follow you): the chute pours ore onto its bed."}
-	if str(Habitat.rover()["cargo"]) == "veil" or Chapter3.parts_in("rover") > 0:
+	if str(Habitat.rover()["cargo"]) in ["veil", "tree"] or Chapter3.parts_in("rover") > 0:
 		return {"ok": false, "reason": "R-2's bed is in use. Unload it at the cargo pad first."}
 	var n := mini(chute(), ROVER_LOAD - rover_ore())
 	m()["chute"] = chute() - n

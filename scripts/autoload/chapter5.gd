@@ -777,7 +777,15 @@ func side_objectives() -> Array:
 			t = "Cast plates for a spillway bridge (%d of %d)" % [inv("plate"), int(BRIDGE_COST["plate"])]
 		out.append({"title": t, "done": false})
 	if "stiltpalm" in Chapter3.tray_choices() and not f(FIRST_PALM):
-		out.append({"title": "Optional: plant a Stiltpalm in the Far Dunes sand", "done": false})
+		var pt := "Optional: plant a Stiltpalm in the Far Dunes sand"
+		if str(Chapter3.tray()["k"]) == "stiltpalm":
+			if Chapter3.tray_growing():
+				pt = "Optional: Stiltpalm sapling growing (%d%%)" % int(Chapter3.tray_progress() * 100.0)
+			elif not Chapter3.pot_objective().is_empty():
+				pt = "Optional: " + str(Chapter3.pot_objective()["title"]).replace("Pot the", "pot the").replace("Load the", "load the")
+			elif Chapter3.tree_pot() == "rover":
+				pt = "Optional: lead R-2 with the Stiltpalm to the sand and plant it"
+		out.append({"title": pt, "done": false})
 	return out
 
 
@@ -870,7 +878,7 @@ func _tree_objective(title: String) -> Dictionary:
 	if Chapter3.carrying_tray() and k in TREES:
 		if free != "":
 			return {"title": title + ": plant the %s" % Habitat.species_name(k), "scene": "exterior", "target": ground(Habitat.patch_pos(free)), "marker": true,
-				"hint": "[E] at the %s flag: the pit is ready." % Habitat.patch_name(free)}
+				"hint": "Lead R-2 with the pot to the %s flag and press [E]: the pit is ready." % Habitat.patch_name(free)}
 	if free == "":
 		for p in GROVES:
 			if not has_pit(p) and not _has_tree(p):
@@ -890,7 +898,10 @@ func _tree_objective(title: String) -> Dictionary:
 			"hint": "Plant the seedlings you carry at a survey flag, then raise a tree sapling."}
 	if k != "" and Chapter3.tray_growing():
 		return {"title": "Raise the %s (%d%%)" % [Habitat.species_name(k), int(Chapter3.tray_progress() * 100.0)], "scene": "interior", "target": ShipLayout.LAB, "marker": false,
-			"hint": "Under the lab lamp. Rest at the terminal to skip ahead."}
+			"hint": "%s under the lab lamp. Rest at the terminal to skip ahead." % Chapter3.time_left_text()}
+	var po := Chapter3.pot_objective()
+	if not po.is_empty():
+		return po
 	if k != "":
 		return {"title": "Collect the %s" % Habitat.species_name(k), "scene": "interior", "target": ShipLayout.LAB, "marker": true,
 			"hint": "The nursery tray is ready on the lab bench."}

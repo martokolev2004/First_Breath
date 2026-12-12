@@ -983,9 +983,43 @@ func lake_level() -> float:
 func water_depth(p: Vector2) -> float:
 	var d2 := Chapter5.water_depth2(p)
 	var lv := lake_level()
-	if lv == -INF or p.distance_to(WorldLayout.basin_site()) > 22.0:
+	# The first lake is the basin's bowl: low ground beyond its shore (the spillway runnel)
+	# is not under it.
+	if lv == -INF:
+		return d2
+	var bd := p.distance_to(WorldLayout.basin_site())
+	if bd > 22.0:
+		return d2
+	if bd > lake1_radius() + 0.8 and float(Chapter5.flume_nearest(p)[1]) < 4.0:
 		return d2
 	return maxf(maxf(lv - Terrain.height(p.x, p.y), 0.0), d2)
+
+
+var _l1r_lv := INF
+var _l1r := 0.0
+
+
+## How far the first lake reaches from the basin's centre (the basin floor rises 2.4 m over
+## 17 m, smoothstep; the lake's disc is sized the same way).
+func lake1_radius() -> float:
+	var lv := lake_level()
+	if lv == -INF:
+		return 0.0
+	if absf(lv - _l1r_lv) < 0.01:
+		return _l1r
+	var b := WorldLayout.basin_site()
+	var target := clampf((lv - Terrain.height(b.x, b.y)) / 2.4, 0.0, 1.0)
+	var lo := 0.0
+	var hi := 17.0
+	for i in 20:
+		var mid := (lo + hi) * 0.5
+		if smoothstep(0.0, 17.0, mid) < target:
+			lo = mid
+		else:
+			hi = mid
+	_l1r_lv = lv
+	_l1r = lo
+	return lo
 
 
 ## Distinct, readable water/supply state (never colour alone).

@@ -512,7 +512,7 @@ func refresh_grow(animate := false) -> void:
 func _refresh_tray() -> void:
 	var v: Dictionary = Habitat.h()["veil"]
 	var st := str(v["stage"])
-	var sig := "%s%.2f%s%s%.1f" % [st, snappedf(float(v["grow"]), 0.05), Chapter3.tray()["k"], Chapter3.tray()["taken"], snappedf(Chapter3.tray_progress(), 0.1)]
+	var sig := "%s%.2f%s%s%.1f%s" % [st, snappedf(float(v["grow"]), 0.05), Chapter3.tray()["k"], Chapter3.tray()["taken"], snappedf(Chapter3.tray_progress(), 0.1), Chapter3.tree_pot()]
 	if sig == _tray_sig:
 		return
 	_tray_sig = sig
@@ -520,7 +520,7 @@ func _refresh_tray() -> void:
 		c.queue_free()
 	var tr: Dictionary = Chapter3.tray()
 	var tk := str(tr["k"])
-	var in_tray := tk != "" and not bool(tr["taken"])
+	var in_tray := tk != "" and not bool(tr["taken"]) and Chapter3.tree_pot() == ""
 	_tray_light.light_energy = 0.8 if (st in ["growing", "ready"] or in_tray) and _powered else 0.0
 	if not st in ["growing", "ready"]:
 		if in_tray:
@@ -528,6 +528,15 @@ func _refresh_tray() -> void:
 			var pn := Node3D.new()
 			pn.scale = Vector3.ONE * (0.15 + 0.35 * Chapter3.tray_progress()) * ((0.05 if tk == "stiltpalm" else 0.12) if tk in PlantModels.TREES else 1.0)
 			_tray.add_child(pn)
+			if Chapter3.potted(tk):
+				# A sapling pot instead of a tray of plugs: a sand urn for the palm, a tub for the rest.
+				var palm := tk == "stiltpalm"
+				var pm := Mats.solid(Color(0.86, 0.72, 0.5), 0.75) if palm else Mats.solid(Color(0.18, 0.22, 0.2), 0.4, 0.7)
+				var ph := 0.3 if palm else 0.2
+				Build.cyl(_tray, 0.11 if palm else 0.17, 0.09 if palm else 0.14, ph, pm, Vector3(0, ph * 0.5, 0), Vector3.ZERO, 14)
+				Build.cyl(_tray, 0.1 if palm else 0.155, 0.1 if palm else 0.155, 0.02, Mats.solid(Color(0.88, 0.76, 0.5) if palm else Color(0.28, 0.2, 0.15), 0.95), Vector3(0, ph, 0), Vector3.ZERO, 14)
+				pn.position.y = ph
+				pn.scale *= 1.6
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 31
 			PlantModels.build(tk, pn, "thriving", false, rng)

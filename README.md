@@ -298,6 +298,11 @@ and do not grow at night but dry out more slowly, and planting is only possible 
    daylight); the heavy unit digs it. No plates? Cast them in the foundry.
 4. **First tree**: raise a Parasol in the lab tray and plant it in the West Grove pit. The grove is
    dry: give it a drip branch at the terminal (Irrigation page).
+   Tree saplings take hours in the tray (Parasol and Spire about 4 hours, Stiltpalm 5). When one is
+   ready, [E] at the lab pots it: Parasol and Spire go in a dark ferrolite tub with orange straps,
+   the Stiltpalm in a sand-coloured urn. The pot rolls down to the **cargo pad**; bring R-2 there
+   and [E] at the pad: its arm lifts the pot onto its bed. Lead R-2 to the planting spot and plant
+   with R-2 beside you (within 8 m). R-2 carries one load at a time.
 5. **The spillway**: The Meridian calls about the full lake. [E] at the spillway site south of the
    lake orders the channel (4 plates). Once cut, water above the first lake's target runs down
    into the **second lake** in the lower hollow; Low Grove, Bend Grove and Low Shore get damp.
@@ -306,6 +311,7 @@ and do not grow at night but dry out more slowly, and planting is only possible 
    moment, and the heavy unit cannot cross it at all. **[E] at the bridge stakes** orders a
    ferrolite **bridge** (3 plates), wide enough for the heavy unit too. The bridge is a side
    objective, shown under the main one: it can be built any time while the plants grow.
+   On the bridge E-1 is out of the water: no current, no wading warning, full speed.
 6. **Shade and understorey**: a grown Parasol casts shade. Then **Shadefern** and **Hushcap**
    can be raised; they only grow under trees. A Spire shelters its neighbours from wind.
 7. **Green the valley** to 50% (the objective shows the share), then report to the Meridian.

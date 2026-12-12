@@ -675,3 +675,19 @@
   Floating 3D labels are hidden for the shot.
 - The journal view ("Expedition archive") lists entries newest first with the picture beside each
   discovery; clicking a picture opens it large. Filters: All, Discoveries, Radio.
+
+## Potted tree saplings, bridge crossing
+
+- Tree saplings grow longer in the tray (`Chapter3.SAPLING_MINUTES`: Parasol and Spire 240 game
+  minutes, Stiltpalm 300; `Chapter3.grow_minutes`). Potted species (`Chapter3.POT_TREES`) do not go
+  into E-1's hands: when ready, [E] at the lab sets `tray.pot = "pad"` and the pot rolls down to the
+  cargo pad. [E] at the pad with R-2 within 9 m sets `pot = "rover"` and the rover's cargo to
+  `"tree"`. Planting (grove pit or open sand) needs R-2 within 8 m (`Chapter3.pot_problem`);
+  afterwards the bed is cleared (`Chapter3.pot_planted`). While R-2 carries a tree it takes no
+  parts or ore.
+- Pots (`Ch3Props._pot`): Stiltpalm in a banded sand urn; Parasol and Spire in a ferrolite tub
+  with a copper rim and orange straps. The lab shows the pot under the growing sapling.
+- The water hazard measures depth from where E-1 stands and is off on the bridge
+  (`Chapter5.on_bridge`), so crossing no longer warns or slows E-1. The first lake's depth no
+  longer reaches into the spillway runnel beyond its shore (`Works.lake1_radius`).
+- Mirrorleaf seeds a little more readily (same boost as native species).

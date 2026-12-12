@@ -171,6 +171,8 @@ func prompt_at(q: Vector2) -> Dictionary:
 		return {}
 	var k := str(Chapter3.tray()["k"])
 	var why := problem(q, k)
+	if why == "":
+		why = Chapter3.pot_problem(q, k)
 	if why != "":
 		return {"ok": false, "text": why}
 	return {"ok": true, "text": "Plant %s here (%s)" % [Habitat.species_name(k), suitability(q, k)]}
@@ -181,9 +183,14 @@ func plant_here(q: Vector2) -> Dictionary:
 		return {"ok": false, "reason": "Nothing to use here."}
 	var k := str(Chapter3.tray()["k"])
 	var why := problem(q, k)
+	if why == "":
+		why = Chapter3.pot_problem(q, k)
 	if why != "":
 		return {"ok": false, "reason": why}
 	var word := suitability(q, k)
+	if Chapter3.potted(k) and Chapter3.tree_pot() == "rover":
+		Chapter3.fx.emit("unload", Chapter3.ground(q))
+	Chapter3.pot_planted(k)
 	_add(q, k, "nursery", 0.08)
 	var t := Chapter3.tray()
 	if not k in Chapter3.planted_out():
@@ -310,7 +317,7 @@ func _seed_from_plots(cache: Dictionary) -> void:
 		var seeds := bool(sp.get("seeds", false))
 		if not (bool(sp["spreads"]) or seeds) or float(pl["cov"]) < SEED_AT or str(pl["state"]) != "thriving":
 			continue
-		var chance := 0.0015 * float(pl["cov"]) * (2.5 if bool(sp.get("native", false)) else 1.0) * (0.5 if seeds else 1.0)
+		var chance := 0.0015 * float(pl["cov"]) * (2.5 if bool(sp.get("native", false)) or aquatic(k) else 1.0) * (0.5 if seeds else 1.0)
 		if Habitat._rand() >= chance:
 			continue
 		var q := plot_pos(pl)

@@ -63,6 +63,10 @@ const STARTERS := ["dewfan", "brush"]
 const STARTER_SOWN := "ch3_starters_sown"
 const STARTERS_TAKEN := "ch3_starters_taken"
 const GERM_MINUTES := 45.0
+## Trees are raised as saplings in a pot of their own, slower than tray plants. The pot rides
+## the conveyor to the cargo pad, R-2 carries it out and E-1 plants it with R-2 beside it.
+const POT_TREES := ["parasol", "spire", "stiltpalm"]
+const SAPLING_MINUTES := {"parasol": 240.0, "spire": 240.0, "stiltpalm": 300.0}
 
 var BRIEF_LINES := [
 	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. A new participant on the line: botany desk."},
@@ -484,7 +488,50 @@ func tray_progress() -> float:
 	var t := tray()
 	if str(t["k"]) == "" or float(t["ready"]) < 0.0:
 		return 0.0
-	return clampf(1.0 - (float(t["ready"]) - GameState.clock()) / GERM_MINUTES, 0.0, 1.0)
+	return clampf(1.0 - (float(t["ready"]) - GameState.clock()) / grow_minutes(str(t["k"])), 0.0, 1.0)
+
+
+## How long the lab takes to raise species k: a tray of plugs, or a potted tree sapling.
+static func grow_minutes(k: String) -> float:
+	return float(SAPLING_MINUTES.get(k, GERM_MINUTES))
+
+
+static func potted(k: String) -> bool:
+	return k in POT_TREES
+
+
+## Where the current sapling pot is: "" (none, or still under the lamp), "pad" (on the cargo
+## pad, waiting for R-2) or "rover" (on R-2's bed).
+func tree_pot() -> String:
+	return str(tray().get("pot", ""))
+
+
+## Why a potted sapling cannot go in at q right now ("" when it can): R-2 must stand by.
+func pot_problem(q: Vector2, k: String) -> String:
+	if potted(k) and tree_pot() == "rover" and not Habitat.rover_near(q, 8.0):
+		return "The %s sapling pot is on R-2's bed. Bring R-2 here first (it follows you; [R] calls it)." % Habitat.species_name(k)
+	return ""
+
+
+## The rover set the pot down and the tree is in: clear the pot and R-2's bed.
+func pot_planted(k: String) -> void:
+	if potted(k) and tree_pot() == "rover":
+		Habitat.rover()["cargo"] = ""
+	tray()["pot"] = ""
+
+
+## Objective steps for a ready sapling pot ({} when none applies).
+func pot_objective(prefix := "") -> Dictionary:
+	var t := tray()
+	var k := str(t["k"])
+	if k == "" or not potted(k) or tray_growing() or bool(t["taken"]):
+		return {}
+	var nm := Habitat.species_name(k)
+	if tree_pot() == "":
+		return {"title": prefix + "Pot the %s sapling" % nm, "scene": "interior", "target": ShipLayout.LAB, "marker": true,
+			"hint": "It is ready under the lab lamp. [E] pots it; the pot rides the conveyor to the cargo pad by the ramp."}
+	return {"title": prefix + "Load the %s onto R-2" % nm, "scene": "exterior", "target": ground(Habitat.LOADER), "marker": true,
+		"hint": "The pot is too heavy for E-1. Bring R-2 (it follows you) to the cargo pad by the ramp and press [E]."}
 
 
 func tray_growing() -> bool:
@@ -504,13 +551,24 @@ func _tray_objective(k: String) -> Dictionary:
 	if tray_growing():
 		return {"title": "Raise the %s seedlings (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)], "scene": "interior",
 			"target": ShipLayout.LAB, "marker": false,
-			"hint": "About %d more minutes under the lamp. [Esc] → Rest until jobs finish skips ahead." % int(ceil((1.0 - tray_progress()) * GERM_MINUTES))}
+			"hint": "%s under the lamp. [Esc] → Rest until jobs finish skips ahead." % time_left_text()}
+	var po := pot_objective()
+	if not po.is_empty():
+		return po
 	if not bool(t["taken"]):
 		return {"title": "Collect the %s seedlings" % Habitat.species_name(str(t["k"])), "scene": "interior", "target": ShipLayout.LAB, "marker": true,
 			"hint": "The nursery tray is ready on the lab bench."}
 	var kk := str(t["k"])
 	return {"title": "Plant the %s" % Habitat.species_name(kk), "scene": "exterior", "target": ground(WorldLayout.basin_site()), "marker": false,
 		"hint": "%s Choose a bare survey flag and press [E] by daylight." % _species_note(kk)}
+
+
+## "About 40 more minutes" / "About 3 more hours" for the sapling or tray under the lamp.
+func time_left_text() -> String:
+	var m := (1.0 - tray_progress()) * grow_minutes(str(tray()["k"]))
+	if m > 90.0:
+		return "About %d more hours" % int(ceil(m / 60.0))
+	return "About %d more minutes" % int(ceil(m))
 
 
 func _species_note(k: String) -> String:
@@ -668,6 +726,8 @@ func prompt(id: String) -> String:
 					return "Choose a plant for the nursery tray"
 				if tray_growing():
 					return "Nursery tray: %s (%d%%)" % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)]
+				if potted(str(t["k"])) and not bool(t["taken"]):
+					return "Pot the %s sapling for R-2" % Habitat.species_name(str(t["k"])) if tree_pot() == "" else "Nursery: the %s pot is on the cargo pad" % Habitat.species_name(str(t["k"]))
 				if not bool(t["taken"]):
 					return "Collect the %s seedlings" % Habitat.species_name(str(t["k"]))
 			return "Plant catalogue" if f(COMPARED) else "Laboratory"
@@ -709,6 +769,8 @@ func prompt(id: String) -> String:
 				return "Unload %d ship part%s for the workshop" % [parts_in("rover"), "" if parts_in("rover") == 1 else "s"]
 			if pod_state() == "loaded":
 				return "Unload the supply crates"
+			if tree_pot() == "pad":
+				return "Load the %s sapling onto R-2" % Habitat.species_name(str(tray()["k"]))
 			return "Cargo pad"
 		"workbench":
 			return "Salvage the %s (%d waiting)" % [str(PARTS[_next_delivered()]["name"]).to_lower(), parts_in("delivered")]
@@ -738,6 +800,10 @@ func availability(id: String) -> String:
 			"plant", "plant_tray":
 				if Habitat.is_night():
 					return _dark_text()
+				if patch_action(p) == "plant_tray":
+					var pw := pot_problem(Habitat.patch_pos(p), str(tray()["k"]))
+					if pw != "":
+						return pw
 		return ""
 	match id:
 		"grow_tray", "seed_bank":
@@ -758,6 +824,8 @@ func availability(id: String) -> String:
 				return "Bring R-2 to the cargo pad first: the parts are on its bed."
 			if pod_state() == "loaded" and not Habitat.rover_near(Habitat.LOADER, 7.0):
 				return "Bring R-2 to the cargo pad first: the crates are on its bed."
+			if tree_pot() == "pad" and not Habitat.rover_near(Habitat.LOADER, 9.0):
+				return "Bring R-2 to the cargo pad first: its arm lifts the sapling pot onto its bed."
 		"pod":
 			if pod_state() == "full" and not Habitat.rover_near(Habitat.LANDING, 7.0):
 				return "Bring R-2 beside the pod: its arm lifts the crates out."
@@ -767,6 +835,8 @@ func availability(id: String) -> String:
 			return "Already collected."
 		if str(Habitat.rover()["cargo"]) == "veil":
 			return "R-2's bed holds the Veilbloom pot. Plant it out first."
+		if str(Habitat.rover()["cargo"]) == "tree":
+			return "R-2's bed holds a sapling pot. Plant it out first."
 		if not Habitat.rover_near(PARTS[k]["pos"], 7.0):
 			return "Too heavy for me. Bring R-2 here (it follows you) and its arm will lift it."
 	return ""
@@ -961,8 +1031,13 @@ func _patch(p: String) -> Dictionary:
 		"plant_tray":
 			var k2 := str(tray()["k"])
 			var why2 := Chapter5.plant_problem(p, k2)
+			if why2 == "":
+				why2 = pot_problem(Habitat.patch_pos(p), k2)
 			if why2 != "":
 				return {"ok": false, "reason": why2}
+			if potted(k2) and tree_pot() == "rover":
+				fx.emit("unload", pos)
+			pot_planted(k2)
 			var word2 := Habitat.suitability_word(p, k2)
 			# Nursery plugs come in conditioned, wet soil: no first watering needed.
 			Habitat.add_plant(p, k2, "nursery")
@@ -971,6 +1046,7 @@ func _patch(p: String) -> Dictionary:
 			tray()["k"] = ""
 			tray()["taken"] = false
 			tray()["ready"] = -1.0
+			tray()["pot"] = ""
 			hb()["batch"] = int(hb()["batch"]) + 1
 			Chapter5.on_planted(p, k2)
 			GameState.drain(0.6)
@@ -1033,14 +1109,27 @@ func _lab(args: Dictionary = {}) -> Dictionary:
 			if not k in tray_choices():
 				return {"ok": false, "reason": "%s does not grow in the nursery tray." % Habitat.species_name(k)}
 			t["k"] = k
-			t["ready"] = GameState.clock() + GERM_MINUTES
+			t["ready"] = GameState.clock() + grow_minutes(k)
 			t["taken"] = false
+			t["pot"] = ""
 			Habitat.changed.emit()
+			if potted(k):
+				say("VESTA", "%s seed in a sapling pot under the lab lamp. Trees take longer: about %d hours." % [Habitat.species_name(k), int(round(grow_minutes(k) / 60.0))])
+				Mission.autosave_requested.emit("sow_tray")
+				return {"ok": true, "anim": "tool", "info": "Sapling pot sown: %s. About %d hours under the lamp. %s" % [Habitat.species_name(k), int(round(grow_minutes(k) / 60.0)), _species_note(k)]}
 			say("VESTA", "%s seed in a nursery tray. Lamp on, mist on. About %d minutes." % [Habitat.species_name(k), int(GERM_MINUTES)])
 			Mission.autosave_requested.emit("sow_tray")
 			return {"ok": true, "anim": "tool", "info": "Nursery tray sown: %s. %s" % [Habitat.species_name(k), _species_note(k)]}
 		if tray_growing():
 			return {"ok": true, "info": "Nursery tray: %s, %d%%." % [Habitat.species_name(str(t["k"])), int(tray_progress() * 100.0)]}
+		if potted(str(t["k"])) and not bool(t["taken"]):
+			if tree_pot() == "":
+				t["pot"] = "pad"
+				Habitat.changed.emit()
+				say("VESTA", "%s sapling potted. Pot on the conveyor to the cargo pad by the ramp." % Habitat.species_name(str(t["k"])))
+				Mission.autosave_requested.emit("pot_tree")
+				return {"ok": true, "anim": "tool", "info": "%s sapling potted. The pot rides the conveyor down to the cargo pad; R-2 carries it from there." % Habitat.species_name(str(t["k"]))}
+			return {"ok": true, "info": "The %s pot waits on the cargo pad by the ramp. Bring R-2 there." % Habitat.species_name(str(t["k"]))}
 		if not bool(t["taken"]):
 			t["taken"] = true
 			Habitat.changed.emit()
@@ -1132,7 +1221,7 @@ func _rover() -> Dictionary:
 	r["follow"] = not bool(r["follow"])
 	r["goto"] = []
 	Habitat.changed.emit()
-	var cargo := " Carrying: Veilbloom pot." if str(r["cargo"]) == "veil" else " Cargo bed empty."
+	var cargo := " Carrying: Veilbloom pot." if str(r["cargo"]) == "veil" else (" Carrying: %s sapling pot." % Habitat.species_name(str(tray()["k"])) if str(r["cargo"]) == "tree" else " Cargo bed empty.")
 	return {"ok": true, "info": ("Rover following." if bool(r["follow"]) else "Rover waiting here.") + cargo}
 
 
@@ -1216,6 +1305,18 @@ func _loader() -> Dictionary:
 		say("VESTA", "Veilbloom loaded on the rover. Choose its site: sheltered, damp ground.")
 		Mission.autosave_requested.emit("loaded")
 		return {"ok": true, "anim": "tool", "info": "The rover's arm lifts the pot onto its bed."}
+	if tree_pot() == "pad":
+		if str(Habitat.rover()["cargo"]) != "":
+			return {"ok": false, "reason": "R-2's bed is full. Plant or unload what it carries first."}
+		var t := tray()
+		t["pot"] = "rover"
+		t["taken"] = true
+		Habitat.rover()["cargo"] = "tree"
+		fx.emit("load", ground(Habitat.LOADER))
+		Habitat.changed.emit()
+		say("E-1", "R-2 has the %s. I lead, it follows. Slowly." % Habitat.species_name(str(t["k"])), "explorer")
+		Mission.autosave_requested.emit("load_tree")
+		return {"ok": true, "anim": "tool", "info": "R-2's arm lifts the %s pot onto its bed. Lead it to the planting spot; plant with R-2 beside you." % Habitat.species_name(str(t["k"]))}
 	return {"ok": true, "info": "Cargo pad beside the ramp. The ship's conveyor rolls cargo down to it; the rover's arm picks it up."}
 
 

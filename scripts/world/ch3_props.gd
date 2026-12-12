@@ -47,6 +47,8 @@ var _job: Dictionary = {}  # rover errand: drive to a spot, then a list of arm m
 var _carry: Node3D  # pot held by the gripper
 var _pad_pot: Node3D
 var _carry_kind := ""
+var _carry_pot := ""  # which pot the rover's arm is moving: "veil" or a tree species
+var _rover_cargo_kind := ""
 var _standin: Node3D  # the pot left on the pad until the arm takes it
 const ARM_SHOULDER := Vector3(-0.42, 1.02, -0.62)
 const ARM_L1 := 0.95
@@ -145,7 +147,7 @@ func _sync(force: bool) -> void:
 	n = _group("shore", _fl(Chapter3.COMPARED) + str(hb["canister"]), force)
 	if n != null:
 		_build_shore(n)
-	n = _group("loader", _fl(Chapter3.IRR_TALK) + _fl(Chapter3.POTTED) + _fl(Chapter3.LOADED), force)
+	n = _group("loader", _fl(Chapter3.IRR_TALK) + _fl(Chapter3.POTTED) + _fl(Chapter3.LOADED) + Chapter3.tree_pot() + str(Chapter3.tray()["k"]), force)
 	if n != null:
 		_build_loader(n)
 	var rs := str(Habitat.rover()["state"])
@@ -158,7 +160,13 @@ func _sync(force: bool) -> void:
 	if rs == "active" and _rover == null:
 		_build_rover()
 	if _rover != null and _rover_cargo != null and _job.is_empty():
-		_rover_cargo.visible = str(Habitat.rover()["cargo"]) == "veil"
+		var want := _bed_pot()
+		if want != "" and want != _rover_cargo_kind:
+			for c in _rover_cargo.get_children():
+				c.queue_free()
+			_pot(_rover_cargo, want)
+			_rover_cargo_kind = want
+		_rover_cargo.visible = want != ""
 	n = _group("ship_parts", _fl(Chapter3.PARTS_TALK) + str(Chapter3.parts()), force)
 	if n != null and GameState.has_flag(Chapter3.PARTS_TALK):
 		_build_ship_parts(n)
@@ -698,7 +706,9 @@ func _build_loader(n: Node3D) -> void:
 	n.add_child(fill)
 	# Beacon post.
 	Build.cyl(n, 0.04, 0.05, 1.3, _steel, lp + Vector3(0.85, 0.75, 0.85), Vector3.ZERO, 6)
-	var on := GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED)
+	var veil_on := GameState.has_flag(Chapter3.POTTED) and not GameState.has_flag(Chapter3.LOADED)
+	var tree_on := Chapter3.tree_pot() == "pad"
+	var on := veil_on or tree_on
 	Build.sphere(n, 0.09, Mats.emissive(Color(1.0, 0.65, 0.2), 2.5 if on else 0.3), lp + Vector3(0.85, 1.45, 0.85), Vector3.ONE, 8)
 	Build.label3d(n, "CARGO PAD", lp + Vector3(0, 1.6, 0), 26, Color(1.0, 0.8, 0.45), 0.007, true)
 	_pad_pot = null
@@ -706,8 +716,14 @@ func _build_loader(n: Node3D) -> void:
 		_pad_pot = Node3D.new()
 		n.add_child(_pad_pot)
 		_pad_pot.position = lp + Vector3(0, 0.29, 0)
-		_pot(_pad_pot)
-		if not GameState.has_flag("ch3_pot_out") and not Settings.reduced_motion:
+		_pot(_pad_pot, "veil" if veil_on else str(Chapter3.tray()["k"]))
+		# Each new pot rolls out of the hatch and down the belt the first time it is seen.
+		var key := "veil" if veil_on else "tree%s" % str(Chapter3.tray()["ready"])
+		var hb: Dictionary = Habitat.h()
+		var fresh := (not GameState.has_flag("ch3_pot_out")) if veil_on else str(hb.get("pot_shown", "")) != key
+		if not veil_on:
+			hb["pot_shown"] = key
+		if fresh and not Settings.reduced_motion:
 			# First time E-1 sees it: the pot rolls out of the hatch and down the belt.
 			_pad_pot.position = top + Vector3(0, 0.05, 0)
 			var tw := _pad_pot.create_tween()
@@ -808,7 +824,55 @@ func _ore_pile(n: Node3D, count: int) -> void:
 			Vector3(cos(a) * rr, 0.1 + 0.07 * int(i / 4.0), sin(a) * rr * 0.8), Vector3(1.2, 0.8, 1.0), 6)
 
 
-func _pot(n: Node3D) -> void:
+## What R-2's bed carries as a pot: "veil", a tree species, or "" for none.
+func _bed_pot() -> String:
+	match str(Habitat.rover()["cargo"]):
+		"veil":
+			return "veil"
+		"tree":
+			var k := str(Chapter3.tray()["k"])
+			return k if k != "" else "parasol"
+	return ""
+
+
+## A pot ready for transplant: the Veilbloom's clay pot with its soil sack, a tall sand-filled
+## urn for the Stiltpalm, or a broad ferrolite tub for the shade trees. The sapling stands in it.
+func _pot(n: Node3D, kind := "") -> void:
+	if kind == "":
+		kind = _bed_pot() if _bed_pot() != "" else ("veil" if Chapter3.tree_pot() == "" else str(Chapter3.tray()["k"]))
+	if kind == "stiltpalm":
+		var clay := Mats.solid(Color(0.86, 0.72, 0.5), 0.75)
+		var band := Mats.solid(Color(0.55, 0.36, 0.24), 0.8)
+		Build.cyl(n, 0.17, 0.13, 0.12, clay, Vector3(0, 0.06, 0), Vector3.ZERO, 14)
+		Build.cyl(n, 0.23, 0.17, 0.3, clay, Vector3(0, 0.27, 0), Vector3.ZERO, 14)
+		Build.cyl(n, 0.19, 0.23, 0.16, clay, Vector3(0, 0.5, 0), Vector3.ZERO, 14)
+		Build.cyl(n, 0.21, 0.21, 0.04, band, Vector3(0, 0.6, 0), Vector3.ZERO, 14)
+		Build.cyl(n, 0.235, 0.235, 0.035, band, Vector3(0, 0.3, 0), Vector3.ZERO, 14)
+		Build.cyl(n, 0.18, 0.18, 0.02, Mats.solid(Color(0.9, 0.78, 0.52), 0.95), Vector3(0, 0.6, 0), Vector3.ZERO, 14)
+		var pv := Node3D.new()
+		pv.position = Vector3(0, 0.6, 0)
+		pv.scale = Vector3.ONE * 0.075
+		n.add_child(pv)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 77
+		PlantModels.build("stiltpalm", pv, "thriving", false, rng)
+		return
+	if kind in ["parasol", "spire"]:
+		var tub := Mats.solid(Color(0.18, 0.22, 0.2), 0.4, 0.7)
+		Build.cyl(n, 0.34, 0.28, 0.34, tub, Vector3(0, 0.17, 0), Vector3.ZERO, 16)
+		Build.cyl(n, 0.355, 0.355, 0.05, Mats.solid(Color(0.3, 0.55, 0.42), 0.25, 0.8), Vector3(0, 0.33, 0), Vector3.ZERO, 16)
+		Build.cyl(n, 0.31, 0.31, 0.03, Mats.solid(Color(0.28, 0.2, 0.15), 0.95), Vector3(0, 0.335, 0), Vector3.ZERO, 16)
+		for a in 4:
+			var ang := TAU * a / 4.0
+			Build.box(n, Vector3(0.05, 0.3, 0.03), _orange, Vector3(cos(ang) * 0.31, 0.16, sin(ang) * 0.31), Vector3(0, -rad_to_deg(ang), 0))
+		var tv := Node3D.new()
+		tv.position = Vector3(0, 0.34, 0)
+		tv.scale = Vector3.ONE * (0.11 if kind == "parasol" else 0.1)
+		n.add_child(tv)
+		var rng2 := RandomNumberGenerator.new()
+		rng2.seed = 78
+		PlantModels.build(kind, tv, "thriving", false, rng2)
+		return
 	Build.cyl(n, 0.26, 0.2, 0.36, Mats.solid(Color(0.72, 0.42, 0.26), 0.8), Vector3(0, 0.18, 0), Vector3.ZERO, 12)
 	Build.cyl(n, 0.24, 0.24, 0.04, Mats.solid(Color(0.3, 0.22, 0.16), 0.95), Vector3(0, 0.35, 0), Vector3.ZERO, 12)
 	var v := Node3D.new()
@@ -927,7 +991,8 @@ func _build_rover() -> void:
 	_rover_cargo = Node3D.new()
 	_rover_cargo.position = BED
 	_rover.add_child(_rover_cargo)
-	_pot(_rover_cargo)
+	_pot(_rover_cargo, _bed_pot() if _bed_pot() != "" else "veil")
+	_rover_cargo_kind = _bed_pot() if _bed_pot() != "" else "veil"
 	_rover_cargo.visible = false
 	_rover_parts = Node3D.new()
 	_rover_parts.position = BED
@@ -1107,7 +1172,7 @@ func _arm_event(e: String) -> void:
 				_standin = null
 			_carry = Node3D.new()
 			add_child(_carry)
-			_pot(_carry)
+			_pot(_carry, _carry_pot)
 			Audio.play("clunk", -10.0, 1.5)
 		"grip_part":
 			_set_fingers(false)
@@ -1131,12 +1196,17 @@ func _arm_event(e: String) -> void:
 			_rover_cargo.visible = false
 			_carry = Node3D.new()
 			add_child(_carry)
-			_pot(_carry)
+			_pot(_carry, _carry_pot)
 		"drop_bed":
 			_set_fingers(true)
 			if _carry != null:
 				_carry.queue_free()
 				_carry = null
+			if _carry_pot != _rover_cargo_kind:
+				for c in _rover_cargo.get_children():
+					c.queue_free()
+				_pot(_rover_cargo, _carry_pot)
+				_rover_cargo_kind = _carry_pot
 			_rover_cargo.visible = true
 			Audio.play("clunk", -8.0, 1.2)
 		"drop_ground":
@@ -1309,6 +1379,8 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				_sync(true)
 		"plant", "sample", "unload":
 			_burst(pos + Vector3(0, 0.2, 0), Color(0.5, 0.4, 0.3, 0.9), 30, 1.6, 0.1)
+			if kind == "unload":
+				_carry_pot = _bed_pot() if _bed_pot() != "" else "veil"
 			if kind == "unload" and _rover != null and not Settings.reduced_motion:
 				var spot := Chapter3.ground(Vector2(pos.x, pos.z))
 				var above := func() -> Vector3: return _world_to_rover(spot + Vector3(0, 1.1, 0))
@@ -1366,7 +1438,8 @@ func _on_fx(kind: String, pos: Vector3) -> void:
 				_standin = Node3D.new()
 				add_child(_standin)
 				_standin.position = pad
-				_pot(_standin)
+				_carry_pot = _bed_pot() if _bed_pot() != "" else "veil"
+				_pot(_standin, _carry_pot)
 		"part_load":
 			_burst(pos + Vector3(0, 0.3, 0), Color(0.8, 0.7, 0.55, 0.8), 20, 1.4, 0.1)
 			if _rover != null and not Settings.reduced_motion:

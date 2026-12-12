@@ -661,7 +661,11 @@ func _water_hazard(delta: float) -> void:
 		_splash = _make_splash()
 	var p := player.global_position
 	var depth := Works.water_depth(Vector2(p.x, p.z))
-	if player.is_climbing():
+	if depth > 0.0:
+		# Measured from where E-1 stands, not from the ground under it: up on the bridge deck
+		# the spillway runs below, not over the treads.
+		depth = minf(depth, maxf(Terrain.height(p.x, p.z) + depth - p.y, 0.0))
+	if player.is_climbing() or Chapter5.on_bridge(Vector2(p.x, p.z)):
 		depth = 0.0
 	_short_cool = maxf(_short_cool - delta, 0.0)
 	var damp := GameState.clock() < float(GameState.data.get("wet_until", -1.0))
