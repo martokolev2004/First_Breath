@@ -1136,7 +1136,7 @@ func _run_job(delta: float) -> bool:
 			_job["drive"] = false
 		if float(_job["dt"]) > 12.0:
 			_job["drive"] = false  # never let the approach hold R-2 for good
-		Habitat.set_rover_pos(Vector2(_rover.position.x, _rover.position.z), _rover.rotation.y)
+		_set_rv(Vector2(_rover.position.x, _rover.position.z), _rover.rotation.y)
 		return true
 	var moves: Array = _job["moves"]
 	var i := int(_job["i"])
@@ -1303,6 +1303,14 @@ func garage_busy() -> bool:
 	return _rv_gar_t < 1.0 or (Weather.rover_storm() == "going" and Habitat.rover_pos().distance_to(WorldLayout.GARAGE_FRONT) < 6.0)
 
 
+var _rv_written := Vector2.INF  # where this node last put R-2 in the saved state
+
+
+func _set_rv(q: Vector2, yaw: float) -> void:
+	Habitat.set_rover_pos(q, yaw)
+	_rv_written = q
+
+
 func _update_rover(delta: float) -> void:
 	if _rover == null:
 		return
@@ -1315,8 +1323,8 @@ func _update_rover(delta: float) -> void:
 		return
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
-	if Habitat.rover_pos().distance_to(cur) > 3.0:
-		# Moved from outside (a load, a jump): the saved position wins.
+	if _rv_written != Vector2.INF and Habitat.rover_pos().distance_to(_rv_written) > 0.5:
+		# Moved from outside (a jump, a test): the saved position wins.
 		cur = Habitat.rover_pos()
 		_rover.rotation.y = float(r.get("yaw", _rover.rotation.y))
 	var speed := 0.0
@@ -1368,7 +1376,7 @@ func _update_rover(delta: float) -> void:
 		w.rotation.x -= speed * delta / 0.3
 	if _rover_light != null:
 		_rover_light.emission_energy_multiplier = 1.8 if bool(r["follow"]) else (0.6 + 0.6 * sin(_t * 3.0))
-	Habitat.set_rover_pos(cur, _rover.rotation.y)
+	_set_rv(cur, _rover.rotation.y)
 
 
 # ---------------------------------------------------------------- effects
