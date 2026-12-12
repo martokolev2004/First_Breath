@@ -1315,6 +1315,10 @@ func _update_rover(delta: float) -> void:
 		return
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
+	if Habitat.rover_pos().distance_to(cur) > 3.0:
+		# Moved from outside (a load, a jump): the saved position wins.
+		cur = Habitat.rover_pos()
+		_rover.rotation.y = float(r.get("yaw", _rover.rotation.y))
 	var speed := 0.0
 	var park: Array = r.get("goto", [])
 	if not park.is_empty():
