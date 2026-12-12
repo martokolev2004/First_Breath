@@ -1245,6 +1245,11 @@ func _chapter5() -> void:
 	check(Works.water_depth(Chapter5.LOWER) > 0.3, "the lower hollow holds water")
 	check(Habitat.moisture("grove_low") > m0, "the second lake dampens its shore (%.2f -> %.2f)" % [m0, Habitat.moisture("grove_low")])
 	_bridge()
+	var jv := GameState.journal_count()
+	Mission.say("VESTA", "Cast and quenched: test.")
+	check(GameState.journal_count() == jv, "VESTA's status lines stay out of the journal")
+	Mission.say("SATO", "A test line from the crew.", "earth")
+	check(GameState.journal_count() == jv + 1, "the crew's radio words are kept in the journal")
 
 	print("-- chapter 5: shade and understorey")
 	var tray_k := ""

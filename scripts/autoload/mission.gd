@@ -77,7 +77,8 @@ func clues_found() -> int:
 
 func say(speaker: String, text: String, kind := "computer", log_it := true) -> void:
 	radio_line.emit(speaker, text, kind)
-	if log_it and kind != "explorer":
+	# The journal keeps the crew's words; VESTA's status lines are only shown as they happen.
+	if log_it and kind != "explorer" and speaker != "VESTA":
 		GameState.add_journal("radio_%d_%s" % [GameState.journal_count(), speaker], "radio",
 			NAMES.get(speaker, speaker), text)
 

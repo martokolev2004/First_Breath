@@ -60,7 +60,108 @@ func _ready() -> void:
 	Mission.autosave_requested.connect(func(reason: String) -> void: _pending_autosave = reason)
 	ui.dialogue.finished.connect(_on_dialogue_finished)
 	Works.fault.connect(_on_works_fault)
+	GameState.journal_added.connect(_on_journal_added)
 	show_title()
+
+
+# ------------------------------------------------------------ camera archive
+
+var _snap_queue: Array[String] = []
+var _snapping := false
+
+
+## A discovery note gets a picture through E-1's eyes: the game view without the interface.
+func _on_journal_added(entry: Dictionary) -> void:
+	if str(entry.get("kind", "")) != "note" or DisplayServer.get_name() == "headless":
+		return
+	_snap_queue.append(str(entry.get("id", "")))
+	if not _snapping:
+		_run_snaps()
+
+
+func _run_snaps() -> void:
+	_snapping = true
+	while not _snap_queue.is_empty():
+		var id: String = _snap_queue.pop_front()
+		# Let the scene settle: no fade, a world on screen, not the title or the opening.
+		var waited := 0.0
+		await get_tree().create_timer(0.6, true).timeout
+		while waited < 6.0 and (world == null or mode in [Mode.TITLE, Mode.INTRO] or ui.fader.color.a > 0.05):
+			await get_tree().create_timer(0.25, true).timeout
+			waited += 0.25
+		if world == null or not GameState.active or mode in [Mode.TITLE, Mode.INTRO]:
+			continue
+		var style := _snap_style(id)
+		var cam := _snap_camera(style)
+		ui.visible = false
+		# Place names and other floating labels are for the player, not for the picture.
+		var labels: Array[Node] = world.find_children("*", "Label3D", true, false) if world != null else []
+		var hidden: Array[Label3D] = []
+		for lb in labels:
+			if (lb as Label3D).visible:
+				(lb as Label3D).visible = false
+				hidden.append(lb)
+		if cam != null:
+			cam.make_current()
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if cam != null:
+			cam.queue_free()
+			if camera != null and is_instance_valid(camera):
+				camera.make_current()
+		for lb in hidden:
+			if is_instance_valid(lb):
+				lb.visible = true
+		ui.visible = true
+		if img != null and not img.is_empty():
+			Snapshots.save(id, img, style == "eye")
+			ui.hud.snap_flash()
+	_snapping = false
+
+
+## Which picture a note gets: through E-1's own lens, over its shoulder, or a low shot of E-1
+## with the place behind it. Indoors always the lens (a camera outside E-1 would sit in a wall).
+func _snap_style(id: String) -> String:
+	if world_name != "exterior":
+		return "eye"
+	return ["eye", "shoulder", "hero"][absi(hash(id)) % 3]
+
+
+func _snap_camera(style: String) -> Camera3D:
+	if player == null or world == null:
+		return null
+	var cam := Camera3D.new()
+	cam.near = 0.05
+	cam.far = 400.0
+	world.add_child(cam)
+	var p := player.global_position
+	var fwd := -player.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var right := fwd.cross(Vector3.UP).normalized()
+	var from: Vector3
+	var at: Vector3
+	match style:
+		"eye":
+			cam.fov = 64.0
+			var hp := player.model.head_pitch
+			from = hp.global_transform * Vector3(-0.11, 0.09, -0.34)
+			at = from + fwd * 6.0 + Vector3(0, -0.9, 0)
+		"shoulder":
+			cam.fov = 55.0
+			from = p - fwd * 2.6 + right * 1.3 + Vector3(0, 1.7, 0)
+			at = p + fwd * 4.0 + Vector3(0, 0.5, 0)
+		_:
+			cam.fov = 50.0
+			from = p + fwd * 2.4 + right * 1.0 + Vector3(0, 0.55, 0)
+			at = p + Vector3(0, 0.75, 0) - fwd * 1.5
+	if style != "eye":
+		# Never under the ground.
+		from.y = maxf(from.y, Terrain.height(from.x, from.z) + 0.35)
+	cam.global_position = from
+	cam.look_at(at, Vector3.UP)
+	return cam
 
 
 func is_playing() -> bool:

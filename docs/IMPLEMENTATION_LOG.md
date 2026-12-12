@@ -660,3 +660,18 @@
   are gentler (0.34 m/m plus a little curve) and blend into the ground with a smooth minimum.
 - **Bridge** moved down the channel (`BRIDGE_U` 0.62), clear of South Bank and Spoil Lee; its label
   sits over the crossing.
+
+## Expedition archive (journal with pictures)
+
+- VESTA's status lines (`Mission.say` with speaker VESTA) are shown as they happen but no longer
+  logged; old saves keep them, the view hides them (`JournalView.shown`).
+- Every discovery note (`kind == "note"`) gets a picture: `Main._on_journal_added` waits for the
+  scene to settle (no fade, a world on screen), hides the UI for one frame, grabs the viewport and
+  saves a 640×360 JPEG under `user://snaps/<campaign seed>/<entry id>.jpg` (`Snapshots`). A short
+  shutter flash and a note in the HUD follow. Skipped when headless.
+- The picture is taken with its own close camera (`Main._snap_camera`), one of three styles picked
+  from the entry id: through E-1's lens (viewfinder brackets and a record dot drawn on the image),
+  over its shoulder, or a low shot of E-1 with the place behind it. Indoors always the lens.
+  Floating 3D labels are hidden for the shot.
+- The journal view ("Expedition archive") lists entries newest first with the picture beside each
+  discovery; clicking a picture opens it large. Filters: All, Discoveries, Radio.

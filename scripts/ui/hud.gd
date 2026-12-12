@@ -698,3 +698,22 @@ func _update_side() -> void:
 		var done := bool(o.get("done", false))
 		var l := UITheme.wrap_label(("✓ " if done else "• ") + str(o["title"]), 15, UITheme.GOOD if done else UITheme.AMBER, 400)
 		_obj_side.add_child(l)
+
+
+## Camera shutter after E-1 takes a picture for the archive: a short white flash and a note.
+func snap_flash() -> void:
+	var fl := ColorRect.new()
+	fl.color = Color(1, 1, 1, 0.0 if Settings.reduced_flashes else 0.35)
+	fl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fl)
+	var lab := UITheme.label("◉ E-1 CAM · picture saved to the archive [J]", 15, UITheme.AMBER)
+	lab.position = Vector2(24, get_viewport_rect().size.y - 92)
+	add_child(lab)
+	var tw := create_tween()
+	tw.tween_property(fl, "color:a", 0.0, 0.35)
+	tw.tween_callback(fl.queue_free)
+	var tw2 := create_tween()
+	tw2.tween_interval(2.6)
+	tw2.tween_property(lab, "modulate:a", 0.0, 0.6)
+	tw2.tween_callback(lab.queue_free)

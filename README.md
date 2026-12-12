@@ -52,7 +52,7 @@ godot --path . -- --dev
 | Interact / use | E |
 | Scan | Q |
 | Map | M |
-| Journal | J |
+| Expedition archive (journal with E-1's pictures) | J |
 | Zoom | Mouse wheel, + / - |
 | Pause menu (save, load, settings) | Esc |
 | Advance dialogue | E / Space / Enter |
