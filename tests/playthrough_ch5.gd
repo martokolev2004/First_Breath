@@ -19,16 +19,24 @@ func tray(k: String) -> bool:
 	# Trees are potted in the lab; the pot goes to the cargo pad and R-2 picks it up there.
 	if not (act_ok("lab") and Chapter3.tree_pot() == "pad"):
 		return false
-	Habitat.set_rover_pos(Habitat.LOADER + Vector2(2.0, 0.0))
+	rover_to(Habitat.LOADER + Vector2(2.0, 0.0))
 	Habitat.rover()["goto"] = []
 	var ok := act_ok("loader") and Chapter3.tree_pot() == "rover" and Chapter3.carrying_tray()
 	await secs(9.0)  # R-2 drives up to the pad and its arm lifts the pot
 	return ok
 
 
+func rover_to(q: Vector2) -> void:
+	for n in get_tree().root.find_children("*", "Node3D", true, false):
+		if n is Ch3Props:
+			(n as Ch3Props).place_rover(q)
+			return
+	Habitat.set_rover_pos(q)
+
+
 func plant(p: String) -> bool:
 	if Chapter3.tree_pot() == "rover":  # R-2 is led along with the pot
-		Habitat.set_rover_pos(Habitat.patch_pos(p) + Vector2(2.0, 1.0))
+		rover_to(Habitat.patch_pos(p) + Vector2(2.0, 1.0))
 		Habitat.rover()["goto"] = []
 		Habitat.rover()["follow"] = false  # parked beside the flag while E-1 plants
 	var why := Mission.availability("patch_" + p)

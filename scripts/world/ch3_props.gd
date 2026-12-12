@@ -1303,12 +1303,16 @@ func garage_busy() -> bool:
 	return _rv_gar_t < 1.0 or (Weather.rover_storm() == "going" and Habitat.rover_pos().distance_to(WorldLayout.GARAGE_FRONT) < 6.0)
 
 
-var _rv_written := Vector2.INF  # where this node last put R-2 in the saved state
+## Puts R-2 straight at q (tests and jumps), in the saved state and on screen.
+func place_rover(q: Vector2, yaw := 0.0) -> void:
+	if _rover != null:
+		_rover.position = Chapter3.ground(q)
+		_rover.rotation.y = yaw
+	_set_rv(q, yaw)
 
 
 func _set_rv(q: Vector2, yaw: float) -> void:
 	Habitat.set_rover_pos(q, yaw)
-	_rv_written = q
 
 
 func _update_rover(delta: float) -> void:
@@ -1323,10 +1327,6 @@ func _update_rover(delta: float) -> void:
 		return
 	var r := Habitat.rover()
 	var cur := Vector2(_rover.position.x, _rover.position.z)
-	if _rv_written != Vector2.INF and Habitat.rover_pos().distance_to(_rv_written) > 0.5:
-		# Moved from outside (a jump, a test): the saved position wins.
-		cur = Habitat.rover_pos()
-		_rover.rotation.y = float(r.get("yaw", _rover.rotation.y))
 	var speed := 0.0
 	var park: Array = r.get("goto", [])
 	if not park.is_empty():
