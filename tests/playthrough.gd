@@ -193,10 +193,10 @@ func _route() -> void:
 	await tap("interact")
 	await secs(1.5)
 	check(Mission.cradle_ok(), "cradle repaired")
-	var cw := 0.0
-	while not flag(Mission.CHARGED) and cw < 20.0:
+	var chw := 0.0
+	while not flag(Mission.CHARGED) and chw < 20.0:
 		await secs(0.5)
-		cw += 0.5
+		chw += 0.5
 	await shot("04c_charging")
 	check(flag(Mission.CHARGED), "charged to %d%% on the cradle (%.0f%%)" % [int(Mission.CHARGE_NEEDED), GameState.battery()])
 	await tp(Vector3(4.6, 0.05, 3.4), 0.6)
