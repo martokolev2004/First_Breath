@@ -401,6 +401,7 @@ func _hull(id: String) -> Dictionary:
 	if hull_done() >= HULL_POINTS.size():
 		_raise(SURVEYED)
 		say("VESTA", "Hull survey complete. The ship will not fly, but it will hold. The antenna is the priority: north-east.")
+		toast.emit("New objective: find the displaced antenna. [Q] scans for a bearing.", "info")
 	else:
 		toast.emit("Hull survey %d of %d." % [hull_done(), HULL_POINTS.size()], "reading")
 	autosave_requested.emit(id)

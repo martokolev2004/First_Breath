@@ -400,7 +400,10 @@ func _end_reveal() -> void:
 	player.controls_locked = false
 	mode = Mode.PLAY
 	Mission.notice("revealed")
-	ui.hud.toast("New objective: find the displaced antenna. [Q] scans for a bearing; [M] opens the map.", "info")
+	if GameState.has_flag(Mission.SURVEYED):
+		ui.hud.toast("New objective: find the displaced antenna. [Q] scans for a bearing; [M] opens the map.", "info")
+	else:
+		ui.hud.toast("New objective: survey the hull damage, then find the antenna. [M] opens the map.", "info")
 	SaveSystem.save("autosave")
 
 
