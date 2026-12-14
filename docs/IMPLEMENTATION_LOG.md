@@ -691,3 +691,18 @@
   (`Chapter5.on_bridge`), so crossing no longer warns or slows E-1. The first lake's depth no
   longer reaches into the spillway runnel beyond its shore (`Works.lake1_radius`).
 - Mirrorleaf seeds a little more readily (same boost as native species).
+
+## Chapter 1: cradle repair, hull survey, hand-over-hand climb
+
+- The cradle's feed lead is burnt at the start (`Mission.cradle_ok()` false until `CRADLE_FIXED`;
+  old saves past the ramp count as repaired). After VESTA wakes: spare lead at the workshop
+  (`SPARE_LEAD`), [E] at the cradle (`CRADLE_FIXED`), charge to 90% (`Mission.check_charge`, called
+  while charging, raises `CHARGED`); the ramp waits for `CHARGED`. The interior shows a melted stub,
+  a charred loose end, a spitting spark and "CRADLE FAULT" until the new copper-sleeved lead is in.
+- Outside, before the antenna hunt: four hull damage points (`Mission.HULL_POINTS`, spots in
+  `Mission.HULL_SPOTS`): buckled nose leg, scorched north flank, torn antenna cable, engine bells.
+  Each adds a discovery note (with a snapshot); all four raise `SURVEYED`. The Meridian call waits
+  for the survey. `dev_jump` sets the new flags.
+- Climbing (`Explorer.climb`): wall segments go hold by hold (about 0.5 m each: reach, pull,
+  short hang), arms alternating (`ExplorerModel.set_climb_reach`), a small sway and a clunk per
+  hold; at the top both arms pull E-1 up and over the lip.

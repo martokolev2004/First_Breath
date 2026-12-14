@@ -180,6 +180,25 @@ func _route() -> void:
 	await tap("interact")
 	await secs(1.0)
 	check(flag(Mission.COMPUTER), "terminal wakes VESTA")
+	check(Mission.availability("ramp_control") != "", "VESTA holds the ramp: the cradle is broken")
+	await tp(Vector3(-1.6, 0.05, 2.1), 0.0)
+	check(focus_id() == "workbench", "workshop highlighted (%s)" % focus_id())
+	await tap("interact")
+	await secs(1.5)
+	check(flag(Mission.SPARE_LEAD), "spare power lead taken")
+	await tp(ShipLayout.CRADLE + Vector3(0, 0.05, 0), 0.0)
+	await secs(0.3)
+	await shot("04b_cradle_fault")
+	check(focus_id() == "cradle", "cradle highlighted (%s)" % focus_id())
+	await tap("interact")
+	await secs(1.5)
+	check(Mission.cradle_ok(), "cradle repaired")
+	var cw := 0.0
+	while not flag(Mission.CHARGED) and cw < 20.0:
+		await secs(0.5)
+		cw += 0.5
+	await shot("04c_charging")
+	check(flag(Mission.CHARGED), "charged to %d%% on the cradle (%.0f%%)" % [int(Mission.CHARGE_NEEDED), GameState.battery()])
 	await tp(Vector3(4.6, 0.05, 3.4), 0.6)
 	check(focus_id() == "ramp_control", "ramp control highlighted")
 	await tap("interact")
@@ -199,6 +218,23 @@ func _route() -> void:
 	await secs(0.6)
 	check(flag(Mission.REVEAL) and main.mode == main.Mode.PLAY, "reveal skippable, control returns")
 	await shot("07_outside")
+	print("-- hull survey")
+	check(str(Mission.objective()["title"]).begins_with("Survey the hull damage"), "objective: hull survey")
+	var away := {"hull_leg": Vector2(0, -1.1), "hull_scorch": Vector2(0, -1.1), "hull_cable": Vector2(0, -1.1), "hull_engines": Vector2(-1.1, 0)}
+	for h: String in Mission.HULL_POINTS:
+		var hp: Vector3 = Mission.HULL_SPOTS[h]
+		var o: Vector2 = away[h]
+		await tp(Vector3(hp.x + o.x, Terrain.height(hp.x + o.x, hp.z + o.y) + 0.1, hp.z + o.y), atan2(o.x, o.y))
+		if focus_id() != h:
+			print("     focus was '", focus_id(), "', wanted '", h, "'")
+		await tap("interact")
+		await secs(1.2)
+		check(flag(h), "%s inspected" % h)
+		if h == "hull_leg":
+			await shot("07b_hull_leg")
+	check(flag(Mission.SURVEYED), "hull survey complete")
+	await tp(Vector3(0.0, 0.1, 8.0), PI)
+	await secs(0.3)
 	await tap("scan")
 	await secs(0.8)
 	await shot("08_scan")
@@ -233,7 +269,11 @@ func _route() -> void:
 	await tap("interact")
 	await secs(1.2)
 	await shot("12_climbing")
-	await secs(3.5)
+	var cw := 0.0
+	while main.player.is_climbing() and cw < 12.0:
+		await secs(0.25)
+		cw += 0.25
+	await secs(0.3)
 	var top := Terrain.climb_top()
 	check(main.player.global_position.y > top.y - 0.6, "climbed onto the ledge (y %.1f, top %.1f)" % [main.player.global_position.y, top.y])
 	check(flag(Mission.SEEN), "antenna seen")

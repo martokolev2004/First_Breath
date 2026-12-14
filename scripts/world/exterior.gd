@@ -222,8 +222,14 @@ func _build_ship() -> void:
 	add_child(area)
 	Interactable.make(self, "", "Ship hull", Vector3(4.0, 0, -6.9), 2.0,
 		"The Halcyon-3. Belly-down, one leg buckled. The antenna mount on top is sheared clean; the torn cable end points north-east.", false).scan_range = 28.0
-	Interactable.make(self, "hull_cable", "Torn cable", Vector3(4.6, 0.0, -7.1), 2.2,
+	Interactable.make(self, "hull_cable", "Torn cable", Mission.HULL_SPOTS["hull_cable"], 2.2,
 		"", true)
+	Interactable.make(self, "hull_leg", "Buckled landing leg", Mission.HULL_SPOTS["hull_leg"], 2.4,
+		"The north nose leg, folded outward on impact.", true)
+	Interactable.make(self, "hull_scorch", "Scorched flank", Mission.HULL_SPOTS["hull_scorch"], 2.4,
+		"Heat streaks from the entry along the north flank.", true)
+	Interactable.make(self, "hull_engines", "Engine nozzles", Mission.HULL_SPOTS["hull_engines"], 2.6,
+		"Four engine bells high on the stern, cold and dusty.", true)
 
 
 func _on_ramp_entered(body: Node3D) -> void:

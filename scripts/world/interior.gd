@@ -71,6 +71,9 @@ var _cradle_label: Label3D
 var _t := 0.0
 var _grace := 1.0
 var _charging := false
+var _cable_bad: Node3D  # the burnt feed lead (chapter 1, until replaced)
+var _cable_good: Node3D
+var _fault_sparks: CPUParticles3D
 
 
 func _ready() -> void:
@@ -211,9 +214,31 @@ func _build_cradle() -> void:
 	Build.cyl(self, 0.22, 0.12, 0.2, dark, c + Vector3(0, 2.25, 0), Vector3.ZERO, 16)
 	Build.cyl(self, 0.18, 0.18, 0.02, _cradle_mat, c + Vector3(0, 2.14, 0), Vector3.ZERO, 16)
 	_cradle_light = Build.spot(self, c + Vector3(0, 2.1, 0), Vector3(-90, 0, 0), Color(0.4, 1.0, 0.7), 0.0, 4.0, 30.0)
-	# Cable from the tower to the pad.
-	var cable := Mats.solid(Color(0.1, 0.1, 0.1), 0.7)
-	Build.segment(self, tower + Vector3(0.25, 0.2, 0.35), c + Vector3(-0.95, 0.05, 0.35), 0.05, cable)
+	# Feed lead from the tower to the pad: burnt through at landing (a melted stub at the tower,
+	# a charred loose end on the floor), replaced in chapter 1 by a fresh copper-sleeved lead.
+	var a0 := tower + Vector3(0.25, 0.2, 0.35)
+	var a1 := c + Vector3(-0.95, 0.05, 0.35)
+	_cable_bad = Node3D.new()
+	add_child(_cable_bad)
+	var char_mat := Mats.solid(Color(0.06, 0.05, 0.05), 0.95)
+	var melt := Mats.solid(Color(0.22, 0.14, 0.08), 0.9)
+	Build.segment(_cable_bad, a0, a0.lerp(a1, 0.3) + Vector3(0, -0.12, 0), 0.05, char_mat)
+	Build.sphere(_cable_bad, 0.09, melt, a0.lerp(a1, 0.3) + Vector3(0, -0.12, 0))
+	Build.segment(_cable_bad, a0.lerp(a1, 0.55) + Vector3(0.05, -0.15, 0.12), a1, 0.05, char_mat)
+	Build.sphere(_cable_bad, 0.07, melt, a0.lerp(a1, 0.55) + Vector3(0.05, -0.15, 0.12))
+	Build.box(_cable_bad, Vector3(0.36, 0.01, 0.3), Mats.solid(Color(0.08, 0.07, 0.06), 1.0), a0.lerp(a1, 0.42) + Vector3(0, -0.17, 0.05))
+	_cable_good = Node3D.new()
+	add_child(_cable_good)
+	Build.segment(_cable_good, a0, a1, 0.055, Mats.solid(Color(0.12, 0.12, 0.13), 0.6))
+	for k in 3:
+		Build.cyl(_cable_good, 0.075, 0.075, 0.08, copper, a0.lerp(a1, 0.2 + 0.3 * k), Vector3(0, 0, 90) if absf(a1.x - a0.x) > absf(a1.z - a0.z) else Vector3(90, 0, 0), 10)
+	_fault_sparks = Build.dust_particles(18, Vector3(0.1, 0.05, 0.1), Color(1.0, 0.7, 0.25, 0.95), 1.4, 0.04)
+	_fault_sparks.position = a0 + Vector3(0, -0.05, 0)
+	_fault_sparks.direction = Vector3(0.4, 1, 0)
+	_fault_sparks.spread = 45.0
+	_fault_sparks.lifetime = 0.5
+	_fault_sparks.emitting = false
+	add_child(_fault_sparks)
 	# Charge sparkles while docked.
 	_cradle_sparks = Build.dust_particles(40, Vector3(0.6, 0.1, 0.6), Color(0.5, 1.0, 0.75, 0.8), 0.6, 0.08)
 	_cradle_sparks.position = c + Vector3(0, 0.2, 0)
@@ -226,7 +251,7 @@ func _build_cradle() -> void:
 	_cradle_label = Build.label3d(self, "E-1 CRADLE", tower + Vector3(0.3, 2.6, 0), 28, Color(0.9, 0.8, 0.6))
 	_cradle_label.rotation_degrees = Vector3(0, 90, 0)
 	_cradle_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	Interactable.make(self, "", "Charging cradle", ShipLayout.CRADLE, 1.5,
+	Interactable.make(self, "cradle", "Charging cradle", ShipLayout.CRADLE, 1.5,
 		"My charging cradle. It recharges me whenever ship power is on and I park on the pad.", false).scan_range = 8.0
 
 
@@ -1018,15 +1043,26 @@ func _process(delta: float) -> void:
 	_charging = false
 	if player != null and GameState.has_flag(Mission.AUX):
 		var d := Vector2(player.global_position.x - ShipLayout.CRADLE.x, player.global_position.z - ShipLayout.CRADLE.z).length()
-		if d < 1.1 and GameState.battery() < 100.0:
+		if d < 1.1 and GameState.battery() < 100.0 and Mission.cradle_ok():
 			_charging = true
 			GameState.charge(4.0 * delta)
-	var powered := GameState.has_flag(Mission.AUX)
+			Mission.check_charge()
+	var fixed := Mission.cradle_ok()
+	var powered := GameState.has_flag(Mission.AUX) and fixed
+	_cable_bad.visible = not fixed
+	_cable_good.visible = fixed
+	# A dead pad with a fault light: the odd spark spits from the melted stub.
+	_fault_sparks.emitting = GameState.has_flag(Mission.AUX) and not fixed and not Settings.reduced_motion and fmod(_t, 2.3) < 0.25
 	_cradle_mat.emission_energy_multiplier = (1.5 + 0.8 * sin(_t * 4.0) if _charging else 0.9) if powered else 0.0
 	_cradle_meter.scale.y = maxf(GameState.battery() / 100.0, 0.02) if powered else 0.02
 	_cradle_light.light_energy = (1.6 + 0.5 * sin(_t * 4.0) if _charging else 0.5) if powered else 0.0
 	_cradle_sparks.emitting = _charging and not Settings.reduced_motion
-	_cradle_label.text = ("CHARGING  %d%%" % int(GameState.battery())) if _charging else "E-1 CRADLE"
+	if GameState.has_flag(Mission.AUX) and not fixed:
+		_cradle_label.text = "CRADLE FAULT"
+		_cradle_label.modulate = Color(1.0, 0.45, 0.3)
+	else:
+		_cradle_label.text = ("CHARGING  %d%%" % int(GameState.battery())) if _charging else "E-1 CRADLE"
+		_cradle_label.modulate = Color(0.9, 0.8, 0.6)
 
 
 func is_charging() -> bool:

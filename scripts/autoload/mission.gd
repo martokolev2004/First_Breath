@@ -27,6 +27,16 @@ const CONTACT := "contact_done"
 const BAY := "cargo_bay_open"
 const HEAVY := "heavy_robot_inspected"
 const CH1 := "chapter1_complete"
+# The cradle's feed lead burnt through at landing: a spare from the workshop, a repair, a charge.
+const SPARE_LEAD := "spare_lead_taken"
+const CRADLE_FIXED := "cradle_fixed"
+const CHARGED := "first_charge_done"
+const CHARGE_NEEDED := 90.0
+# Outside, VESTA wants the hull looked over before the antenna hunt.
+const HULL_POINTS := ["hull_leg", "hull_scorch", "hull_cable", "hull_engines"]
+const SURVEYED := "hull_survey_done"
+const HULL_SPOTS := {"hull_leg": Vector3(15.2, 0, -8.3), "hull_scorch": Vector3(-5.0, 0, -7.2),
+	"hull_cable": Vector3(4.6, 0, -7.1), "hull_engines": Vector3(-25.2, 0, -3.3)}
 
 const RELAY_AZ := 52.0
 const RELAY_EL := 34.0
@@ -75,6 +85,35 @@ func clues_found() -> int:
 	return n
 
 
+## The cradle charges E-1 (old saves past the ramp count as repaired).
+func cradle_ok() -> bool:
+	return f(CRADLE_FIXED) or f(RAMP)
+
+
+func hull_done() -> int:
+	var n := 0
+	for h in HULL_POINTS:
+		if f(h):
+			n += 1
+	return n
+
+
+## Called while E-1 charges: the first good charge releases the ramp.
+func check_charge() -> void:
+	if f(CRADLE_FIXED) and not f(CHARGED) and GameState.battery() >= CHARGE_NEEDED:
+		_raise(CHARGED)
+		say("VESTA", "Charge %d%%. Ramp interlock released. Stay within range of the ship until we know the terrain." % int(GameState.battery()))
+		autosave_requested.emit("charged")
+
+
+func _nearest_hull_spot() -> Vector3:
+	var best := Vector3.ZERO
+	for h in HULL_POINTS:
+		if not f(h):
+			return HULL_SPOTS[h]
+	return best
+
+
 func say(speaker: String, text: String, kind := "computer", log_it := true) -> void:
 	radio_line.emit(speaker, text, kind)
 	# The journal keeps the crew's words; VESTA's status lines are only shown as they happen.
@@ -94,12 +133,24 @@ func objective() -> Dictionary:
 	if not f(COMPUTER):
 		return {"title": "Wake the ship computer", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "The main terminal is on the north wall."}
+	if not f(RAMP) and not f(SPARE_LEAD):
+		return {"title": "Fetch a spare power lead", "scene": "interior", "target": ShipLayout.WORKBENCH, "marker": true,
+			"hint": "The cradle's feed lead burnt through. Spares are in the workshop's parts bins."}
+	if not f(RAMP) and not f(CRADLE_FIXED):
+		return {"title": "Repair the charging cradle", "scene": "interior", "target": ShipLayout.CRADLE, "marker": true,
+			"hint": "Swap the burnt lead at the base of the charging tower. [E]"}
+	if not f(RAMP) and not f(CHARGED):
+		return {"title": "Charge up (%d%% of %d%%)" % [int(GameState.battery()), int(CHARGE_NEEDED)], "scene": "interior", "target": ShipLayout.CRADLE, "marker": true,
+			"hint": "Park on the cradle pad until the meter reads %d%%." % int(CHARGE_NEEDED)}
 	if not f(RAMP):
 		return {"title": "Open the cargo ramp", "scene": "interior", "target": ShipLayout.RAMP_CONTROL, "marker": true,
 			"hint": "The ramp control post stands beside the hatch."}
 	if not f(EXITED):
 		return {"title": "Go outside", "scene": "interior", "target": Vector3(ShipLayout.RAMP_X, 0, 5.5), "marker": true,
 			"hint": "Drive down the open ramp."}
+	if not f(SURVEYED) and not f(ALIGNED):
+		return {"title": "Survey the hull damage (%d of %d)" % [hull_done(), HULL_POINTS.size()], "scene": "exterior", "target": _nearest_hull_spot(), "marker": true,
+			"hint": "VESTA wants eyes on the damage: the buckled leg, the scorched flank, the torn antenna cable and the engines. [E] at each."}
 	if not f(REACHED):
 		if f(SEEN):
 			return {"title": "Reach the antenna on the rock ledge", "scene": "exterior", "target": Terrain.antenna_pos(), "marker": true,
@@ -173,11 +224,23 @@ func prompt(id: String) -> String:
 		"grow_room":
 			return "Grow room (locked)"
 		"workbench":
+			if f(COMPUTER) and not f(SPARE_LEAD) and not f(RAMP):
+				return "Take a spare power lead"
 			return "Work area"
 		"rockfall":
 			return "Inspect the rockfall"
 		"hull_cable":
 			return "Inspect the torn cable"
+		"hull_leg":
+			return "Inspect the buckled landing leg"
+		"hull_scorch":
+			return "Inspect the scorched flank"
+		"hull_engines":
+			return "Inspect the engine nozzles"
+		"cradle":
+			if not cradle_ok():
+				return "Replace the cradle's burnt feed lead"
+			return "Charging cradle"
 		"miner":
 			return "Inspect the MX-3 mining unit"
 		"catalogue":
@@ -204,6 +267,13 @@ func availability(id: String) -> String:
 				return "No power to the ramp hydraulics."
 			if not f(COMPUTER):
 				return "The ramp is interlocked by the ship computer. Wake it at the main terminal."
+			if not f(RAMP) and not f(CHARGED):
+				return "VESTA holds the ramp: \"Not at %d%% charge. Repair the cradle and charge to %d%% first.\"" % [int(GameState.battery()), int(CHARGE_NEEDED)]
+		"cradle":
+			if not f(AUX):
+				return "No power. The cradle is dark."
+			if not cradle_ok() and not f(SPARE_LEAD):
+				return "The feed lead is burnt through at the tower. I need a spare lead: the workshop's parts bins."
 		"climb_up", "climb_down":
 			if GameState.in_reserve():
 				return "Charge too low to climb safely. Recharge at the ship's cradle first."
@@ -239,8 +309,10 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 			return _ramp()
 		"clue_bracket", "clue_spool", "clue_cover":
 			return _clue(id)
-		"hull_cable":
-			return {"ok": true, "info": "The antenna cable is torn clean through. The loose end points north-east, toward a rock ledge.", "anim": "curious"}
+		"hull_cable", "hull_leg", "hull_scorch", "hull_engines":
+			return _hull(id)
+		"cradle":
+			return _cradle()
 		"climb_up", "climb_down":
 			GameState.drain(1.5)
 			return {"ok": true, "anim": id}
@@ -257,6 +329,11 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 		"grow_room":
 			return {"ok": true, "info": "Grow room: two hydroponic racks of seed trays under dim grow lamps, an empty water tank and the seed bank. VESTA keeps it sealed until there is water to grow anything with.", "anim": "curious"}
 		"workbench":
+			if f(COMPUTER) and not f(SPARE_LEAD) and not f(RAMP):
+				_raise(SPARE_LEAD)
+				say("E-1", "One coil of power lead, rated for the cradle. And a lot of other leads that are not.", "explorer")
+				autosave_requested.emit("spare_lead")
+				return {"ok": true, "anim": "tool", "info": "Spare cradle feed lead taken from the parts bins."}
 			return {"ok": true, "info": "Work area. Tool rack intact. Two spare grippers, one cracked lens cover, a lot of dust."}
 		"rockfall":
 			return {"ok": true, "info": "Loose rockfall blocks the dry ravine. Too unstable to drive over. Something much heavier than me could clear it.", "anim": "curious"}
@@ -284,15 +361,50 @@ func _terminal() -> Dictionary:
 		_raise(COMPUTER)
 		say("VESTA", "VESTA online. Hull breach: none. Reactor: offline, cold. Running on auxiliary power.")
 		say("VESTA", "Explorer E-1 detected and awake. External antenna: no response. It was torn from its mount during landing.")
-		say("VESTA", "Last antenna telemetry places it north-east of the ship. Ramp control is released.")
+		say("VESTA", "Last antenna telemetry places it north-east of the ship.")
+		say("VESTA", "Fault: charging cradle feed lead burnt through. E-1 charge %d%%. I will not open the ramp below %d%%. A spare lead is in the workshop bins." % [int(GameState.battery()), int(CHARGE_NEEDED)])
 		GameState.add_journal("note_vesta", "note", "VESTA",
 			"The ship computer is called VESTA. It talks in lists. I like lists. It says our antenna is somewhere north-east, which is a direction, not a place.")
 		autosave_requested.emit("computer")
 		return {"ok": true, "anim": "tool"}
+	if f(ALIGNED) and not f(CONTACT) and not f(SURVEYED):
+		say("VESTA", "The Meridian is holding. They will ask about the hull first. Finish the damage survey outside (%d of %d), then answer." % [hull_done(), HULL_POINTS.size()])
+		return {"ok": true}
 	if f(ALIGNED) and not f(CONTACT):
 		dialogue_requested.emit("contact", CONTACT_LINES)
 		return {"ok": true, "ui": "dialogue"}
 	return {"ok": true, "ui": "terminal"}
+
+
+func _cradle() -> Dictionary:
+	if cradle_ok():
+		return {"ok": true, "info": "My charging cradle. It recharges me whenever ship power is on and I park on the pad."}
+	_raise(CRADLE_FIXED)
+	GameState.add_journal("note_cradle", "note", "New lead",
+		"The old feed lead had melted into the tower casing. I cut it out and fitted the spare. The pad lit up green. I have never been so pleased to see a ring of lights.")
+	say("VESTA", "Cradle feed restored. Park on the pad: charge to %d%% and I release the ramp." % int(CHARGE_NEEDED))
+	autosave_requested.emit("cradle")
+	return {"ok": true, "anim": "tool"}
+
+
+func _hull(id: String) -> Dictionary:
+	var texts := {
+		"hull_leg": ["Buckled leg", "The north nose leg folded outward on impact. The strut is bent past its stop and the foot pad is half buried. We skidded before we stopped. We are not lifting off on this leg."],
+		"hull_scorch": ["Scorched flank", "Heat streaks along the north flank, from the entry. The paint is gone in long tongues and the panels underneath have gone a dull brown. Shielding held. Barely pretty, but held."],
+		"hull_cable": ["Torn antenna cable", "The antenna cable is torn clean through. The loose end points north-east, toward a rock ledge."],
+		"hull_engines": ["Engine bells", "Four engine bells, cold. Two of them are dented and full of dust; the throats are dark. Nothing is leaking. The reactor that feeds them is offline anyway."],
+	}
+	var t: Array = texts[id]
+	if f(SURVEYED) or not _raise(id):
+		return {"ok": true, "info": str(t[1]), "anim": "curious"}
+	GameState.add_journal("note_" + id, "note", str(t[0]), str(t[1]))
+	if hull_done() >= HULL_POINTS.size():
+		_raise(SURVEYED)
+		say("VESTA", "Hull survey complete. The ship will not fly, but it will hold. The antenna is the priority: north-east.")
+	else:
+		toast.emit("Hull survey %d of %d." % [hull_done(), HULL_POINTS.size()], "reading")
+	autosave_requested.emit(id)
+	return {"ok": true, "info": str(t[1]), "anim": "curious"}
 
 
 func _ramp() -> Dictionary:
@@ -430,6 +542,8 @@ func notice(id: String) -> void:
 			if _raise(EXITED):
 				GameState.add_journal("note_outside", "note", "Outside",
 					"Outside is very big and very brown. The storm has gone and left its dust behind. Far to the north there is a flat-topped mountain. VESTA calls it the Wind Plateau.")
+				if not f(SURVEYED):
+					say("VESTA", "Before the antenna: walk around the hull. I need eyes on four damage points. The landing leg, the north flank, the antenna cable and the engines.")
 		"revealed":
 			_raise(REVEAL)
 		"seen":
@@ -582,6 +696,12 @@ func dev_jump(stage: int) -> void:
 	var n := mini(stage, order.size())
 	for i in n:
 		GameState.set_flag(order[i])
+	if GameState.has_flag(RAMP):
+		for fl in [SPARE_LEAD, CRADLE_FIXED, CHARGED]:
+			GameState.set_flag(fl)
+	if GameState.has_flag(REVEAL):
+		for fl in HULL_POINTS + [SURVEYED]:
+			GameState.set_flag(str(fl))
 	if GameState.has_flag(STABILIZED):
 		GameState.data["antenna"]["tilt"] = 0.0
 	if GameState.has_flag(ALIGNED):

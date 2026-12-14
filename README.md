@@ -99,33 +99,39 @@ Chapter 5 ends when trees give shade, the understorey grows under them, the seco
 **half the valley is green**; then **report to the Meridian**. The game shows a "Chapter 5 complete —
 Canopy" card and writes `checkpoint_ch5`. The valley keeps growing on its own.
 
-## Expected playtest route — Chapter 1 (about 10–15 minutes)
+## Expected playtest route — Chapter 1 (about 15–25 minutes)
 
 1. **Title → New Game.** The title screen shows the ship in the valley; once you have a save it
    also shows the lake and the plants you have grown so far. Pick a difficulty; Standard is the default. Watch or skip the landing (Space).
 2. **Inside the dark ship.** Follow the amber floor chevrons to the **AUX POWER** panel and pull the lever (E).
    The lights come on and dust floats in the beams.
-3. Use the **main terminal** (E) to wake VESTA.
-4. Use the **ramp control** (E). The ramp opens. Drive south down the ramp to go outside.
-5. **Valley reveal.** A short shot shows the valley and the Wind Plateau on the horizon. It can be skipped.
-6. **Find the antenna.**
+3. Use the **main terminal** (E) to wake VESTA. VESTA reports a fault: the **charging cradle's
+   feed lead** burnt through at landing, and it will not open the ramp below 90% charge.
+4. **Fix the cradle.** Take a spare power lead from the **workshop** parts bins (E), then replace the
+   burnt lead at the **cradle** (E): the pad lights up green. Park on the pad until the meter reads 90%.
+5. Use the **ramp control** (E). The ramp opens. Drive south down the ramp to go outside.
+6. **Valley reveal.** A short shot shows the valley and the Wind Plateau on the horizon. It can be skipped.
+7. **Hull survey.** VESTA wants eyes on four damage points before the antenna hunt: the buckled nose
+   leg (north side, front), the scorched north flank, the torn antenna cable, and the engine bells at
+   the stern. [E] at each; each one goes into the expedition archive with a picture.
+8. **Find the antenna.**
    - Press **Q** to scan. You get an approximate bearing north-east (a wedge, not a waypoint).
    - Follow the drag marks and inspect the three debris clues: bracket, cable spool, white shell.
      Each clue narrows the wedge.
-7. The antenna sits on a rock step. The face toward the ship is too steep to drive.
-   Use the **handholds** at the base (E) to climb.
-8. At the antenna:
+9. The antenna sits on a rock step. The face toward the ship is too steep to drive.
+   Use the **handholds** at the base (E) to climb: E-1 goes up hold by hold, arms taking turns.
+10. At the antenna:
    - **E** braces the mast;
    - **E** again starts dish alignment;
    - aim north-east and high: azimuth about 50°, elevation about 35°;
    - lock when the signal reaches at least 90%. A radio burst plays.
-9. **Return** down the gentle scree slope on the east side, then drive back up the ramp into the ship.
-10. Use the **terminal**: a transmission from the Meridian (Dr. Amara Voss and Dr. Tomas Oduya, crew awake in orbit) opens on the full-screen comms
+11. **Return** down the gentle scree slope on the east side, then drive back up the ramp into the ship.
+12. Use the **terminal**: a transmission from the Meridian (Dr. Amara Voss and Dr. Tomas Oduya, crew awake in orbit) opens on the full-screen comms
     monitor. The person speaking fills the feed with their name and role, and the transcript keeps earlier lines.
     You can play it or skip it.
     It unlocks the cargo bay.
-11. Inspect the **heavy robot** in the cargo bay. **Chapter 1 complete.**
-12. *Optional save check:* Esc → Save. Quit to the title, then Continue or Load.
+13. Inspect the **heavy robot** in the cargo bay. **Chapter 1 complete.**
+14. *Optional save check:* Esc → Save. Quit to the title, then Continue or Load.
     Contact, the antenna repair and the journal stay as they were, and nothing plays again.
 
 An amber arrow points to the next exact target, with the distance. It is off during the antenna
