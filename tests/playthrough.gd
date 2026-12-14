@@ -186,13 +186,14 @@ func _route() -> void:
 	await tap("interact")
 	await secs(1.5)
 	check(flag(Mission.SPARE_LEAD), "spare power lead taken")
-	await tp(ShipLayout.CRADLE + Vector3(0, 0.05, 0), 0.0)
+	await tp(ShipLayout.CRADLE + Vector3(0.1, 0.05, 0.3), PI * 0.5)
 	await secs(0.3)
 	await shot("04b_cradle_fault")
 	check(focus_id() == "cradle", "cradle highlighted (%s)" % focus_id())
 	await tap("interact")
 	await secs(1.5)
 	check(Mission.cradle_ok(), "cradle repaired")
+	await tp(ShipLayout.CRADLE + Vector3(0, 0.05, 0), PI * 0.5)
 	var chw := 0.0
 	while not flag(Mission.CHARGED) and chw < 20.0:
 		await secs(0.5)
