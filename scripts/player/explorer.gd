@@ -237,15 +237,45 @@ func climb(points: Array, end_yaw: float) -> void:
 	tw.tween_property(self, "rotation:y", rotation.y + wrapf(end_yaw - rotation.y, -PI, PI), 0.3)
 	model.set_climbing(true)
 	Audio.play("servo", -2.0, 0.9)
+	var side := 1.0
+	var from := global_position
+	var prev_wall := false
 	for i in points.size():
 		var p: Vector3 = points[i]
-		var dur := clampf(global_position.distance_to(p) * 0.45, 0.25, 1.4) if i == 0 else 0.0
-		if i > 0:
-			var prev: Vector3 = points[i - 1]
-			dur = clampf(prev.distance_to(p) * 0.45, 0.3, 1.5)
-		tw.tween_property(self, "global_position", p, dur).set_trans(Tween.TRANS_SINE)
-		if i == 1:
-			tw.tween_callback(func() -> void: Audio.play("clunk", -8.0, 1.4))
+		var d := p - from
+		var flat := Vector2(d.x, d.z).length()
+		var wall := absf(d.y) > 0.6 and absf(d.y) > flat * 1.5
+		if wall:
+			# On the rock face: hold by hold, one arm reaching while the other pulls, a beat
+			# of hanging between each, a little sway from side to side.
+			var steps := maxi(int(ceil(absf(d.y) / 0.5)), 2)
+			var across := Vector3(cos(end_yaw), 0, -sin(end_yaw))
+			for k in steps:
+				var f := float(k + 1) / float(steps)
+				var q := from.lerp(p, f) + across * (0.05 * side if k < steps - 1 else 0.0)
+				var s := side
+				tw.tween_callback(func() -> void: model.set_climb_reach(s))
+				tw.tween_interval(0.12)  # the hand finds the hold
+				tw.tween_property(self, "global_position", q, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tw.tween_callback(func() -> void: Audio.play("clunk", -14.0, randf_range(1.3, 1.6)))
+				tw.tween_interval(0.08)
+				side = -side
+		elif i == points.size() - 1:
+			# Off the wall onto flat ground: a short, settling step.
+			tw.tween_property(self, "global_position", p, clampf(d.length() * 0.6, 0.3, 0.8)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		elif prev_wall:
+			# Over the lip: both arms pull, the body rises a little and rolls forward onto the top.
+			tw.tween_callback(func() -> void: model.set_climb_reach(0.0))
+			tw.tween_interval(0.15)
+			tw.tween_property(self, "global_position", Vector3(from.x, maxf(from.y, p.y) + 0.2, from.z), 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.tween_property(self, "global_position", p, 0.45).set_trans(Tween.TRANS_SINE)
+			tw.tween_callback(func() -> void: Audio.play("clunk", -8.0, 1.2))
+		else:
+			# Up to the face, or from the top down to the first hold.
+			tw.tween_property(self, "global_position", p, clampf(d.length() * 0.6, 0.35, 1.0)).set_trans(Tween.TRANS_SINE)
+			tw.tween_callback(func() -> void: Audio.play("clunk", -10.0, 1.4))
+		from = p
+		prev_wall = wall
 	await tw.finished
 	model.set_climbing(false)
 	_climbing = false

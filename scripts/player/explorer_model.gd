@@ -40,6 +40,8 @@ var _arm_target := 0.0
 var _arm := 0.0
 var _climb_target := 0.0
 var _climb := 0.0
+var _reach_target := 0.0  # climbing: +1 left arm up, -1 right arm up
+var _reach := 0.0
 var _focus := 1.0
 var _grip := 0.0
 var _boot := 1.0
@@ -186,6 +188,7 @@ func _process(delta: float) -> void:
 	# Arms.
 	_arm = move_toward(_arm, _arm_target, delta * 2.6)
 	_climb = move_toward(_climb, _climb_target, delta * 3.0)
+	_reach = move_toward(_reach, _reach_target, delta * 7.0)
 	_apply_arms()
 
 
@@ -200,7 +203,8 @@ func set_compartment_glow(on: bool) -> void:
 func _apply_arms() -> void:
 	var t := _arm
 	var c := _climb
-	var pump := sin(_idle_t * 9.0) * 0.25 * c
+	# Hand over hand: one arm reaches up for the next hold while the other pulls.
+	var pump := _reach * 0.45 * c
 	for a in _arms:
 		var sh: Node3D = a["shoulder"]
 		var el: Node3D = a["elbow"]
@@ -310,6 +314,13 @@ func deploy_tool(hold := 1.0) -> void:
 func set_climbing(on: bool) -> void:
 	_climb_target = 1.0 if on else 0.0
 	_grip = 1.0 if on else 0.0
+	if not on:
+		_reach_target = 0.0
+
+
+## Which arm reaches up for the next hold (+1 or -1).
+func set_climb_reach(side: float) -> void:
+	_reach_target = side
 
 
 func boot_flicker() -> void:
