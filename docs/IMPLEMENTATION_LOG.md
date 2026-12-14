@@ -706,3 +706,25 @@
 - Climbing (`Explorer.climb`): wall segments go hold by hold (about 0.5 m each: reach, pull,
   short hang), arms alternating (`ExplorerModel.set_climb_reach`), a small sway and a clunk per
   hold; at the top both arms pull E-1 up and over the lip.
+
+## Cave water, sample vials, landing crates, cave mouth, [B] callout
+
+- No ice on a scorching planet: the cavern's "sheltered ice" is now a **dripping seep**
+  (`CaveWorld._build_seep`): wet flowstone under the overhang, stalactite tips where drops swell,
+  fall and ring a rimstone pool (`_update_drips`, `drip` sound). The deep hall's frozen stream is
+  an **underground river**: dark clear water with a fast surface, a waterfall out of the back
+  wall with spray, wet banks, a `water_loop` sound that grows as E-1 nears it. Action ids and
+  flags (`ice_sample`, `ice_stream`, `Chapter2.ICE`) are unchanged so saves keep working; all texts
+  (labels, journal, VESTA, Oduya, lab, works panel) speak of seep water and the river.
+- Sample animation (`ExplorerModel.sample(kind)`, `"anim": "sample"` + `"sample"` in the act
+  result, `main._do_sample` locks controls while it plays): the right arm unfolds with an empty
+  vial; "drip" lets four drops fall into it, "river" dips and fills it, "crystal" clips a teal
+  shard in; the vial caps and glows, the arm folds and the vial goes into the lit back compartment.
+- Cargo crates exist from the landing (`Ch2Props.build_field_crates`, also built by the exterior
+  in Chapter 1): tilted, half dug in, each with a skid furrow toward the ship. Scan-only until the
+  ship asks for them. Towing (`Exterior._tow_drag`): ×0.5 speed, down to ×0.35 of that on slopes,
+  a heaving pull, extra charge drain; the dragged crate rocks and throws dust.
+- The cave mouth is a visible dark arch about 2.9 m wide and 2 m high with damp ground leading in;
+  the lintel slab sits back so the iso camera sees the opening. No frost.
+- An objective can carry `"key"`: the HUD shows it in a pulsing callout while playing. The pipe
+  route objective uses it ("Press [B] …") until the route is confirmed.

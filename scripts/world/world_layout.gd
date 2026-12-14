@@ -8,7 +8,7 @@ const PROSPECT_CENTER := Vector2(-37.0, 37.0)
 const PROSPECT_RADIUS := 10.0
 const BORE_SPACING := 6.0
 const BORE_SLOPE_MAX := 12.0
-## The hollow (ice cavity) runs under the valley from the ravine gap to this point,
+## The hollow (water cavity) runs under the valley from the ravine gap to this point,
 ## which lies inside the zone. Sites closer to it read wetter and echo stronger.
 const HOLLOW_END := Vector2(-41.0, 33.5)
 

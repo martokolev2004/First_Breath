@@ -1059,7 +1059,7 @@ func water_status() -> Dictionary:
 				else:
 					state = "off"
 					lines.append("Pump: off.")
-	lines.append("Source (sub-surface ice cavity): %.0f m³ stored, melt %.0f m³/min." % [float(wt["source"]), SOURCE_RECHARGE])
+	lines.append("Source (underground river): %.0f m³ stored, inflow %.0f m³/min." % [float(wt["source"]), SOURCE_RECHARGE])
 	lines.append("Lake: %.0f m³ of %.0f m³ (target %.0f). Evaporation now %.1f m³/min (%s)." % [float(wt["lake"]), LAKE_CAPACITY, LAKE_TARGET, evaporation(),
 		"strong midday sun" if sun() > 0.75 else ("night, almost none" if sun() <= 0.0 else "low sun")])
 	if bool(wt["clogged_once"]):

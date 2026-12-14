@@ -1,8 +1,8 @@
 class_name CaveWorld
 extends Node3D
-## The ice cavity under the test site. Entered through the gap beside the ravine rockfall.
+## The wet cavity under the test site. Entered through the gap beside the ravine rockfall.
 ## Layout (local metres, y up): entrance shelf at y 0, two ledges down to the cavern floor
-## at y -6.6 (one-way grip descents), the drill head and the sheltered ice on the floor,
+## at y -6.6 (one-way grip descents), the drill head and the dripping seep under the back overhang,
 ## and a drivable ramp along the north wall back up to a short lip below the entrance.
 ## Cold: charge drains faster here. Lamp glints, scrape marks and the drill's
 ## intermittent beacon lead the way; there is no objective marker to the drill head.
@@ -21,7 +21,7 @@ const RAMP_LOW := Vector3(18.0, FLOOR_Y, 10.5)
 const RAMP_HIGH := Vector3(-2.0, LANDING_Y, 10.5)
 const COLD_DRAIN := 1.6
 ## The deep hall: a sloping passage from the east side of the cavern floor down to a
-## lower hall with crystal clusters and a frozen stream. Colder still.
+## lower hall with crystal clusters and an underground river. Colder still.
 const DEEP_Y := -9.8
 const PASS_X0 := 34.0
 const PASS_X1 := 44.0
@@ -43,7 +43,9 @@ var env: Environment
 var _glints: Array[StandardMaterial3D] = []
 var _head_node: Node3D
 var _head_lamp: StandardMaterial3D
-var _ice_mat: StandardMaterial3D
+var _ice_mat: StandardMaterial3D  # the seep's pool water
+var _drips: Array[Dictionary] = []
+var _fall_mat: StandardMaterial3D
 var _carry: Node3D
 var _t := 0.0
 var _ping_t := 0.0
@@ -131,8 +133,8 @@ func _build_env() -> void:
 	sky.shadow_enabled = true
 	sky.rotation_degrees = Vector3(-58, -35, 0)
 	add_child(sky)
-	# Faint cold glow from the ice at the back.
-	Build.omni(self, ICE + Vector3(0, 1.5, 0.5), Color(0.5, 0.8, 1.0), 0.8, 7.0)
+	# Faint light off the wet rock and the pool at the back.
+	Build.omni(self, ICE + Vector3(0, 1.5, 0.5), Color(0.55, 0.75, 0.95), 0.6, 6.0)
 	var motes := Build.dust_particles(30 if not Settings.reduced_motion else 12, Vector3(14, 3, 9), Color(0.8, 0.9, 1.0, 0.25), 0.1, 0.05)
 	motes.position = Vector3(12, -3, 2)
 	add_child(motes)
@@ -207,18 +209,81 @@ func _build_walls() -> void:
 		var p := Vector3(-7.4, rng.randf_range(-1.0, 1.5), lerpf(-8.0, 13.0, float(i) / 9.0))
 		var s := rng.randf_range(1.2, 2.2)
 		RockFactory.place(self, p, Vector3(s, s * 1.6, s), rng.randf_range(0, 360), (i + 3) % 8, false, Color(0.55, 0.5, 0.5))
-	# Ice overhang at the back of the cavern.
-	_ice_mat = Mats.glass(Color(0.7, 0.9, 1.0), 0.55)
-	_ice_mat.emission_enabled = true
-	_ice_mat.emission = Color(0.4, 0.65, 0.9)
-	_ice_mat.emission_energy_multiplier = 0.5
+	# The seep: an overhang at the back of the cavern, its underside wet, water
+	# collecting on stalactite tips and falling drop by drop into a small rimstone pool.
+	var flow := Mats.solid(Color(0.3, 0.24, 0.2), 0.12)
 	for k in 7:
 		var x := ICE.x - 3.0 + k * 1.0
-		var h := 1.2 + fmod(k * 0.73, 1.0) * 1.6
-		Build.box(self, Vector3(0.9, h, 0.9), _ice_mat, Vector3(x, FLOOR_Y + h * 0.5, ICE.z - 1.6 - fmod(k * 0.37, 0.8)), Vector3(0, k * 17.0, 4.0 - k))
+		var h := 1.4 + fmod(k * 0.73, 1.0) * 1.4
+		Build.box(self, Vector3(0.95, h, 0.35), flow, Vector3(x, FLOOR_Y + 3.0 - h * 0.5, ICE.z - 1.75 - fmod(k * 0.37, 0.4)), Vector3(0, k * 11.0, 3.0 - k))
 	for k in 4:
 		RockFactory.place(self, Vector3(ICE.x - 3.0 + k * 2.0, FLOOR_Y + 3.3 + fmod(k * 0.7, 0.6), ICE.z - 2.2), Vector3(2.6, 0.9, 2.4), k * 47.0, (k + 2) % 8, false, Color(0.5, 0.46, 0.46))
+	# The lip the drops fall from reaches out over the pool.
+	RockFactory.place(self, Vector3(ICE.x + 0.2, FLOOR_Y + 3.35, ICE.z - 0.9), Vector3(3.4, 0.7, 1.8), 21.0, 5, false, Color(0.42, 0.37, 0.35))
+	_build_seep()
 	Build.static_box(self, Vector3(7.0, 3.0, 1.6), Vector3(ICE.x, FLOOR_Y + 1.5, ICE.z - 1.8))
+
+
+## Rimstone pool under the overhang and the drops that feed it.
+func _build_seep() -> void:
+	var rim := Mats.solid(Color(0.66, 0.6, 0.52), 0.35)
+	var pool := ICE + Vector3(0.2, 0, -0.75)
+	var ring := Build.torus(self, 0.8, 1.0, rim, Vector3(pool.x, FLOOR_Y + 0.03, pool.z), Vector3.ZERO, Vector3(1.0, 0.5, 0.8))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ice_mat = Mats.glass(Color(0.3, 0.5, 0.62), 0.7)
+	_ice_mat.roughness = 0.01
+	var water := Build.cyl(self, 0.82, 0.82, 0.02, _ice_mat, Vector3(pool.x, FLOOR_Y + 0.06, pool.z), Vector3.ZERO, 20)
+	water.scale = Vector3(1.0, 1.0, 0.8)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var drop_mat := Mats.glass(Color(0.75, 0.9, 1.0), 0.8)
+	drop_mat.emission_enabled = true
+	drop_mat.emission = Color(0.5, 0.75, 0.95)
+	drop_mat.emission_energy_multiplier = 0.6
+	var tip_mat := Mats.solid(Color(0.4, 0.34, 0.3), 0.1)
+	var spots := [Vector3(-0.35, 0, 0.1), Vector3(0.35, 0, -0.2), Vector3(0.6, 0, 0.25)]
+	for i in spots.size():
+		var top := pool + (spots[i] as Vector3)
+		top.y = FLOOR_Y + 2.85 - i * 0.12
+		Build.cyl(self, 0.06, 0.008, 0.4, tip_mat, top + Vector3(0, 0.2, 0), Vector3.ZERO, 6)
+		var d := Build.sphere(self, 0.035, drop_mat, top, Vector3.ONE, 8)
+		d.scale = Vector3(1, 1.3, 1) * 0.01
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var rmat := Mats.beam(Color(0.8, 0.95, 1.0), 0.5)
+		var rip := Build.torus(self, 0.9, 1.0, rmat, Vector3(top.x, FLOOR_Y + 0.08, top.z), Vector3.ZERO, Vector3(0.01, 0.01, 0.01))
+		rip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_drips.append({"top": top, "drop": d, "ripple": rip, "rmat": rmat, "t": i * 1.1, "period": 2.6 + i * 0.7})
+
+
+## Each drop swells on its tip, lets go, falls and rings the pool.
+func _update_drips(delta: float) -> void:
+	for dr in _drips:
+		var per: float = dr["period"]
+		dr["t"] = fmod(float(dr["t"]) + delta, per)
+		var t: float = dr["t"]
+		var top: Vector3 = dr["top"]
+		var d: MeshInstance3D = dr["drop"]
+		var fall_t := 0.72
+		var grow_end := per - fall_t
+		var fall_h := top.y - (FLOOR_Y + 0.08)
+		if t < grow_end:
+			var g := t / grow_end
+			d.position = top - Vector3(0, 0.03 * g, 0)
+			d.scale = Vector3(1, 1.0 + 0.5 * g, 1) * maxf(g, 0.01)
+		else:
+			var ft := (t - grow_end) / fall_t
+			d.scale = Vector3(0.8, 1.6, 0.8)
+			d.position = top - Vector3(0, fall_h * ft * ft, 0)
+			if t + delta >= per:
+				d.scale = Vector3.ONE * 0.01
+				if player != null:
+					var dist := player.global_position.distance_to(top)
+					Audio.play("drip", clampf(-6.0 - dist * 1.5, -30.0, -6.0), 0.9 + randf() * 0.25)
+		var rip: MeshInstance3D = dr["ripple"]
+		var since := t  # seconds since the last drop landed
+		var rk := clampf(since / 0.9, 0.0, 1.0)
+		var sc := 0.04 + rk * 0.3
+		rip.scale = Vector3(sc, 0.02, sc) if rk < 1.0 else Vector3.ONE * 0.001
+		(dr["rmat"] as StandardMaterial3D).albedo_color.a = 0.5 * (1.0 - rk)
 
 
 func _build_ramp() -> void:
@@ -296,8 +361,8 @@ func _build_items() -> void:
 	Interactable.make(_head_node, "drill_head", "Drill head", Vector3.ZERO, 1.8,
 		"The heavy unit's drill head: tungsten crown, three teeth chipped. Its beacon pings every few seconds.")
 	_head_node.visible = not GameState.has_flag(Chapter2.HEAD)
-	Interactable.make(self, "ice_sample", "Sheltered ice", ICE, 2.0,
-		"Old, cloudy ice under a rock overhang, out of the wind. Water ice with salts.")
+	Interactable.make(self, "ice_sample", "Dripping seep", ICE, 2.0,
+		"Water seeps through the rock and drips from the overhang, one drop every few seconds, into a small stone pool. Out of the sun it does not boil away.")
 
 
 # ------------------------------------------------------------- sculpted rock
@@ -367,7 +432,7 @@ func _pass_h(x: float) -> float:
 	return lerpf(FLOOR_Y, DEEP_Y, clampf((x - PASS_X0) / (PASS_X1 - PASS_X0), 0.0, 1.0))
 
 
-## Centre line of the frozen stream across the deep hall.
+## Centre line of the underground river across the deep hall.
 static func stream_x(z: float) -> float:
 	return STREAM.x + sin(z * 0.33) * 1.3
 
@@ -377,7 +442,7 @@ func _deep_level(x: float, z: float) -> Array:
 		return [_pass_h(x), 0]
 	if x >= PASS_X1 and x <= HALL_X1 and z >= HALL_Z0 and z <= HALL_Z1:
 		if absf(x - stream_x(z)) < 0.9:
-			return [DEEP_Y - 0.25, 3]  # the frozen stream's channel
+			return [DEEP_Y - 0.25, 3]  # the river's channel
 		return [DEEP_Y, 0]
 	if z < HALL_Z0 and x >= PASS_X1 - 2.0:
 		return [DEEP_Y + minf((HALL_Z0 - z) * 2.6, 15.0), 1]  # tall back wall of the hall
@@ -429,11 +494,11 @@ func _rock_color(x: float, z: float, h: float, ny: float) -> Color:
 	var band := absf(sin(h * 5.5 + _noise.get_noise_2d(x, z) * 3.0))
 	c = c.lerp(Color(0.33, 0.29, 0.28), steep * 0.55)
 	c = c.lerp(Color(0.72, 0.7, 0.68), steep * smoothstep(0.9, 1.0, band) * 0.6)
-	# Frost toward the ice at the back of the cavern.
+	# Damp, darker rock toward the seep at the back of the cavern.
 	var di := Vector2(x - ICE.x, z - ICE.z).length()
-	c = c.lerp(Color(0.62, 0.72, 0.8), (1.0 - smoothstep(2.0, 9.0, di)) * 0.55)
-	# Frost on high back-wall tops (cold air pools there).
-	c = c.lerp(Color(0.55, 0.6, 0.66), smoothstep(2.0, 6.0, h) * 0.35)
+	c = c.lerp(Color(0.28, 0.23, 0.2), (1.0 - smoothstep(2.0, 8.0, di)) * 0.6)
+	# Pale mineral crust on the high back-wall tops.
+	c = c.lerp(Color(0.62, 0.58, 0.54), smoothstep(2.0, 6.0, h) * 0.3)
 	# The deep hall: bluish, with a teal cast near the crystals.
 	if x > PASS_X0:
 		c = c.lerp(Color(0.42, 0.46, 0.55), 0.45)
@@ -494,16 +559,13 @@ func _build_rock() -> void:
 	add_child(mi)
 
 
-## Stalagmites, stalactites, ice crystals and rubble, kept off the drivable paths.
+## Stalagmites, stalactites, calcite straws and rubble, kept off the drivable paths.
 func _build_formations() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2024
 	var stone := Mats.solid(Color(0.42, 0.37, 0.34), 0.9)
 	var pale := Mats.solid(Color(0.56, 0.52, 0.5), 0.85)
-	var ice := Mats.glass(Color(0.75, 0.92, 1.0), 0.6)
-	ice.emission_enabled = true
-	ice.emission = Color(0.35, 0.6, 0.85)
-	ice.emission_energy_multiplier = 0.35
+	var calcite := Mats.solid(Color(0.74, 0.7, 0.62), 0.3)
 	# Stalagmite clusters along the cavern edges (never on the routes).
 	var clusters := [Vector3(32.5, 0, 10.0), Vector3(31.5, 0, -8.5), Vector3(20.0, 0, -9.0), Vector3(33.0, 0, 1.0),
 		Vector3(24.0, 0, 14.0), Vector3(29.5, 0, 13.5), Vector3(17.2, 0, -8.0), Vector3(33.0, 0, -4.0)]
@@ -537,12 +599,13 @@ func _build_formations() -> void:
 			var h := rng.randf_range(0.6, 1.8)
 			var q := p + Vector3(rng.randf_range(-0.8, 0.8), -h * 0.5, rng.randf_range(-0.5, 0.5))
 			Build.cyl(self, h * 0.14, 0.015, h, pale if k == 0 else stone, q, Vector3.ZERO, 6)
-	# Ice: crystal clusters by the overhang and frozen puddles on the floor.
+	# Seep: little calcite stalagmites grown by the drips, and wet puddles on the floor.
 	for k in 14:
-		var p := ICE + Vector3(rng.randf_range(-4.0, 4.0), 0, rng.randf_range(-2.4, -0.8))
-		var h := rng.randf_range(0.3, 1.0)
-		var b := Build.box(self, Vector3(0.18, h, 0.18), ice, p + Vector3(0, h * 0.4, 0), Vector3(rng.randf_range(-25, 25), rng.randf_range(0, 90), rng.randf_range(-25, 25)))
-		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var p := ICE + Vector3(rng.randf_range(-4.0, 4.0), 0, rng.randf_range(-2.4, -1.2))
+		if absf(p.x - ICE.x) < 1.3:
+			continue
+		var h := rng.randf_range(0.2, 0.7)
+		Build.cyl(self, 0.015, h * 0.22, h, calcite, p + Vector3(0, h * 0.5 - 0.05, 0), Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)), 7).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var puddle := Mats.glass(Color(0.65, 0.82, 0.95), 0.45)
 	puddle.roughness = 0.02
 	for q in [Vector3(30.5, 0, -1.5), Vector3(23.0, 0, -5.5), Vector3(31.0, 0, 6.0)]:
@@ -617,11 +680,17 @@ func _process(delta: float) -> void:
 			if player != null:
 				var dist := player.global_position.distance_to(DRILL_HEAD)
 				Audio.play("radio_blip", clampf(-4.0 - dist * 0.5, -22.0, -4.0), 1.6)
-	_ice_mat.emission_energy_multiplier = 0.45 + 0.1 * sin(_t * 0.8)
+	_update_drips(delta)
 	for i in _crystal_mats.size():
 		_crystal_mats[i].emission_energy_multiplier = 1.1 + (0.0 if Settings.reduced_flashes else 0.35 * sin(_t * 0.9 + i * 1.3))
 	if _melt_mat != null:
-		_melt_mat.uv1_offset.y = fmod(_t * 0.12, 1.0)
+		_melt_mat.uv1_offset.y = fmod(_t * 0.55, 1.0)
+	if _fall_mat != null:
+		_fall_mat.uv1_offset.y = fmod(-_t * 1.4, 1.0)
+	if player != null:
+		var near := absf(player.global_position.x - stream_x(player.global_position.z))
+		var on := player.global_position.x > PASS_X0
+		Audio.set_loop("water_loop", on, clampf(-8.0 - near * 1.6, -30.0, -8.0))
 	if player != null:
 		GameState.env_drain = DEEP_DRAIN if player.global_position.x > PASS_X1 - 2.0 else COLD_DRAIN
 
@@ -719,8 +788,8 @@ func _build_deep() -> void:
 		p.y = rock_height(p.x, p.z)
 		var sc := rng.randf_range(0.08, 0.24)
 		RockFactory.place(self, p, Vector3(sc, sc * 0.6, sc), rng.randf_range(0, 360), i % 8, false, Color(0.5, 0.5, 0.55))
-	# Hanging ice along the back wall.
-	var icicle := Mats.glass(Color(0.78, 0.92, 1.0), 0.6)
+	# Wet stalactites along the back wall.
+	var icicle := Mats.solid(Color(0.36, 0.32, 0.3), 0.15)
 	for i in 16:
 		var x := lerpf(PASS_X1 + 1.0, HALL_X1 - 1.0, float(i) / 15.0)
 		var h := rng.randf_range(0.5, 1.6)
@@ -729,19 +798,19 @@ func _build_deep() -> void:
 		"A smooth tongue of rock slopes down from the cavern floor into the dark. Cold air flows up it. Gentle enough to drive.", false).scan_range = 14.0
 	Interactable.make(self, "deep_crystals", "Crystal cluster", CRYSTALS + Vector3(0.5, 0, 1.6), 2.2,
 		"Six-sided crystals as long as my arm, glowing teal. They grew in still water, very slowly, a long time ago.")
-	Interactable.make(self, "ice_stream", "Frozen stream", STREAM + Vector3(stream_x(STREAM.z) - STREAM.x + 1.6, 0, 0), 2.2,
-		"A stream frozen in its bed, clear enough to see bubbles in it. A thin film of meltwater still runs over the top.")
+	Interactable.make(self, "ice_stream", "Underground river", STREAM + Vector3(stream_x(STREAM.z) - STREAM.x + 1.6, 0, 0), 2.2,
+		"Running water, cold and clear, falling out of the back wall and sliding away into a sink at the far end. The seep above drains down to this.")
 
 
-## The frozen stream: a ribbon of clear ice in its channel, a moving film of meltwater on
-## top, a frozen cascade where it leaves the back wall and a dark sink where it goes under.
+## The underground river: dark clear water in its channel with a fast moving surface,
+## a small waterfall where it leaves the back wall and a dark sink where it goes under.
 func _build_stream() -> void:
-	var ice := Mats.glass(Color(0.62, 0.85, 1.0), 0.75)
-	ice.roughness = 0.05
+	var ice := Mats.glass(Color(0.16, 0.32, 0.42), 0.85)
+	ice.roughness = 0.02
 	ice.emission_enabled = true
-	ice.emission = Color(0.25, 0.5, 0.75)
+	ice.emission = Color(0.08, 0.2, 0.3)
 	ice.emission_energy_multiplier = 0.4
-	_melt_mat = Mats.beam(Color(0.85, 0.97, 1.0), 0.22)
+	_melt_mat = Mats.beam(Color(0.75, 0.92, 1.0), 0.3)
 	_melt_mat.uv1_scale = Vector3(1, 6, 1)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -759,15 +828,15 @@ func _build_stream() -> void:
 			st.add_vertex(v)
 		var v0 := float(i) / n
 		var v1 := float(i + 1) / n
-		var m := [Vector3(stream_x(z0) - 0.35, y + 0.02, z0), Vector3(stream_x(z0) + 0.35, y + 0.02, z0),
-			Vector3(stream_x(z1) - 0.35, y + 0.02, z1), Vector3(stream_x(z1) + 0.35, y + 0.02, z1)]
+		var m := [Vector3(stream_x(z0) - 0.8, y + 0.02, z0), Vector3(stream_x(z0) + 0.8, y + 0.02, z0),
+			Vector3(stream_x(z1) - 0.8, y + 0.02, z1), Vector3(stream_x(z1) + 0.8, y + 0.02, z1)]
 		var uv := [Vector2(0, v0), Vector2(1, v0), Vector2(0, v1), Vector2(1, v1)]
 		for k in [0, 2, 1, 1, 2, 3]:
 			mt.set_normal(Vector3.UP)
 			mt.set_uv(uv[k])
 			mt.add_vertex(m[k])
 	var mi := MeshInstance3D.new()
-	mi.name = "IceStream"
+	mi.name = "River"
 	mi.mesh = st.commit()
 	mi.material_override = ice
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -781,21 +850,36 @@ func _build_stream() -> void:
 	tex.height = 64
 	_melt_mat.albedo_texture = tex
 	var melt := MeshInstance3D.new()
-	melt.name = "Meltwater"
+	melt.name = "RiverSurface"
 	melt.mesh = mt.commit()
 	melt.material_override = _melt_mat
 	melt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(melt)
-	# Frozen cascade down the back wall.
+	# Waterfall out of a crack in the back wall.
 	var top := stream_x(HALL_Z0)
-	for k in 6:
-		var h := 0.6 + k * 0.55
-		Build.box(self, Vector3(1.4 - k * 0.12, 0.5, 0.7), ice, Vector3(top + sin(k * 1.7) * 0.15, DEEP_Y + h - 0.3, HALL_Z0 - 0.3 - k * 0.38), Vector3(-25, k * 9.0, 0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fall_mat = Mats.beam(Color(0.7, 0.88, 1.0), 0.4)
+	_fall_mat.albedo_texture = tex
+	_fall_mat.uv1_scale = Vector3(1, 3, 1)
+	var fall := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1.1, 3.4)
+	fall.mesh = q
+	fall.material_override = _fall_mat
+	fall.position = Vector3(top, DEEP_Y + 1.6, HALL_Z0 - 0.5)
+	fall.rotation_degrees = Vector3(-18, 0, 0)
+	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fall)
+	RockFactory.place(self, Vector3(top, DEEP_Y + 3.4, HALL_Z0 - 1.1), Vector3(2.2, 0.6, 1.4), 30.0, 3, false, Color(0.4, 0.38, 0.4))
+	var spray := Build.dust_particles(18 if not Settings.reduced_motion else 6, Vector3(0.5, 0.1, 0.3), Color(0.85, 0.95, 1.0, 0.35), 0.12, 0.3)
+	spray.position = Vector3(top, DEEP_Y + 0.05, HALL_Z0 + 0.1)
+	spray.direction = Vector3(0, 1, 0.4)
+	spray.gravity = Vector3(0, -1.5, 0)
+	add_child(spray)
 	# The sink: a dark hole at the south edge where the stream disappears.
 	var sink := Build.cyl(self, 1.1, 0.9, 0.05, Mats.solid(Color(0.02, 0.03, 0.05), 1.0), Vector3(stream_x(HALL_Z1), DEEP_Y - 0.08, HALL_Z1 + 0.4), Vector3.ZERO, 16)
 	sink.scale = Vector3(1.0, 1.0, 0.7)
-	# Rime along both banks.
-	var rime := Mats.solid(Color(0.66, 0.74, 0.86), 0.7)
+	# Wet, dark stones along both banks.
+	var rime := Mats.solid(Color(0.24, 0.22, 0.22), 0.15)
 	for i in 40:
 		var z := lerpf(HALL_Z0 + 0.3, HALL_Z1 - 0.3, float(i) / 39.0)
 		var side := -1.0 if i % 2 == 0 else 1.0

@@ -44,7 +44,12 @@ func rest_until(cond: Callable, limit := 60.0) -> bool:
 
 func enter_ship() -> void:
 	await tp(Vector3(3.0, 0.4, 9.5), 0.0)
+	# A dragged crate is slow on the ramp: keep pulling until the ship takes E-1 in.
 	await drive(Vector3(0, 0, -1), 1.6)
+	var t := 0.0
+	while Works.towing() != "" and t < 9.0:
+		await drive(Vector3(0, 0, -1), 0.4)
+		t += 0.4
 	await secs(1.2)
 
 

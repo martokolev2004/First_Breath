@@ -36,6 +36,9 @@ var _align_panel: PanelContainer
 var _align_bar: ProgressBar
 var _align_label: Label
 var _hints: Label
+## A pulsing key callout when the objective needs a key press (e.g. [B] to build).
+var _key_panel: PanelContainer
+var _key_label: Label
 var _bearing: Dictionary = {}
 var _bearing_time := 0.0
 var _t := 0.0
@@ -196,6 +199,17 @@ func _ready() -> void:
 	_hints.position = Vector2(16, -30)
 	_hints.modulate.a = 0.85
 	add_child(_hints)
+	_key_panel = PanelContainer.new()
+	_key_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_key_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_key_panel.position = Vector2(-230, -150)
+	_key_panel.custom_minimum_size = Vector2(460, 0)
+	_key_panel.add_theme_stylebox_override("panel", UITheme.panel_style(0.9, UITheme.AMBER))
+	_key_panel.visible = false
+	add_child(_key_panel)
+	_key_label = UITheme.wrap_label("", 20, UITheme.AMBER, 440)
+	_key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_key_panel.add_child(_key_label)
 
 	# Dish alignment panel.
 	_align_panel = PanelContainer.new()
@@ -232,6 +246,12 @@ func _process(delta: float) -> void:
 	_obj_hint.text = str(obj.get("hint", ""))
 	_obj_hint.visible = _hint_time > 0.0 and _obj_hint.text != ""
 	_obj_hint.modulate.a = clampf(_hint_time, 0.0, 1.0)
+	var key := str(obj.get("key", ""))
+	var playing: bool = main != null and main.mode == main.Mode.PLAY
+	_key_panel.visible = key != "" and playing
+	if _key_panel.visible:
+		_key_label.text = key
+		_key_panel.modulate.a = 0.75 + 0.25 * sin(_t * 4.0) if not Settings.reduced_flashes else 1.0
 	_side_t -= delta
 	if _side_t <= 0.0:
 		_side_t = 0.5

@@ -21,6 +21,7 @@ var _nav_t := 0.0
 var _splash: CPUParticles3D
 var _wading := false
 var _short_cool := 0.0
+var _tow_t := 0.0
 var _was_damp := false
 
 
@@ -42,6 +43,12 @@ func _ready() -> void:
 	if GameState.has_flag(Mission.CH1):
 		props = Ch2Props.new()
 		add_child(props)
+	else:
+		# The cargo crates lie where the landing threw them from the first day on.
+		var crates := Node3D.new()
+		crates.name = "FieldCrates"
+		add_child(crates)
+		Ch2Props.build_field_crates(crates, false)
 	if GameState.has_flag(Chapter2.CH2):
 		props3 = Ch3Props.new()
 		add_child(props3)
@@ -374,7 +381,7 @@ func _build_landmarks() -> void:
 	var basin_y := Terrain.height(Terrain.BASIN.x, Terrain.BASIN.y)
 	var wet := Works.lake() > 40.0
 	Interactable.make(self, "", "First lake" if wet else "Dry basin", Vector3(Terrain.BASIN.x, basin_y, Terrain.BASIN.y), 3.0,
-		"The lowest point of the valley, now holding our first lake: meltwater piped from the ice under the ravine." if wet else
+		"The lowest point of the valley, now holding our first lake: water piped up from the river under the ravine." if wet else
 		"The lowest point of the valley. Fine silt with mud cracks: water collected here once, long ago. Bone dry now.", false).scan_range = 32.0
 	var sk := (Terrain.SKID_A + Terrain.SKID_B) * 0.5
 	Interactable.make(self, "", "Skid trench", Vector3(sk.x, Terrain.height(sk.x, sk.y), sk.y), 3.0,
@@ -659,6 +666,25 @@ const SHORT_DEPTH := 0.55  # water at the drive bus: short circuit
 const DAMP_MINUTES := 45.0
 
 
+## A crate in tow is dead weight: E-1 has no rover to load it on, so it drags it along
+## the ground. Slow, slower uphill, in tugs rather than a smooth pull, and it costs charge.
+func _tow_drag(delta: float) -> float:
+	if Works.towing() == "":
+		_tow_t = 0.0
+		return 1.0
+	_tow_t += delta
+	var p := player.global_position
+	var fw := -player.global_basis.z
+	var up := Terrain.height(p.x + fw.x * 1.5, p.z + fw.z * 1.5) - Terrain.height(p.x, p.z)
+	var slope := clampf(up / 1.5, 0.0, 0.5)
+	var k := 0.5 * lerpf(1.0, 0.35, slope / 0.5)
+	if not Settings.reduced_motion:
+		k *= 0.8 + 0.2 * sin(_tow_t * 5.0)  # heave, slack, heave
+	if player.moving_speed > 0.2:
+		GameState.drain((0.12 + slope * 0.5) * delta)
+	return k
+
+
 ## E-1 is not sealed. Shallow water slows it; deep water shorts the drive motors.
 func _water_hazard(delta: float) -> void:
 	if player == null or not is_instance_valid(player) or not GameState.active:
@@ -684,6 +710,7 @@ func _water_hazard(delta: float) -> void:
 		GameState.drain(0.2 * delta)
 	if damp:
 		f *= 0.65
+	f *= _tow_drag(delta)
 	player.speed_factor = f
 	var wading := depth > WADE_DEPTH
 	_splash.emitting = wading and player.moving_speed > 0.2

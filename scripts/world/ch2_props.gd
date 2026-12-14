@@ -18,6 +18,7 @@ var _outlet: CPUParticles3D
 var _tow_node: Node3D
 var _tow_line: MeshInstance3D
 var _tow_id := ""
+var _tow_dust: CPUParticles3D
 var _switch_label: Label3D
 var _switch_lamp: StandardMaterial3D
 var _switch_lever: Node3D  # throws up when the pump runs, down when it stops
@@ -424,6 +425,10 @@ func _update_tow() -> void:
 			add_child(_tow_node)
 			_crate_model(_tow_node, id)
 			_tow_node.global_position = player.global_position - (-player.global_basis.z) * 2.2
+			_tow_dust = Build.dust_particles(16, Vector3(0.5, 0.05, 0.3), Color(0.72, 0.56, 0.42, 0.55), 0.5, 0.35)
+			_tow_dust.position = Vector3(0, 0.05, 0)
+			_tow_dust.emitting = false
+			_tow_node.add_child(_tow_dust)
 	if _tow_node == null or player == null:
 		return
 	var back := player.global_position + player.global_basis.z * 2.1
@@ -439,6 +444,12 @@ func _update_tow() -> void:
 	look.y = 0
 	if look.length() > 0.1:
 		_tow_node.rotation.y = atan2(look.x, look.z)
+	# The crate scrapes and rocks as it is dragged.
+	var dragging := player.moving_speed > 0.2
+	_tow_dust.emitting = dragging
+	var rock := sin(_t * 9.0) * 0.06 if dragging and not Settings.reduced_motion else 0.0
+	_tow_node.rotation.x = -0.12 + rock * 0.5 if dragging else 0.0
+	_tow_node.rotation.z = rock
 	if _tow_line != null:
 		_tow_line.queue_free()
 	_tow_line = Build.segment(self, _tow_node.global_position + Vector3(0, 0.45, 0), player.global_position + Vector3(0, 0.35, 0), 0.025, _dark)
@@ -616,7 +627,12 @@ func _build_bores(n: Node3D) -> void:
 
 
 func _crate_model(parent: Node3D, id: String) -> void:
-	Build.box(parent, Vector3(1.1, 0.8, 0.8), _crate_mat, Vector3(0, 0.4, 0), Vector3(0, 0, 0))
+	crate_model(parent, id)
+
+
+static func crate_model(parent: Node3D, id: String) -> void:
+	var mat := Mats.solid(Color(0.86, 0.84, 0.78), 0.6, 0.1)
+	Build.box(parent, Vector3(1.1, 0.8, 0.8), mat, Vector3(0, 0.4, 0), Vector3(0, 0, 0))
 	for x in [-0.56, 0.56]:
 		Build.box(parent, Vector3(0.05, 0.82, 0.82), Mats.solid(ShipModel.COPPER, 0.4, 0.5), Vector3(x, 0.4, 0))
 	var l := Build.label3d(parent, id.insert(1, "-"), Vector3(0, 0.45, 0.41), 48, Color(0.15, 0.12, 0.1), 0.006)
@@ -626,27 +642,47 @@ func _crate_model(parent: Node3D, id: String) -> void:
 
 
 func _build_crates(n: Node3D) -> void:
-	if not GameState.has_flag(Chapter2.SITE_TALK):
-		return
+	build_field_crates(n, GameState.has_flag(Chapter2.SITE_TALK))
+
+
+## The cargo crates thrown clear in the landing, where they came to rest: half dug in,
+## tilted, each at the end of a skid furrow from the ship. Towable once the ship has
+## said what it needs (towable), otherwise only scanned.
+static func build_field_crates(n: Node3D, towable: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
+	var furrow := Mats.solid(Color(0.5, 0.33, 0.24), 0.95)
 	for k in WorldLayout.CRATES:
 		var yaw := rng.randf_range(0, TAU)
+		var tilt := Vector3(rng.randf_range(4.0, 12.0), 0, rng.randf_range(-9.0, 9.0))
 		if Works.crate_state(k) != "field":
 			continue
 		var p := Chapter2.ground(WorldLayout.CRATES[k]["pos"])
 		var holder := Node3D.new()
-		holder.position = p - Vector3(0, 0.12, 0)
-		holder.rotation = Vector3(deg_to_rad(6.0), yaw, deg_to_rad(-4.0))
+		holder.position = p - Vector3(0, 0.15, 0)
+		holder.rotation = Vector3(deg_to_rad(tilt.x), yaw, deg_to_rad(tilt.z))
 		n.add_child(holder)
-		_crate_model(holder, k)
+		crate_model(holder, k)
 		Build.static_box(holder, Vector3(1.1, 0.8, 0.8), Vector3(0, 0.4, 0))
+		# Skid furrow back toward where it came from (the ship), and a heap of pushed-up sand.
+		var from := Vector2(Terrain.RAMP_FOOT.x, Terrain.RAMP_FOOT.z) - Vector2(p.x, p.z)
+		var dir := from.normalized() if from.length() > 0.1 else Vector2(1, 0)
+		var fyaw := atan2(dir.x, dir.y)
+		for i in 4:
+			var q := Vector2(p.x, p.z) + dir * (1.2 + i * 1.1)
+			var fp := Chapter2.ground(q)
+			var seg := Build.box(n, Vector3(0.75 - i * 0.12, 0.05, 1.2), furrow, fp + Vector3(0, -0.01, 0), Vector3(0, rad_to_deg(fyaw), 0))
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var heap := Build.sphere(n, 0.5, furrow, Chapter2.ground(Vector2(p.x, p.z) - dir * 0.7) + Vector3(0, -0.12, 0), Vector3(1.6, 0.35, 0.9), 8)
+		heap.rotation.y = fyaw
 		var contents: Dictionary = WorldLayout.CRATES[k]["contents"]
 		var parts := []
 		for item in contents:
 			parts.append("%s ×%d" % [Works.item_name(item), int(contents[item])])
-		Interactable.make(n, "crate_" + k, str(WorldLayout.CRATES[k]["label"]), p, 2.0,
-			"Cargo crate thrown clear in the crash. Manifest: %s." % ", ".join(parts)).scan_range = 36.0
+		var it := Interactable.make(n, "crate_" + k, str(WorldLayout.CRATES[k]["label"]), p, 2.0,
+			("Cargo crate thrown clear in the landing. Manifest: %s. Heavy: with no rover, I can only drag it." if towable
+			else "Cargo crate thrown clear in the landing and dug into the sand. Manifest: %s. Too heavy to carry; dragging one home will be slow work.") % ", ".join(parts), towable)
+		it.scan_range = 36.0
 
 
 func _build_gap(n: Node3D) -> void:
@@ -663,10 +699,12 @@ func _build_gap(n: Node3D) -> void:
 	var tint := Color(0.92, 0.86, 0.82)
 	# Outcrop: two jambs, a lintel slab over the opening and a mass of rock behind,
 	# so the opening reads as a mouth in a low rock shoulder.
-	RockFactory.place(n, at.call(1.1, -2.0, -0.3), Vector3(1.4, 1.9, 1.6), yaw + 20, 2, true, tint)
-	RockFactory.place(n, at.call(1.2, 2.0, -0.3), Vector3(1.3, 1.8, 1.7), yaw - 35, 5, true, tint)
-	var lq := g - f * 1.7
-	RockFactory.place(n, Vector3(lq.x, rim + 1.15, lq.y), Vector3(2.6, 0.75, 1.6), yaw + 5, 3, true, tint)
+	var jamb := 2.9 if opened else 2.0
+	RockFactory.place(n, at.call(1.1, -jamb, -0.3), Vector3(1.4, 2.3, 1.6), yaw + 20, 2, true, tint)
+	RockFactory.place(n, at.call(1.2, jamb, -0.3), Vector3(1.3, 2.2, 1.7), yaw - 35, 5, true, tint)
+	var lip_y: float = (at.call(1.0, 0.0) as Vector3).y
+	var lq := g - f * (2.3 if opened else 1.7)
+	RockFactory.place(n, Vector3(lq.x, (lip_y + 2.45) if opened else (rim + 1.15), lq.y), Vector3(3.8, 0.8, 1.2 if opened else 1.6), yaw + 5, 3, true, tint)
 	RockFactory.place(n, at.call(3.4, -1.2, -0.2), Vector3(2.3, 2.2, 2.1), yaw + 60, 1, true, tint)
 	RockFactory.place(n, at.call(3.6, 1.5, -0.2), Vector3(2.1, 2.0, 2.2), yaw - 10, 4, true, tint)
 	RockFactory.place(n, at.call(5.0, 0.0, -0.2), Vector3(2.6, 1.8, 2.4), yaw + 100, 0, true, tint)
@@ -679,16 +717,33 @@ func _build_gap(n: Node3D) -> void:
 		var sz := rr.randf_range(0.18, 0.42)
 		RockFactory.place(n, at.call(rr.randf_range(-3.0, 0.2), rr.randf_range(-2.2, 2.2), -0.05), Vector3(sz, sz * 0.7, sz), rr.randf_range(0, 360), i, false, tint)
 	# The throat: a dark tube going down under the outcrop, lit only near its lip.
-	var mouth_w := 1.15 if opened else 0.28
-	var mouth_h := 1.25 if opened else 0.9
+	var mouth_w := 1.45 if opened else 0.28
+	var mouth_h := 2.0 if opened else 0.9
 	n.add_child(_cave_throat(at.call(0.7, 0.0), f, sd, mouth_w, mouth_h))
+	if opened:
+		# The opening itself: a dark arch in the rock face, tall enough for E-1 to roll
+		# into, with a darkening tongue of ground leading in.
+		var dark := Mats.solid(Color(0.025, 0.022, 0.025), 1.0)
+		var arch_p: Vector3 = at.call(1.25, 0.0)
+		arch_p.y = lip_y
+		var arch := Build.cyl(n, mouth_w * 1.05, mouth_w * 1.05, 0.06, dark, arch_p, Vector3.ZERO, 20)
+		arch.rotation = Vector3(PI * 0.5, atan2(f.x, f.y), 0)
+		arch.rotation_order = EULER_ORDER_YXZ
+		arch.scale = Vector3(1.0, 1.0, mouth_h / (mouth_w * 1.05))
+		arch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in 4:
+			var tp: Vector3 = at.call(1.0 - i * 0.45, 0.0, 0.02)
+			var c := Color(0.12, 0.09, 0.08).lerp(Color(0.42, 0.3, 0.24), float(i) / 3.0)
+			var patch := Build.cyl(n, 1.0, 1.0, 0.02, Mats.solid(c, 0.95), tp, Vector3(0, rad_to_deg(atan2(f.x, f.y)), 0), 14)
+			patch.scale = Vector3(mouth_w * (1.0 - i * 0.12), 1.0, 0.45)
+			patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not opened:
 		# Before the collapse: only a crack between fallen blocks.
 		RockFactory.place(n, at.call(0.9, -0.75, 0.0), Vector3(0.7, 0.9, 0.6), yaw, 2, true, tint)
 		RockFactory.place(n, at.call(0.9, 0.75, 0.0), Vector3(0.65, 0.85, 0.6), yaw + 50, 3, true, tint)
-	# Frost where the cold air spills out over the lip.
-	var frost := Mats.solid(Color(0.66, 0.72, 0.78), 0.5)
-	for i in 9:
+	# Damp, dark rock where the cool, moist air spills out over the lip.
+	var frost := Mats.solid(Color(0.36, 0.27, 0.22), 0.4)
+	for i in (0 if opened else 9):
 		var a := PI * (0.1 + 0.8 * float(i) / 8.0)
 		var fp: Vector3 = at.call(0.75, cos(a) * (mouth_w + 0.1))
 		fp.y += sin(a) * mouth_h * 0.9 + 0.05
@@ -696,12 +751,12 @@ func _build_gap(n: Node3D) -> void:
 	for i in 5:
 		Build.sphere(n, 0.22, frost, at.call(0.3 - i * 0.35, (i % 2 - 0.5) * 0.7, 0.01), Vector3(1.3, 0.04, 0.9), 6).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if opened:
-		var mist := Build.dust_particles(18, Vector3(0.7, 0.4, 0.3), Color(0.85, 0.95, 1.0, 0.3), 0.35, 0.3)
+		var mist := Build.dust_particles(14, Vector3(0.9, 0.5, 0.3), Color(0.85, 0.95, 1.0, 0.18), 0.35, 0.3)
 		mist.position = at.call(0.4, 0.0, 0.6)
 		mist.direction = Vector3(f.x, -0.15, f.y)
 		n.add_child(mist)
 		Interactable.make(n, "cave_gap", "Cavity gap", at.call(-1.0, 0.0), 2.0,
-			"A low mouth in the rock beside the rockfall. Cold, still air breathes out of it and frost rims the lip. The drill beacon pings from somewhere below.")
+			"A dark mouth in the rock beside the rockfall, just wide enough for me. Cool, damp air breathes out of it and the lip is wet. The drill beacon pings from somewhere below.")
 
 
 ## Inward-facing tapered tube from the mouth down into the dark, with a black plug at the end.

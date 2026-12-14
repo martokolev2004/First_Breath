@@ -162,26 +162,29 @@ Continue from Chapter 1 (or load `checkpoint_ch1`; with `--dev`, F1 → "Chapter
    The heavy unit probes above it, and its **drill head falls into the cavity**.
 
 **Part 5 — Down into the ravine**
-6. A **gap opens beside the ravine rockfall**. Squeeze in (E).
+6. A **gap opens beside the ravine rockfall**: a dark mouth in the rock, wide enough for E-1. Roll in (E).
 7. The cavity is dark and cold (charge drains ×1.6; the HUD shows what the trip home needs).
    No marker here: follow the **lamp glints**, the **scrape marks** and the **drill's intermittent
    signal** (a red pulse every 3 s). The ledges go **down only** (grip points, E).
-8. On the floor: pick up the **drill head**, then take an **ice sample** under the overhang
-   (organics: "inconclusive").
+8. On the floor: pick up the **drill head**, then collect water at the **dripping seep** under the
+   overhang: E-1 holds a vial under the drips, it fills drop by drop, seals and goes into the
+   sample compartment on its back (organics: "inconclusive").
 9. The way back is the **ramp along the north wall** (chalk arrows), then a short **lip** (E), then the exit.
 10. Give the drill head to the heavy unit (E on it), store the samples in the **lab** (science hall, through the east door), and report to
     the Meridian at the terminal.
 
 **Part 6 — Bring water home**
-11. **Cargo**: six crates lie around the valley (the map shows manifest estimates). E hitches one;
-    drive it up the ship's ramp to unload it in the bay. Crate **C-4 holds the pump impeller**.
+11. **Cargo**: six crates were thrown clear in the landing and lie around the valley from the first
+    day, dug in at the end of their skid furrows (the map shows manifest estimates). E hitches one;
+    there is no rover yet, so E-1 drags it: about half speed, slower uphill, in heaves, and it
+    drains charge. Drive it up the ship's ramp to unload it in the bay. Crate **C-4 holds the pump impeller**.
     The **work area** reclaims parts from unloaded crates (and can salvage a few spare fittings).
 12. **Markers**: plant one at the **dry basin** (excavation) and one at the **ravine rockfall**
     (clearing the intake site). Both queue heavy-unit jobs.
     Optional: the cavity goes deeper. Past the floor a **sloping passage** east (chalk arrows) leads
-    down to a lower hall with a **crystal cluster** and a frozen **ice stream** (scan/E for journal
-    readings). It is colder down there.
-13. **Construction view (B)**: place anchors from the fixed intake to inside the basin ring.
+    down to a lower hall with a **crystal cluster** and the **underground river** the seep drains
+    into (E samples each into a vial; scan for journal readings). It is colder down there.
+13. **Construction view (B)** (a pulsing "Press [B]" callout stays on screen until the route is planned): place anchors from the fixed intake to inside the basin ring.
     Every segment/anchor problem is written out (too long, too steep, too high to pump over, boulder,
     ship, outside the basin). The **Long Dune** west of the basin is too high for the pump: go
     through its low **saddle**, where boulders must be cleared first (the heavy unit does it, with

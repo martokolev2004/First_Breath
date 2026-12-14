@@ -259,6 +259,16 @@ func _build_all() -> void:
 		var t := float(i) / RATE
 		hum[i] = 0.12 * sin(TAU * 50.0 * t) + 0.06 * sin(TAU * 100.0 * t) + 0.03 * sin(TAU * 150.0 * t)
 	_streams["hum_loop"] = _wav(hum, true)
+	# A single drop landing in still water: a bright plink and a softer falling tail.
+	_streams["drip"] = _wav(_mix(_sweep(0.07, 1500, 2700, 0.2), _sweep(0.16, 1250, 650, 0.09), 0.03))
+	# Running water: low rushing noise with a slow swell and faint gurgles.
+	var flow := _noise(3.2, 0.09, 0.9, 0.0, 0.0)
+	for i in flow.size():
+		var t := float(i) / RATE
+		flow[i] *= 0.7 + 0.2 * sin(TAU * t / 3.2) + 0.1 * sin(TAU * t * 2.7 / 3.2)
+	for i in 9:
+		flow = _mix(flow, _sweep(0.06, 500 + i * 70, 900 + i * 50, 0.05), 0.2 + i * 0.33)
+	_streams["water_loop"] = _wav(_loopify(flow, 0.3), true)
 	_streams["music_pad"] = _wav(_build_pad(), true)
 
 

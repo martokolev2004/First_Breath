@@ -439,6 +439,8 @@ func _on_interact(target: Interactable) -> void:
 			player.model.react("curious")
 		"happy":
 			player.model.react("happy")
+		"sample":
+			_do_sample(str(r.get("sample", "drip")))
 		"climb_up", "climb_down":
 			_do_climb(str(r["anim"]))
 		"climb":
@@ -503,6 +505,16 @@ func _on_interact_blocked(msg: String) -> void:
 	if mode == Mode.PLAY:
 		ui.hud.toast(msg, "info")
 		Audio.play("deny", -10.0)
+
+
+## E-1 stands still while it fills a sample vial and stows it.
+func _do_sample(kind: String) -> void:
+	mode = Mode.BUSY
+	player.controls_locked = true
+	await player.model.sample(kind)
+	player.controls_locked = false
+	if mode == Mode.BUSY:
+		mode = Mode.PLAY
 
 
 func _do_climb(id: String) -> void:
@@ -623,7 +635,7 @@ func _on_chapter_completed(chapter: int) -> void:
 			"Continue", func() -> void: close_pause())
 	elif chapter == 2:
 		ui.message("CHAPTER 2 COMPLETE — THE DRY BORE",
-			"The first bore came up dry, the drill fell into the dark, and the ice under the ravine became a lake. The Meridian verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: The Meridian has a botanist on the line. Answer at the main terminal." % note,
+			"The first bore came up dry, the drill fell into the dark, and the river under the ravine became a lake. The Meridian verified it: a rover is on its way.\n\n%s\n\nChapter 3, \"Something Green\", begins now: The Meridian has a botanist on the line. Answer at the main terminal." % note,
 			"Continue", func() -> void: close_pause())
 	elif chapter == 3:
 		ui.message("CHAPTER 3 COMPLETE — SOMETHING GREEN",

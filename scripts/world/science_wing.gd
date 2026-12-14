@@ -566,7 +566,7 @@ func refresh() -> void:
 		return
 	var lines := ["SAMPLE ANALYSIS"]
 	lines.append("CORES: 3 · DRY · BASALT, CLAY" if core else "CORES: —")
-	lines.append("ICE: H2O + CHLORIDE SALTS" if ice else "ICE: —")
+	lines.append("WATER: H2O + CHLORIDE SALTS" if ice else "WATER: —")
 	lines.append("ORGANICS: INCONCLUSIVE" if ice else ("AWAITING SAMPLES" if not core else "ANALYSERS RUNNING"))
 	_lab_text.text = "\n".join(lines)
 

@@ -39,8 +39,8 @@ var SITE_LINES := [
 ]
 
 var WATER_LINES := [
-	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the ice and core analyses."},
-	{"speaker": "ODUYA", "kind": "earth", "text": "That ice sample is the best thing I've seen all month. Sheltered sub-surface ice, and a lot of it, if the cavity runs where I think. Organics... inconclusive. I'll want a proper look later."},
+	{"speaker": "VESTA", "kind": "computer", "text": "Meridian channel open. Uploading the water and core analyses."},
+	{"speaker": "ODUYA", "kind": "earth", "text": "That water sample is the best thing I've seen all month. Liquid water, under that sun. It seeps down out of reach of the heat and runs as a river below the valley, if the cavity runs where I think. Organics... inconclusive. I'll want a proper look later."},
 	{"speaker": "VOSS", "kind": "earth", "text": "So we bring the water to the basin. Mark the basin for excavation, and the rockfall at the ravine mouth for clearing. The intake goes where that rockfall is now."},
 	{"speaker": "VOSS", "kind": "earth", "text": "Then plan the pipe in the construction view, [B]. The ship fabricator prints the pipe and the pump. The pump needs its impeller — that was packed in crate C-4."},
 	{"speaker": "ODUYA", "kind": "earth", "text": "When the basin holds water, call us. If it holds, we send you a rover."},
@@ -206,10 +206,10 @@ func objective() -> Dictionary:
 			"hint": "A cold draught comes from a gap beside the ravine rockfall. The cavity opens there."}
 	if not f(ICE):
 		if player_scene() == "cave":
-			return {"title": "Sample the sheltered ice", "scene": "cave", "target": CaveWorld.ICE, "marker": true,
-				"hint": "Under the overhang at the back of the cavern. Use the manipulator with [E]."}
-		return {"title": "Sample the ice in the cavity", "scene": "exterior", "target": ground(WorldLayout.cave_gap()), "marker": true,
-			"hint": "There was ice under the overhang at the back of the cavern."}
+			return {"title": "Collect water from the seep", "scene": "cave", "target": CaveWorld.ICE, "marker": true,
+				"hint": "Water drips from the overhang at the back of the cavern. Hold a vial under it with [E]."}
+		return {"title": "Collect water in the cavity", "scene": "exterior", "target": ground(WorldLayout.cave_gap()), "marker": true,
+			"hint": "Water was dripping from the overhang at the back of the cavern."}
 	if not f(REFIT):
 		if player_scene() == "cave":
 			return {"title": "Climb back to the surface", "scene": "cave", "target": CaveWorld.EXIT, "marker": true,
@@ -218,10 +218,10 @@ func objective() -> Dictionary:
 			"hint": "Bring the drill head to %s so it can refit." % Mission.HEAVY_SERIAL}
 	if not (f(CORE_STORED) and f(ICE_STORED)):
 		return {"title": "Store the samples in the lab", "scene": "interior", "target": ShipLayout.LAB, "marker": true,
-			"hint": "The core and the ice sample go into the lab bench analysers."}
+			"hint": "The cores and the water vial go into the lab bench analysers."}
 	if not f(WATER_TALK):
 		return {"title": "Report to the Meridian", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
-			"hint": "Send the ice analysis to the Meridian from the main terminal."}
+			"hint": "Send the water analysis to the Meridian from the main terminal."}
 	return _water_objective()
 
 
@@ -236,7 +236,8 @@ func _water_objective() -> Dictionary:
 	var pump_ordered := Works.has_open("fab_pump") or Works.was_done("fab_pump")
 	var parallel := "Jobs: " + "; ".join(_short_status())
 	if not bool(rt["confirmed"]):
-		return {"title": "Plan the supply route", "scene": "", "hint": "Press [B] for the construction view. Place anchors from the intake to the basin, check the cost, then confirm. " + parallel}
+		return {"title": "Plan the pipe route [B]", "scene": "", "key": "Press [B] to open the construction view and lay out the pipe route",
+			"hint": "Press [B] for the construction view. Place anchors from the intake to the basin, check the cost, then confirm. " + parallel}
 	if not pump_ordered:
 		return {"title": "Order the pump unit", "scene": "interior", "target": ShipLayout.TERMINAL, "marker": true,
 			"hint": "Main terminal, Fabrication page. Needs 3 alloy, 2 control boards and the pump impeller (crate C-4). " + parallel}
@@ -362,9 +363,9 @@ func prompt(id: String) -> String:
 		"deep_crystals":
 			return "Crystal cluster" if GameState.has_flag(CRYSTAL) else "Take a crystal shard"
 		"ice_stream":
-			return "Frozen stream" if GameState.has_flag(STREAM) else "Sample the frozen stream"
+			return "Underground river" if GameState.has_flag(STREAM) else "Sample the river"
 		"ice_sample":
-			return "Take an ice sample" if not f(ICE) else "Sheltered ice"
+			return "Collect the drips" if not f(ICE) else "Dripping seep"
 		"heavy_robot":
 			return "Refit the drill head" if carrying_head() else "Heavy unit %s" % Mission.HEAVY_SERIAL
 		"basin_marker":
@@ -470,24 +471,24 @@ func act(id: String, args: Dictionary = {}) -> Dictionary:
 					"Below the cavern there is a second hall, colder, and in it crystals that glow by themselves. Something in the rock keeps them faintly lit. I broke off a shard the size of a finger. Behind the big cluster runs a dark seam that makes my compass twitch.")
 				say("VESTA", "Shard logged: calcite-like lattice, trace luminescent inclusions. Note: strong magnetic reading from the seam behind the cluster. Flagged for later.")
 				Mission.autosave_requested.emit("crystals")
-				return {"ok": true, "anim": "tool", "info": "Crystal shard taken. Faint teal glow. The dark seam behind the cluster reads strongly magnetic."}
+				return {"ok": true, "anim": "sample", "sample": "crystal", "info": "Crystal shard taken. Faint teal glow. The dark seam behind the cluster reads strongly magnetic."}
 			return {"ok": true, "info": "The crystals glow teal. The dark seam behind them still makes the compass twitch."}
 		"ice_stream":
 			if _raise(STREAM):
 				GameState.add_journal("note_ice_stream", "note", "A stream under the valley",
-					"There is a stream down here. Frozen, mostly. A thin film of meltwater still runs over the ice toward a hole at the far end, and the ice under it is clear as glass. This is where the cavity's water comes from: the valley is drinking from below.")
-				say("VESTA", "Meltwater film measured: slow but continuous. This feeds the cavity the pump draws from.")
+					"There is a river down here. A real one, running. It falls out of a crack in the back wall and slides away into a hole at the far end. Up top the sun boils every puddle dry in an afternoon; down here the water just keeps going. The drips in the cavern above are this, on its way down.")
+				say("VESTA", "Flow measured: slow but continuous. The seep above drains into this, and this feeds the cavity the pump draws from.")
 				Mission.autosave_requested.emit("ice_stream")
-				return {"ok": true, "anim": "tool", "info": "Meltwater sample taken: clean, cold, almost no salt. It drains toward the cavity the pump draws from."}
-			return {"ok": true, "info": "Clear ice with a moving film of meltwater on top, draining toward a sink at the far end."}
+				return {"ok": true, "anim": "sample", "sample": "river", "info": "River water sampled: clean, cold, almost no salt. It drains toward the cavity the pump draws from."}
+			return {"ok": true, "info": "Clear, cold running water, falling from the back wall and draining toward a sink at the far end."}
 		"ice_sample":
 			if _raise(ICE):
-				GameState.add_journal("note_ice", "note", "Ice",
-					"Behind an overhang, out of the wind and the sun, there is ice. Real ice, cloudy and old. I took a core the size of my thumb. The analyser says: water, salts, dust, and 'organics: inconclusive'. I do not know what that means yet. I would like to.")
-				say("VESTA", "Ice sample logged. Composition: water ice, chloride salts, fine dust. Organic signature: inconclusive. Store it in the lab.")
+				GameState.add_journal("note_ice", "note", "Drops",
+					"Under an overhang at the back, out of the sun, water drips from the rock. One drop, then a long wait, then another. I held a vial under the tip and counted forty-one drops before it was full. The analyser says: water, salts, dust, and 'organics: inconclusive'. I do not know what that means yet. I would like to.")
+				say("VESTA", "Water sample logged. Composition: liquid water, chloride salts, fine dust. Organic signature: inconclusive. It must come from somewhere below. Store it in the lab.")
 				Mission.autosave_requested.emit("ice")
-				return {"ok": true, "anim": "tool", "info": "First local water sample: cloudy ice, salts, fine dust. Organics: inconclusive."}
-			return {"ok": true, "info": "Old, cloudy ice, sheltered by the overhang. Enough to fill a basin many times over, if it can be brought up."}
+				return {"ok": true, "anim": "sample", "sample": "drip", "info": "First local water sample: a vial of seep water. Salts, fine dust. Organics: inconclusive."}
+			return {"ok": true, "info": "A drop every few seconds into the stone pool. Too slow to fill a basin. The water must be going somewhere further down."}
 		"heavy_robot":
 			return _heavy()
 		"basin_marker":
@@ -556,7 +557,7 @@ func complete_dialogue(id: String) -> void:
 				return
 			GameState.add_journal("radio_ch2_verify", "radio", "Meridian: lake verified", transcript.strip_edges())
 			GameState.add_journal("expedition_note_2", "note", "Expedition note 2 — The first lake",
-				"Water: yes. Four hundred cubic metres in the basin, from ice under the ravine.\nGround: the basin holds it.\nLife: none observed. The ice said 'inconclusive'. I keep thinking about that word.\nCompanions: one heavy unit, awake, very good at digging. I still have not named it.\nNext: a rover is coming.")
+				"Water: yes. Four hundred cubic metres in the basin, from the river under the ravine.\nGround: the basin holds it.\nLife: none observed. The seep water said 'inconclusive'. I keep thinking about that word.\nCompanions: one heavy unit, awake, very good at digging. I still have not named it.\nNext: a rover is coming.")
 			Mission.chapter_completed.emit(2)
 	Mission.autosave_requested.emit(id)
 
@@ -641,12 +642,12 @@ func _lab() -> Dictionary:
 	if not _has_unstored_sample():
 		var n := int(f(CORE_STORED)) + int(f(ICE_STORED))
 		return {"ok": true, "info": "Laboratory. Samples stored: %d. %s" % [n,
-			"Ice: water, chloride salts, dust. Organics: inconclusive — flagged for later study." if f(ICE_STORED) else "Analysers waiting."]}
+			"Seep water: chloride salts, dust. Organics: inconclusive — flagged for later study." if f(ICE_STORED) else "Analysers waiting."]}
 	var got := []
 	if f(CORE) and _raise(CORE_STORED):
 		got.append("three dry cores")
 	if f(ICE) and _raise(ICE_STORED):
-		got.append("ice sample")
+		got.append("water vial")
 	if f(CORE_STORED) and f(ICE_STORED):
 		say("VESTA", "Samples stored and analysed. The Meridian channel is ready when you are.")
 	Mission.autosave_requested.emit("samples")
@@ -683,9 +684,9 @@ func _workbench() -> Dictionary:
 
 func _tow(c: String) -> Dictionary:
 	Works.start_tow(c)
-	say("E-1", "Hitched. I will pull, it will follow. Mostly.", "explorer")
+	say("E-1", "Hitched. Nothing to load it on, so I drag it. It is heavier than me and it knows it.", "explorer")
 	Mission.autosave_requested.emit("tow")
-	return {"ok": true, "anim": "tool", "info": "%s in tow. Drive it up the ship's ramp to unload it in the cargo bay." % WorldLayout.CRATES[c]["label"]}
+	return {"ok": true, "anim": "tool", "info": "%s in tow. Dragging it is slow, slower uphill, and drains charge. Pick flat ground and drive it up the ship's ramp to unload it." % WorldLayout.CRATES[c]["label"]}
 
 
 func on_delivered(c: String) -> void:
