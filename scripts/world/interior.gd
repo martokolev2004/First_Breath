@@ -252,7 +252,7 @@ func _build_cradle() -> void:
 	_cradle_label.rotation_degrees = Vector3(0, 90, 0)
 	_cradle_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	Interactable.make(self, "cradle", "Charging cradle", ShipLayout.CRADLE + Vector3(-0.8, 0, 0.3), 1.5,
-		"My charging cradle. It recharges me whenever ship power is on and I park on the pad.", false).scan_range = 8.0
+		"My charging cradle. It recharges me whenever ship power is on and I park on the pad.", true).scan_range = 8.0
 
 
 func _build_markers() -> void:
