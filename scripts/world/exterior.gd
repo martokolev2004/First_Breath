@@ -262,11 +262,8 @@ func _build_pebbles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var mat := Mats.vertex_color(0.95)
-	var per := 320 if Settings.reduced_motion else 650
+	var per := Settings.detail(320 if Settings.reduced_motion else 650)
 	for v in 4:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = RockFactory.mesh(v)
 		var xforms: Array[Transform3D] = []
 		var tries := 0
 		while xforms.size() < per and tries < per * 4:
@@ -285,9 +282,26 @@ func _build_pebbles() -> void:
 			var y := Terrain.height(p.x, p.y) - sc * 0.3
 			var b := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(sc * rng.randf_range(0.8, 1.4), sc * rng.randf_range(0.5, 0.9), sc))
 			xforms.append(Transform3D(b, Vector3(p.x, y, p.y)))
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i])
+		_scatter_tiles(RockFactory.mesh(v), mat, xforms, 40.0)
+
+
+## One MultiMesh per square tile of the ground, so stones out of view are not drawn
+## (a single MultiMesh is drawn whole whenever any of it is on screen).
+func _scatter_tiles(mesh: Mesh, mat: Material, xforms: Array[Transform3D], tile: float) -> void:
+	var buckets := {}
+	for xf in xforms:
+		var key := Vector2i(floori(xf.origin.x / tile), floori(xf.origin.z / tile))
+		if not buckets.has(key):
+			buckets[key] = []
+		(buckets[key] as Array).append(xf)
+	for key in buckets:
+		var list: Array = buckets[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = mat
@@ -301,12 +315,10 @@ func _build_outer_rocks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9090
 	var mat := Mats.vertex_color(0.95)
+	var per := Settings.detail(700)
 	for v in 4:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = RockFactory.mesh(v + 4)
 		var xforms: Array[Transform3D] = []
-		while xforms.size() < 700:
+		while xforms.size() < per:
 			var p := Vector2(rng.randf_range(-255, 255), rng.randf_range(-255, 255))
 			if absf(p.x) < 106.0 and absf(p.y) < 106.0:
 				continue
@@ -316,14 +328,7 @@ func _build_outer_rocks() -> void:
 			var y := Terrain.height(p.x, p.y) - sc * 0.3
 			var b := Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(sc * rng.randf_range(0.8, 1.3), sc * rng.randf_range(0.5, 0.9), sc))
 			xforms.append(Transform3D(b, Vector3(p.x, y, p.y)))
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			mm.set_instance_transform(i, xforms[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = mat
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
+		_scatter_tiles(RockFactory.mesh(v + 4), mat, xforms, 80.0)
 
 
 ## Crash debris around the hull: bent plates, struts and scorched bits, no collision.

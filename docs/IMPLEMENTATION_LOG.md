@@ -728,3 +728,23 @@
   the lintel slab sits back so the iso camera sees the opening. No frost.
 - An objective can carry `"key"`: the HUD shows it in a pulsing callout while playing. The pipe
   route objective uses it ("Press [B] …") until the route is confirmed.
+
+## Performance: tiled ground, graphics quality
+
+- Measured (software renderer, so only the ratios matter): scripts take 1–10 ms a frame and no
+  nodes pile up over time; the cost was drawing. The exterior drew about 1.2 million primitives:
+  the valley terrain (97k triangles) and the 2 m ring around it (135k) as single meshes, about
+  5,400 stones and outer rocks in eight MultiMeshes drawn whole, and all of it again for the sun's
+  shadow splits.
+- `Terrain._tile_arrays`: the valley grid and the 2 m ring are cut into 32×32-quad tiles (shared
+  edge vertices, no seams; ring tiles hidden under the valley are dropped), built on the worker
+  thread. Off-screen tiles are culled and only near tiles go into the shadow map.
+- `Exterior._scatter_tiles`: stones (40 m tiles) and outer rocks (80 m tiles) are one MultiMesh
+  per tile.
+- `Settings.graphics` (0 Low, 1 Medium default, 2 High) and `Settings.auto_graphics`:
+  `Settings.apply_shadows(world)` runs on every world load and on change (Low no shadows, Medium
+  sun shadows to 70 m with 2 splits, High as built with 4 splits); MSAA 2× only on High;
+  `Settings.detail(n)` scales the stone counts (30 / 65 / 100 %). `Main._watch_perf` lowers the
+  quality one step when play runs under 24 fps for 8 s. Playthroughs turn the automatic step off.
+- Frame rate in the same software-rendered scenes (before → High / Medium / Low): valley Ch1
+  1.1 → 2.3 / 6.4 / 14 fps, valley Ch5 1.8 → 3.4 / 8.4 / 13.4, cave 2.6 → 4.9 / 10.9 / 16.8.

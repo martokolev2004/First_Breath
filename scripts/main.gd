@@ -58,6 +58,7 @@ func _ready() -> void:
 	Mission.dialogue_requested.connect(_on_dialogue_requested)
 	Mission.chapter_completed.connect(_on_chapter_completed)
 	Mission.autosave_requested.connect(func(reason: String) -> void: _pending_autosave = reason)
+	Settings.changed.connect(func() -> void: Settings.apply_shadows(world))
 	ui.dialogue.finished.connect(_on_dialogue_finished)
 	Works.fault.connect(_on_works_fault)
 	GameState.journal_added.connect(_on_journal_added)
@@ -326,6 +327,8 @@ func enter_world(scene: String, spawn: String, saved_pos: Variant = null, saved_
 	player.global_position = pos
 	player.set_yaw(yaw)
 	world.setup(player, camera)
+	Settings.apply_shadows(world)
+	_perf_reset()
 	camera.snap()
 	GameState.data["player"] = {"scene": scene, "spawn": spawn, "pos": [pos.x, pos.y, pos.z], "yaw": yaw}
 	Audio.set_loop("wind_loop", scene == "exterior", -12.0)
@@ -918,9 +921,42 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ update
 
+## Frame-rate watch: when the game keeps running below about 24 frames a second while
+## playing, drop the graphics one step (once per step) and say so.
+var _perf_t := 0.0
+var _perf_frames := 0
+var _perf_settle := 0.0
+
+
+func _perf_reset() -> void:
+	_perf_t = 0.0
+	_perf_frames = 0
+	_perf_settle = 4.0
+
+
+func _watch_perf(delta: float) -> void:
+	if not Settings.auto_graphics or Settings.graphics <= 0 or mode != Mode.PLAY or DisplayServer.get_name() == "headless":
+		_perf_reset()
+		return
+	if _perf_settle > 0.0:
+		_perf_settle -= delta
+		return
+	_perf_t += delta
+	_perf_frames += 1
+	if _perf_t < 8.0:
+		return
+	var fps := _perf_frames / _perf_t
+	_perf_reset()
+	if fps < 24.0:
+		var lower := Settings.graphics - 1
+		Settings.set_and_save("graphics", lower)
+		ui.hud.toast("Graphics lowered to %s for smoother play (%d fps). Settings → Graphics quality. Fewer stones from the next area you enter." % [Settings.GRAPHICS_NAMES[lower], int(fps)], "info")
+
+
 func _process(delta: float) -> void:
 	if not GameState.active or world == null:
 		return
+	_watch_perf(delta)
 	var running := mode in [Mode.PLAY, Mode.DIALOGUE, Mode.ALIGN, Mode.CINEMATIC, Mode.BUSY, Mode.WAIT] and not get_tree().paused
 	if not running:
 		return

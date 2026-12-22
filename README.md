@@ -358,7 +358,11 @@ ramp foot (or the cave entry / the start spot aboard). Nothing else changes.
   - reduced flashes;
   - instant text;
   - objective markers;
-  - fullscreen.
+  - fullscreen;
+  - **graphics quality** (Low / Medium / High, default Medium) and "lower the quality by itself
+    when the game stutters" (on by default). Low turns shadows off and places fewer stones: use it
+    on office or laptop graphics. If the game runs below about 24 fps for 8 seconds while playing,
+    it drops one step and says so.
 
 ## Automated checks
 

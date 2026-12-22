@@ -325,7 +325,9 @@ static func ground_color(x: float, z: float, h: float, ny: float) -> Color:
 # The terrain never changes during a run, so its meshes and height map are built once
 # and reused every time the player steps outside (this is most of the exit load time).
 static var _main_heights := PackedFloat32Array()
-static var _main_mesh: ArrayMesh
+## The valley ground is cut into square tiles so only the tiles in view are drawn
+## (and only those near E-1 go into the sun's shadow map).
+static var _main_mesh: Array = []  # of ArrayMesh tiles
 static var _ring_meshes: Dictionary = {}
 
 
@@ -335,7 +337,7 @@ static var _warm_task := -1
 ## Start building the terrain meshes on a worker thread (pure maths plus mesh arrays),
 ## so the first trip outside does not wait for them.
 static func warm_up() -> void:
-	if _main_mesh == null and _warm_task < 0:
+	if _main_mesh.is_empty() and _warm_task < 0:
 		_n()  # noise objects are created here, on the main thread
 		_warm_task = WorkerThreadPool.add_task(_warm, false, "terrain warm-up")
 
@@ -351,8 +353,8 @@ static func _warm() -> void:
 		for xi in GRID:
 			hts[zi * GRID + xi] = height(xi - HALF, zi - HALF)
 	_warm_arrays = {
-		"main": _grid_arrays(hts, GRID, 1.0, -HALF, -HALF),
-		"MidTerrain": _ring_arrays(-MID_HALF, 2.0, int(MID_HALF * 2.0 / 2.0) + 1, HALF - 1.0),
+		"main": _tile_arrays(_grid_arrays(hts, GRID, 1.0, -HALF, -HALF), GRID, 1.0, -HALF, TILE_CELLS, 0.0),
+		"MidTerrain": _tile_arrays(_ring_arrays(-MID_HALF, 2.0, MID_COUNT, HALF - 1.0), MID_COUNT, 2.0, -MID_HALF, TILE_CELLS, HALF - 1.0),
 		"FarTerrain": _ring_arrays(-420.0, 10.0, 85, MID_HALF - 2.0),
 		"heights": hts,
 	}
@@ -364,26 +366,29 @@ static func _wait_warm() -> void:
 		_warm_task = -1
 	if not _warm_arrays.is_empty():
 		_main_heights = _warm_arrays["heights"]
-		_main_mesh = _wrap(_warm_arrays["main"])
-		_ring_meshes["MidTerrain"] = _wrap(_warm_arrays["MidTerrain"])
-		_ring_meshes["FarTerrain"] = _wrap(_warm_arrays["FarTerrain"])
+		_main_mesh = (_warm_arrays["main"] as Array).map(func(a: Array) -> ArrayMesh: return _wrap(a))
+		_ring_meshes["MidTerrain"] = (_warm_arrays["MidTerrain"] as Array).map(func(a: Array) -> ArrayMesh: return _wrap(a))
+		_ring_meshes["FarTerrain"] = [_wrap(_warm_arrays["FarTerrain"])]
 		_warm_arrays = {}
 
 
 static func build_main(parent: Node3D) -> void:
 	_wait_warm()
-	if _main_mesh == null:
+	if _main_mesh.is_empty():
 		_main_heights.resize(GRID * GRID)
 		for zi in GRID:
 			for xi in GRID:
 				_main_heights[zi * GRID + xi] = height(xi - HALF, zi - HALF)
-		_main_mesh = _grid_mesh(_main_heights, GRID, 1.0, -HALF, -HALF)
+		_main_mesh = _tiles(_grid_arrays(_main_heights, GRID, 1.0, -HALF, -HALF), GRID, 1.0, -HALF, TILE_CELLS, 0.0)
 	var heights := _main_heights
-	var mi := MeshInstance3D.new()
-	mi.name = "Terrain"
-	mi.mesh = _main_mesh
-	mi.material_override = Mats.vertex_color(0.97)
-	parent.add_child(mi)
+	var root := Node3D.new()
+	root.name = "Terrain"
+	parent.add_child(root)
+	for m in _main_mesh:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = Mats.vertex_color(0.97)
+		root.add_child(mi)
 
 	var body := StaticBody3D.new()
 	body.name = "TerrainBody"
@@ -400,25 +405,94 @@ static func build_main(parent: Node3D) -> void:
 
 
 const MID_HALF := 260.0
+const MID_COUNT := int(MID_HALF * 2.0 / 2.0) + 1
+const TILE_CELLS := 32
+
+
+## Cut a square grid (as made by _grid_arrays) into tiles of `cells` × `cells` quads.
+## Tiles share their edge vertices (same heights and normals), so there are no seams.
+## With hole > 0, tiles lying wholly inside |x|,|z| < hole (sunk under the valley) are left out.
+static func _tiles(arrays: Array, count: int, step: float, origin: float, cells: int, hole: float) -> Array:
+	return _tile_arrays(arrays, count, step, origin, cells, hole).map(func(a: Array) -> ArrayMesh: return _wrap(a))
+
+
+static func _tile_arrays(arrays: Array, count: int, step: float, origin: float, cells: int, hole: float) -> Array:
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var out := []
+	var z0 := 0
+	while z0 < count - 1:
+		var z1 := mini(z0 + cells, count - 1)
+		var x0 := 0
+		while x0 < count - 1:
+			var x1 := mini(x0 + cells, count - 1)
+			var inside := hole > 0.0
+			if inside:
+				for c in [[x0, z0], [x1, z1], [x0, z1], [x1, z0]]:
+					var cx := origin + int(c[0]) * step
+					var cz := origin + int(c[1]) * step
+					if absf(cx) >= hole - step or absf(cz) >= hole - step:
+						inside = false
+			if not inside:
+				var w := x1 - x0 + 1
+				var h := z1 - z0 + 1
+				var v := PackedVector3Array()
+				var n := PackedVector3Array()
+				var col := PackedColorArray()
+				v.resize(w * h)
+				n.resize(w * h)
+				col.resize(w * h)
+				for zi in h:
+					for xi in w:
+						var src := (z0 + zi) * count + x0 + xi
+						v[zi * w + xi] = verts[src]
+						n[zi * w + xi] = normals[src]
+						col[zi * w + xi] = colors[src]
+				var idx := PackedInt32Array()
+				idx.resize((w - 1) * (h - 1) * 6)
+				var k := 0
+				for zi in h - 1:
+					for xi in w - 1:
+						var a := zi * w + xi
+						var b := a + 1
+						var c2 := a + w
+						var d := c2 + 1
+						idx[k] = a; idx[k + 1] = b; idx[k + 2] = c2
+						idx[k + 3] = b; idx[k + 4] = d; idx[k + 5] = c2
+						k += 6
+				var arr := []
+				arr.resize(Mesh.ARRAY_MAX)
+				arr[Mesh.ARRAY_VERTEX] = v
+				arr[Mesh.ARRAY_NORMAL] = n
+				arr[Mesh.ARRAY_COLOR] = col
+				arr[Mesh.ARRAY_INDEX] = idx
+				out.append(arr)
+			x0 = x1
+		z0 = z1
+	return out
 
 ## Ground beyond the playable square: a detailed 2 m ring out to 260 m (same relief and
 ## colours as the valley, so its edge does not show), then a coarse ring to the horizon.
 ## Each ring sits well below the ring inside it, so it never pokes through.
 static func build_far(parent: Node3D) -> void:
 	_wait_warm()
-	_add_ring(parent, "MidTerrain", -MID_HALF, 2.0, int(MID_HALF * 2.0 / 2.0) + 1, HALF - 1.0)
+	_add_ring(parent, "MidTerrain", -MID_HALF, 2.0, MID_COUNT, HALF - 1.0)
 	_add_ring(parent, "FarTerrain", -420.0, 10.0, 85, MID_HALF - 2.0)
 
 
 static func _add_ring(parent: Node3D, node_name: String, origin: float, step: float, count: int, hole: float) -> void:
 	if not _ring_meshes.has(node_name):
-		_ring_meshes[node_name] = _ring_mesh(origin, step, count, hole)
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = _ring_meshes[node_name]
-	mi.material_override = Mats.vertex_color(1.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+		_ring_meshes[node_name] = _tiles(_ring_arrays(origin, step, count, hole), count, step, origin, TILE_CELLS, hole) if step < 5.0 else [_ring_mesh(origin, step, count, hole)]
+	var root := Node3D.new()
+	root.name = node_name
+	parent.add_child(root)
+	for m in _ring_meshes[node_name]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = Mats.vertex_color(1.0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
 
 
 static func _ring_mesh(origin: float, step: float, count: int, hole: float) -> ArrayMesh:

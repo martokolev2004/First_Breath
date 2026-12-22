@@ -21,6 +21,12 @@ func approach(target: Vector3, from_dir: Vector3, dist := 1.2) -> void:
 
 func use(id: String, target: Vector3, from_dir := Vector3(0, 0, 1), dist := 1.2) -> bool:
 	await approach(target, from_dir, dist)
+	# A machine parked beside the target can push E-1 out of reach: try the other sides.
+	for alt in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		if focus_id() != id or main.player.focus_in_range:
+			break
+		if alt != from_dir.normalized():
+			await approach(target, alt, dist)
 	var got := focus_id()
 	if got != id:
 		print("     focus was '%s', wanted '%s'" % [got, id])
@@ -51,6 +57,14 @@ func enter_ship() -> void:
 		await drive(Vector3(0, 0, -1), 0.4)
 		t += 0.4
 	await secs(1.2)
+	# A machine crossing the ramp foot can stop E-1: wait for it and try again.
+	for i in 4:
+		if main.world_name != "exterior" or Works.towing() != "":
+			break
+		await secs(2.0)
+		await tp(Vector3(3.0, 0.4, 9.5), 0.0)
+		await drive(Vector3(0, 0, -1), 1.6)
+		await secs(1.2)
 
 
 func leave_ship() -> void:

@@ -17,6 +17,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots_dir = a.substr(8)
+	# Software rendering here is slow on purpose; keep the quality fixed (not saved).
+	Settings.auto_graphics = false
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await _route()

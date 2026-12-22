@@ -34,6 +34,13 @@ var reduced_flashes := false
 var fullscreen := false
 var text_instant := false
 var objective_markers := true
+## Graphics quality: 0 Low, 1 Medium, 2 High. Low: no shadows, fewer stones. Medium: short
+## shadows. High: long shadows, edge smoothing, the most ground detail.
+var graphics := 1
+## Drop one quality step by itself when the game keeps running slowly.
+var auto_graphics := true
+
+const GRAPHICS_NAMES := ["Low", "Medium", "High"]
 
 
 func _ready() -> void:
@@ -73,6 +80,8 @@ func load_settings() -> void:
 	text_instant = bool(cfg.get_value("access", "text_instant", text_instant))
 	objective_markers = bool(cfg.get_value("access", "objective_markers", objective_markers))
 	fullscreen = bool(cfg.get_value("display", "fullscreen", fullscreen))
+	graphics = clampi(int(cfg.get_value("display", "graphics", graphics)), 0, 2)
+	auto_graphics = bool(cfg.get_value("display", "auto_graphics", auto_graphics))
 
 
 func save_settings() -> void:
@@ -85,6 +94,8 @@ func save_settings() -> void:
 	cfg.set_value("access", "text_instant", text_instant)
 	cfg.set_value("access", "objective_markers", objective_markers)
 	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("display", "graphics", graphics)
+	cfg.set_value("display", "auto_graphics", auto_graphics)
 	cfg.save(PATH)
 
 
@@ -96,7 +107,32 @@ func apply() -> void:
 		var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != want:
 			DisplayServer.window_set_mode(want)
+		get_tree().root.msaa_3d = Viewport.MSAA_2X if graphics >= 2 else Viewport.MSAA_DISABLED
 	changed.emit()
+
+
+## How many of a scattered decoration to place at the current quality (High = full).
+func detail(full: int) -> int:
+	return int(full * ([0.3, 0.65, 1.0][graphics]))
+
+
+## Shadows on the lights of a scene, by quality: Low none, Medium short, High as built.
+## The light's own settings are remembered so raising the quality restores them.
+func apply_shadows(root: Node) -> void:
+	if root == null:
+		return
+	for n in root.find_children("*", "Light3D", true, false):
+		var l := n as Light3D
+		if not l.has_meta("shadow0"):
+			l.set_meta("shadow0", l.shadow_enabled)
+			if l is DirectionalLight3D:
+				l.set_meta("dist0", (l as DirectionalLight3D).directional_shadow_max_distance)
+		l.shadow_enabled = bool(l.get_meta("shadow0")) and graphics > 0
+		if l is DirectionalLight3D:
+			var d := float(l.get_meta("dist0"))
+			var dl := l as DirectionalLight3D
+			dl.directional_shadow_max_distance = d if graphics >= 2 else minf(d, 70.0)
+			dl.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if graphics >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
 func set_and_save(key: String, value: Variant) -> void:

@@ -277,6 +277,23 @@ func open_settings() -> void:
 		var key2: String = s[0]
 		cb.toggled.connect(func(on: bool) -> void: Settings.set_and_save(key2, on))
 		v.add_child(cb)
+	var gh := HBoxContainer.new()
+	var gl := UITheme.label("Graphics quality", 16)
+	gl.custom_minimum_size = Vector2(180, 0)
+	gh.add_child(gl)
+	var ob := OptionButton.new()
+	for nm in Settings.GRAPHICS_NAMES:
+		ob.add_item(nm)
+	ob.selected = Settings.graphics
+	ob.item_selected.connect(func(i: int) -> void: Settings.set_and_save("graphics", i))
+	gh.add_child(ob)
+	v.add_child(gh)
+	v.add_child(UITheme.wrap_label("Low: no shadows, fewer stones — for weak or office graphics. Shadows change at once; ground detail from the next area you enter.", 14, UITheme.DIM, 520))
+	var ab := CheckBox.new()
+	ab.text = "Lower the quality by itself when the game stutters"
+	ab.button_pressed = Settings.auto_graphics
+	ab.toggled.connect(func(on: bool) -> void: Settings.set_and_save("auto_graphics", on))
+	v.add_child(ab)
 	v.add_child(UITheme.wrap_label("Radio and computer lines are always shown as on-screen transcripts.", 14, UITheme.DIM, 520))
 	v.add_child(UITheme.button("Back", pop))
 	push(parts[0])
